@@ -120,26 +120,38 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="grid gap-4">
-            {posts.map((post) => (
-              <div key={post.id} className="bg-white dark:bg-[#252540] rounded-xl p-6 shadow-sm hover:shadow-md transition-all border border-[#74739E]/10">
-                <div className="flex justify-between items-start mb-3">
-                  <div className="text-sm text-[#74739E] dark:text-[#9493b8]">
-                    {new Date(post.createdAt).toLocaleDateString()}
+            {posts.map((post) => {
+              const firstLine = post.formattedContent.split('\n')[0].trim();
+              const restOfContent = post.formattedContent.split('\n').slice(1).join('\n').trim();
+              
+              return (
+                <div key={post.id} className="bg-white dark:bg-[#252540] rounded-xl p-6 shadow-sm hover:shadow-md transition-all border border-[#74739E]/10">
+                  <div className="flex justify-between items-start mb-3">
+                    <div className="flex-1">
+                      <Link href={`/dashboard/post/${post.id}`}>
+                        <h3 className="text-base font-semibold text-[#2B2B6F] dark:text-white mb-1 hover:text-[#22AEAF] transition-colors cursor-pointer line-clamp-1">
+                          {firstLine || 'Untitled Post'}
+                        </h3>
+                      </Link>
+                      <div className="text-xs text-[#74739E] dark:text-[#9493b8]">
+                        {new Date(post.createdAt).toLocaleDateString()}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleDelete(post.id)}
+                      className="text-sm text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-colors ml-4"
+                    >
+                      Delete
+                    </button>
                   </div>
-                  <button
-                    onClick={() => handleDelete(post.id)}
-                    className="text-sm text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-colors"
-                  >
-                    Delete
-                  </button>
+                  <Link href={`/dashboard/post/${post.id}`}>
+                    <p className="text-sm text-[#74739E] dark:text-[#9493b8] line-clamp-2 whitespace-pre-wrap leading-relaxed cursor-pointer hover:text-[#2B2B6F] dark:hover:text-white transition-colors">
+                      {restOfContent || firstLine}
+                    </p>
+                  </Link>
                 </div>
-                <Link href={`/dashboard/post/${post.id}`}>
-                  <p className="text-sm text-[#2B2B6F] dark:text-white line-clamp-3 whitespace-pre-wrap leading-relaxed cursor-pointer hover:text-[#22AEAF] transition-colors">
-                    {post.formattedContent}
-                  </p>
-                </Link>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </main>

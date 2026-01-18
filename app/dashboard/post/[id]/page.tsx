@@ -90,6 +90,12 @@ export default function PostDetailPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleFormat = () => {
+    if (!post) return;
+    localStorage.setItem('formatContent', post.formattedContent);
+    router.push('/format');
+  };
+
   const handleDelete = async () => {
     if (!confirm('Are you sure you want to delete this post?')) return;
 
@@ -228,6 +234,12 @@ export default function PostDetailPage() {
 
         <div className="flex gap-3">
           <button
+            onClick={handleFormat}
+            className="flex-1 py-3 bg-[#2B2B6F] text-white rounded-lg hover:bg-[#1f1f52] transition-all shadow-sm hover:shadow-md font-medium"
+          >
+            Format Post
+          </button>
+          <button
             onClick={handleCopy}
             className="flex-1 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-sm hover:shadow-md font-medium"
           >
@@ -237,7 +249,7 @@ export default function PostDetailPage() {
             onClick={handleDelete}
             className="px-6 py-3 border border-red-500 text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-all font-medium"
           >
-            Delete Post
+            Delete
           </button>
         </div>
       </main>
