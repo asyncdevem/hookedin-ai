@@ -19,6 +19,7 @@ export default function PostDetailPage() {
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -97,8 +98,10 @@ export default function PostDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!confirm('Are you sure you want to delete this post?')) return;
+    setShowDeleteModal(true);
+  };
 
+  const confirmDelete = async () => {
     const token = localStorage.getItem('token');
     try {
       const res = await fetch(`/api/posts/${params.id}`, {
@@ -111,6 +114,8 @@ export default function PostDetailPage() {
       }
     } catch {
       alert('Failed to delete post');
+    } finally {
+      setShowDeleteModal(false);
     }
   };
 
@@ -253,6 +258,34 @@ export default function PostDetailPage() {
           </button>
         </div>
       </main>
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-[#252540] rounded-xl shadow-2xl max-w-md w-full p-6 border border-[#74739E]/20">
+            <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white mb-3">
+              HookedIn says
+            </h3>
+            <p className="text-[#74739E] dark:text-[#9493b8] mb-6">
+              Are you sure you want to delete this post?
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setShowDeleteModal(false)}
+                className="px-6 py-2.5 rounded-lg bg-[#E5E7EB] dark:bg-[#374151] text-[#2B2B6F] dark:text-white hover:bg-[#D1D5DB] dark:hover:bg-[#4B5563] transition-all font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDelete}
+                className="px-6 py-2.5 rounded-lg bg-[#0A66C2] text-white hover:bg-[#004182] transition-all font-medium"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

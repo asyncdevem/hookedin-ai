@@ -112,3 +112,149 @@ body {
 .markdown-content li {
   margin: 0.25em 0;
 }
+
+/* Cursor styles for interactive elements */
+button,
+a,
+[role="button"],
+.cursor-pointer {
+  cursor: pointer;
+}
+
+button:disabled,
+a[disabled] {
+  cursor: not-allowed;
+}
+
+/* Animated Loader/Spinner */
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes l6 {
+  90%, 100% {
+    box-shadow: -10px 0, 10px 0, 0 10px, 0 -10px;
+    transform: rotate(180deg);
+  }
+}
+
+/* Creative animated loader */
+.loader {
+  width: 100px;
+  aspect-ratio: 1;
+  padding: 10px;
+  box-sizing: border-box;
+  display: grid;
+  background: #fff;
+  filter: blur(3px) contrast(7) hue-rotate(290deg);
+  mix-blend-mode: darken;
+}
+
+.loader:before {
+  content: "";
+  margin: auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: #ff0000;
+  background: currentColor;
+  box-shadow: -30px 0, 30px 0, 0 30px, 0 -30px;
+  animation: l6 1s infinite alternate;
+}
+
+/* Dark mode loader */
+.dark .loader {
+  background: #1a1a2e;
+  filter: blur(3px) contrast(7) hue-rotate(200deg);
+}
+
+/* Loader sizes */
+.loader-sm {
+  width: 60px;
+}
+
+.loader-sm:before {
+  width: 18px;
+  height: 18px;
+  box-shadow: -18px 0, 18px 0, 0 18px, 0 -18px;
+}
+
+.loader-lg {
+  width: 120px;
+}
+
+.loader-lg:before {
+  width: 36px;
+  height: 36px;
+  box-shadow: -36px 0, 36px 0, 0 36px, 0 -36px;
+}
+
+/* Simple spinner (fallback) */
+.spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+.spinner-sm {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+.spinner-lg {
+  width: 32px;
+  height: 32px;
+  border-width: 3px;
+}
+
+.spinner-xl {
+  width: 48px;
+  height: 48px;
+  border-width: 4px;
+}
+
+/* Loading overlay for full page */
+.loading-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+
+.loading-overlay .loader {
+  width: 100px;
+}
+
+/* Inline loader for buttons */
+.btn-loading {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+}
+
+.btn-loading::after {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  top: 50%;
+  left: 50%;
+  margin-left: -8px;
+  margin-top: -8px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}

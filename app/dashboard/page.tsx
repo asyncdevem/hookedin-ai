@@ -16,6 +16,8 @@ export default function DashboardPage() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [postToDelete, setPostToDelete] = useState<string | null>(null);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -48,20 +50,28 @@ export default function DashboardPage() {
   };
 
   const handleDelete = async (postId: string) => {
-    if (!confirm('Are you sure you want to delete this post?')) return;
+    setPostToDelete(postId);
+    setShowDeleteModal(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!postToDelete) return;
 
     const token = localStorage.getItem('token');
     try {
-      const res = await fetch(`/api/posts/${postId}`, {
+      const res = await fetch(`/api/posts/${postToDelete}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` },
       });
 
       if (res.ok) {
-        setPosts(posts.filter(p => p.id !== postId));
+        setPosts(posts.filter(p => p.id !== postToDelete));
       }
     } catch {
       alert('Failed to delete post');
+    } finally {
+      setShowDeleteModal(false);
+      setPostToDelete(null);
     }
   };
 
@@ -155,6 +165,34 @@ export default function DashboardPage() {
           </div>
         )}
       </main>
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-[#252540] rounded-xl shadow-2xl max-w-md w-full p-6 border border-[#74739E]/20">
+            <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white mb-3">
+              HookedIn says
+            </h3>
+            <p className="text-[#74739E] dark:text-[#9493b8] mb-6">
+              Are you sure you want to delete this post?
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setShowDeleteModal(false)}
+                className="px-6 py-2.5 rounded-lg bg-[#E5E7EB] dark:bg-[#374151] text-[#2B2B6F] dark:text-white hover:bg-[#D1D5DB] dark:hover:bg-[#4B5563] transition-all font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDelete}
+                className="px-6 py-2.5 rounded-lg bg-[#0A66C2] text-white hover:bg-[#004182] transition-all font-medium"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

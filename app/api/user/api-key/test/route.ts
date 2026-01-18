@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { testApiKey } from '@/lib/ai-generator';
+import { verifyToken } from '@/lib/auth';
+import prisma from '@/lib/prisma';
 
 const testSchema = z.object({
   apiKey: z.string().min(1),
@@ -11,9 +13,30 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { apiKey } = testSchema.parse(body);
 
-    const isValid = await testApiKey(apiKey);
+    // Get user name from token
+    const authHeader = req.headers.get('authorization');
+    let userName: string | undefined;
+    
+    if (authHeader?.startsWith('Bearer ')) {
+      const token = authHeader.substring(7);
+      try {
+        const decoded = verifyToken(token);
+        const user = await prisma.user.findUnique({
+          where: { id: decoded.userId },
+          select: { name: true }
+        });
+        userName = user?.name || undefined;
+      } catch {
+        // Continue without user name if token is invalid
+      }
+    }
 
-    return NextResponse.json({ valid: isValid });
+    const result = await testApiKey(apiKey, userName);
+
+    return NextResponse.json({ 
+      valid: result.success,
+      message: result.message 
+    });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });

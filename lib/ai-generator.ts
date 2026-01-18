@@ -57,19 +57,34 @@ Requirements:
 - ${postType === 'educational' ? 'Provide actionable insights or tips' : ''}
 - ${postType === 'opinion' ? 'Share a unique perspective with supporting reasoning' : ''}
 - ${postType === 'hook-based' ? 'Lead with an attention-grabbing statement or question' : ''}
-- Include 3-5 relevant hashtags
+- **IMPORTANT**: Use **bold** (markdown syntax with **text**) to highlight key words, important phrases, and main takeaways throughout the post
+- Bold 5-10 important words or short phrases that emphasize the core message
+- Include 3-5 relevant hashtags at the end
 - End with a call-to-action that encourages engagement
+
+Formatting Guidelines:
+- Use **bold** for emphasis on critical points (e.g., **key insight**, **important concept**)
+- Keep line breaks for readability
+- Use emojis sparingly if they fit the tone
 
 Write the post now:`;
 }
 
-export async function testApiKey(apiKey: string): Promise<boolean> {
+export async function testApiKey(apiKey: string, userName?: string): Promise<{ success: boolean; message?: string }> {
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
     const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-    await model.generateContent('Test');
-    return true;
+    
+    const welcomePrompt = userName 
+      ? `Say a brief welcome message to ${userName} who just connected their API key to HookedIn. Keep it under 20 words and encouraging.`
+      : 'Say "API key connected successfully!"';
+    
+    const result = await model.generateContent(welcomePrompt);
+    const response = result.response;
+    const message = response.text();
+    
+    return { success: true, message };
   } catch {
-    return false;
+    return { success: false };
   }
 }

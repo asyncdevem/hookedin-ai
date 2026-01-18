@@ -19,7 +19,10 @@ import {
   ListOrdered,
   AlignLeft,
   ThumbsUp,
-  Heart
+  Heart,
+  Type,
+  Monitor,
+  Smartphone
 } from 'lucide-react';
 
 export default function FormatPage() {
@@ -31,6 +34,8 @@ export default function FormatPage() {
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [isMobilePreview, setIsMobilePreview] = useState(false);
+  const [showFontMenu, setShowFontMenu] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -55,6 +60,17 @@ export default function FormatPage() {
         localStorage.removeItem('formatContent');
       }
     }
+
+    // Close font menu when clicking outside
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.font-menu-container')) {
+        setShowFontMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [router, searchParams]);
 
   const updateContent = (newContent: string) => {
@@ -287,6 +303,66 @@ export default function FormatPage() {
               
               {/* Formatting Toolbar */}
               <div className="flex flex-wrap gap-1 p-2 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg border border-[#74739E]/20 mb-4">
+                {/* Font Style Dropdown */}
+                <div className="relative font-menu-container">
+                  <button
+                    onClick={() => setShowFontMenu(!showFontMenu)}
+                    className="h-10 px-3 flex items-center justify-center gap-1 border-0 rounded hover:bg-[#E5E7EB] dark:hover:bg-[#252540] text-[#6B7280] dark:text-[#9CA3AF] transition-all"
+                    title="Font Style"
+                  >
+                    <Type size={18} />
+                    <span className="text-xs">▼</span>
+                  </button>
+                  {showFontMenu && (
+                    <div className="absolute top-12 left-0 bg-white dark:bg-[#252540] border border-[#74739E]/20 rounded-lg shadow-lg z-10 min-w-[160px] max-h-[300px] overflow-y-auto">
+                      <button
+                        onClick={() => { applyFormat('bold-italic'); setShowFontMenu(false); }}
+                        className="w-full px-4 py-2 text-left text-sm hover:bg-[#F3F4F6] dark:hover:bg-[#1a1a2e] transition-all"
+                      >
+                        𝘽𝙤𝙡𝙙 𝙄𝙩𝙖𝙡𝙞𝙘
+                      </button>
+                      <button
+                        onClick={() => { applyFormat('monospace'); setShowFontMenu(false); }}
+                        className="w-full px-4 py-2 text-left text-sm hover:bg-[#F3F4F6] dark:hover:bg-[#1a1a2e] transition-all"
+                      >
+                        𝙼𝚘𝚗𝚘𝚜𝚙𝚊𝚌𝚎
+                      </button>
+                      <button
+                        onClick={() => { applyFormat('script'); setShowFontMenu(false); }}
+                        className="w-full px-4 py-2 text-left text-sm hover:bg-[#F3F4F6] dark:hover:bg-[#1a1a2e] transition-all"
+                      >
+                        𝒮𝒸𝓇𝒾𝓅𝓉
+                      </button>
+                      <button
+                        onClick={() => { applyFormat('double-struck'); setShowFontMenu(false); }}
+                        className="w-full px-4 py-2 text-left text-sm hover:bg-[#F3F4F6] dark:hover:bg-[#1a1a2e] transition-all"
+                      >
+                        𝔻𝕠𝕦𝕓𝕝𝕖 𝕊𝕥𝕣𝕦𝕔𝕜
+                      </button>
+                      <button
+                        onClick={() => { applyFormat('fraktur'); setShowFontMenu(false); }}
+                        className="w-full px-4 py-2 text-left text-sm hover:bg-[#F3F4F6] dark:hover:bg-[#1a1a2e] transition-all"
+                      >
+                        𝔉𝔯𝔞𝔨𝔱𝔲𝔯
+                      </button>
+                      <button
+                        onClick={() => { applyFormat('circled'); setShowFontMenu(false); }}
+                        className="w-full px-4 py-2 text-left text-sm hover:bg-[#F3F4F6] dark:hover:bg-[#1a1a2e] transition-all"
+                      >
+                        Ⓒⓘⓡⓒⓛⓔⓓ
+                      </button>
+                      <button
+                        onClick={() => { applyFormat('squared'); setShowFontMenu(false); }}
+                        className="w-full px-4 py-2 text-left text-sm hover:bg-[#F3F4F6] dark:hover:bg-[#1a1a2e] transition-all"
+                      >
+                        🅂🅀🅄🄰🅁🄴🄳
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="w-px h-10 bg-[#D1D5DB] dark:bg-[#4B5563]"></div>
+
                 {/* Text Formatting */}
                 <button
                   onClick={() => applyFormat('bold')}
@@ -431,23 +507,25 @@ export default function FormatPage() {
               <div className="flex gap-2">
                 <button
                   onClick={() => setIsMobilePreview(false)}
-                  className={`px-3 py-1.5 text-xs rounded transition-all ${
+                  className={`p-2 rounded transition-all flex items-center justify-center ${
                     !isMobilePreview
                       ? 'bg-[#2B2B6F] text-white'
                       : 'bg-[#F3F4F6] dark:bg-[#1a1a2e] text-[#6B7280] dark:text-[#9CA3AF]'
                   }`}
+                  title="Desktop View"
                 >
-                  Desktop
+                  <Monitor size={16} />
                 </button>
                 <button
                   onClick={() => setIsMobilePreview(true)}
-                  className={`px-3 py-1.5 text-xs rounded transition-all ${
+                  className={`p-2 rounded transition-all flex items-center justify-center ${
                     isMobilePreview
                       ? 'bg-[#2B2B6F] text-white'
                       : 'bg-[#F3F4F6] dark:bg-[#1a1a2e] text-[#6B7280] dark:text-[#9CA3AF]'
                   }`}
+                  title="Mobile View"
                 >
-                  Mobile
+                  <Smartphone size={16} />
                 </button>
               </div>
             </div>

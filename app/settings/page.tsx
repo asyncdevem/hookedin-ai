@@ -15,7 +15,9 @@ export default function SettingsPage() {
   const [apiKey, setApiKey] = useState('');
   const [hasApiKey, setHasApiKey] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [message, setMessage] = useState('');
+  const [welcomeMessage, setWelcomeMessage] = useState('');
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -80,11 +82,38 @@ export default function SettingsPage() {
   const handleSaveApiKey = async () => {
     if (!apiKey) return;
 
+    setTesting(true);
     setSaving(true);
     setMessage('');
+    setWelcomeMessage('');
     const token = localStorage.getItem('token');
 
     try {
+      // First test the API key
+      const testRes = await fetch('/api/user/api-key/test', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ apiKey }),
+      });
+
+      const testData = await testRes.json();
+      setTesting(false);
+
+      if (!testData.valid) {
+        setMessage('Invalid API key. Please check and try again.');
+        setSaving(false);
+        return;
+      }
+
+      // Show welcome message
+      if (testData.message) {
+        setWelcomeMessage(testData.message);
+      }
+
+      // Save the API key
       await fetch('/api/user/api-key', {
         method: 'POST',
         headers: {
@@ -94,11 +123,12 @@ export default function SettingsPage() {
         body: JSON.stringify({ apiKey }),
       });
 
-      setMessage('API key updated successfully');
+      setMessage('API key saved successfully!');
       setHasApiKey(true);
       setApiKey('');
     } catch {
       setMessage('Failed to update API key');
+      setTesting(false);
     } finally {
       setSaving(false);
     }
@@ -119,8 +149,18 @@ export default function SettingsPage() {
         <h2 className="text-3xl font-bold mb-8">Settings</h2>
 
         {message && (
-          <div className="mb-6 p-3 bg-zinc-100 dark:bg-zinc-800 rounded text-sm">
+          <div className={`mb-6 p-4 rounded-lg ${
+            message.includes('successfully') || message.includes('saved')
+              ? 'bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-200'
+              : 'bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-200'
+          }`}>
             {message}
+          </div>
+        )}
+
+        {welcomeMessage && (
+          <div className="mb-6 p-4 bg-blue-50 dark:bg-blue-900/20 text-blue-800 dark:text-blue-200 rounded-lg border border-blue-200 dark:border-blue-800">
+            <p className="font-medium">🎉 {welcomeMessage}</p>
           </div>
         )}
 
@@ -208,9 +248,21 @@ export default function SettingsPage() {
             <button
               onClick={handleSaveApiKey}
               disabled={!apiKey || saving}
-              className="w-full py-3 bg-black text-white dark:bg-white dark:text-black rounded-lg font-medium hover:opacity-90 disabled:opacity-50"
+              className="w-full py-3 bg-black text-white dark:bg-white dark:text-black rounded-lg font-medium hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              {saving ? 'Saving...' : hasApiKey ? 'Update API Key' : 'Save API Key'}
+              {testing ? (
+                <>
+                  <div className="w-5 h-5 border-2 border-white dark:border-black border-t-transparent dark:border-t-transparent rounded-full animate-spin"></div>
+                  Testing API key...
+                </>
+              ) : saving ? (
+                <>
+                  <div className="w-5 h-5 border-2 border-white dark:border-black border-t-transparent dark:border-t-transparent rounded-full animate-spin"></div>
+                  Saving...
+                </>
+              ) : (
+                hasApiKey ? 'Update API Key' : 'Save API Key'
+              )}
             </button>
           </div>
         </div>
