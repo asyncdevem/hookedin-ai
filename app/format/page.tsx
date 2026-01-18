@@ -373,9 +373,35 @@ export default function FormatPage() {
 
           {/* Preview Section */}
           <div className="bg-white dark:bg-[#252540] rounded-xl p-6 shadow-lg border border-[#74739E]/10">
-            <h3 className="font-semibold text-[#2B2B6F] dark:text-white mb-4">Post Preview</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold text-[#2B2B6F] dark:text-white">Post Preview</h3>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setIsMobilePreview(false)}
+                  className={`px-3 py-1.5 text-xs rounded transition-all ${
+                    !isMobilePreview
+                      ? 'bg-[#2B2B6F] text-white'
+                      : 'bg-[#F3F4F6] dark:bg-[#1a1a2e] text-[#6B7280] dark:text-[#9CA3AF]'
+                  }`}
+                >
+                  Desktop
+                </button>
+                <button
+                  onClick={() => setIsMobilePreview(true)}
+                  className={`px-3 py-1.5 text-xs rounded transition-all ${
+                    isMobilePreview
+                      ? 'bg-[#2B2B6F] text-white'
+                      : 'bg-[#F3F4F6] dark:bg-[#1a1a2e] text-[#6B7280] dark:text-[#9CA3AF]'
+                  }`}
+                >
+                  Mobile
+                </button>
+              </div>
+            </div>
             
-            <div className="border border-[#74739E]/20 rounded-lg p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e]">
+            <div className={`border border-[#74739E]/20 rounded-lg p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] ${
+              isMobilePreview ? 'w-[389px] h-[569px] mx-auto overflow-auto' : ''
+            }`}>
               {/* Mock LinkedIn Post */}
               <div className="flex items-start gap-3 mb-4">
                 <div className="w-12 h-12 rounded-full overflow-hidden bg-white flex items-center justify-center border border-[#E5E7EB]">
@@ -396,13 +422,28 @@ export default function FormatPage() {
 
               <div className="mb-4">
                 {content ? (
-                  <div className="whitespace-pre-wrap text-[#2B2B6F] dark:text-white text-sm leading-relaxed">
-                    {content.split('\n').slice(0, 4).join('\n')}
-                    {content.split('\n').length > 4 && (
-                      <button className="text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] ml-1">
-                        ...more
-                      </button>
-                    )}
+                  <div className="text-[#2B2B6F] dark:text-white text-sm leading-relaxed">
+                    {(() => {
+                      const truncateAt = 175;
+                      const hasMore = content.length > truncateAt;
+                      
+                      if (!hasMore) {
+                        return <div className="whitespace-pre-wrap">{content}</div>;
+                      }
+                      
+                      const beforeMore = content.slice(0, truncateAt);
+                      const afterMore = content.slice(truncateAt);
+                      
+                      return (
+                        <>
+                          <div className="whitespace-pre-wrap">{beforeMore}</div>
+                          <button className="text-[#6B7280] dark:text-[#9CA3AF] hover:text-[#0A66C2] dark:hover:text-[#0A66C2] font-medium my-1 block">
+                            ...more
+                          </button>
+                          <div className="whitespace-pre-wrap">{afterMore}</div>
+                        </>
+                      );
+                    })()}
                   </div>
                 ) : (
                   <div className="text-[#74739E] dark:text-[#9493b8] text-sm italic">
@@ -423,21 +464,21 @@ export default function FormatPage() {
                   </div>
 
                   <div className="flex gap-1 pt-2 border-t border-[#E5E7EB] dark:border-[#374151]">
-                    <button className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium">
+                    <button className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium ${isMobilePreview ? 'flex-col gap-1' : ''}`}>
                       <LinkedInLikeIcon />
-                      <span>Like</span>
+                      <span className={isMobilePreview ? 'text-xs' : ''}>Like</span>
                     </button>
-                    <button className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium">
+                    <button className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium ${isMobilePreview ? 'flex-col gap-1' : ''}`}>
                       <LinkedInCommentIcon />
-                      <span>Comment</span>
+                      <span className={isMobilePreview ? 'text-xs' : ''}>Comment</span>
                     </button>
-                    <button className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium">
+                    <button className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium ${isMobilePreview ? 'flex-col gap-1' : ''}`}>
                       <LinkedInRepostIcon />
-                      <span>Repost</span>
+                      <span className={isMobilePreview ? 'text-xs' : ''}>Repost</span>
                     </button>
-                    <button className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium">
+                    <button className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium ${isMobilePreview ? 'flex-col gap-1' : ''}`}>
                       <LinkedInSendIcon />
-                      <span>Send</span>
+                      <span className={isMobilePreview ? 'text-xs' : ''}>Send</span>
                     </button>
                   </div>
                 </>
