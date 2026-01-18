@@ -8,8 +8,8 @@ const updateBlogSchema = z.object({
   slug: z.string().optional(),
   excerpt: z.string().optional(),
   content: z.string().optional(),
-  coverImage: z.string().optional(),
-  published: z.boolean().optional(),
+  published: z.string().transform(val => val === 'true').optional(),
+  removeImage: z.string().optional(),
 });
 
 export async function GET(
@@ -32,6 +32,18 @@ export async function GET(
         },
       },
     },
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      excerpt: true,
+      content: true,
+      imageType: true,
+      published: true,
+      createdAt: true,
+      updatedAt: true,
+      author: true,
+    },
   });
 
   if (!blog) {
@@ -52,12 +64,44 @@ export async function PATCH(
 
   try {
     const { id } = await params;
-    const body = await req.json();
-    const data = updateBlogSchema.parse(body);
+    const formData = await req.formData();
+    
+    const data = updateBlogSchema.parse({
+      title: formData.get('title'),
+      slug: formData.get('slug'),
+      excerpt: formData.get('excerpt'),
+      content: formData.get('content'),
+      published: formData.get('published'),
+      removeImage: formData.get('removeImage'),
+    });
+
+    const coverImageFile = formData.get('coverImage') as File | null;
+    let updateData: any = {
+      title: data.title,
+      slug: data.slug,
+      excerpt: data.excerpt,
+      content: data.content,
+      published: data.published,
+    };
+
+    // Handle image upload
+    if (coverImageFile) {
+      const bytes = await coverImageFile.arrayBuffer();
+      updateData.coverImage = Buffer.from(bytes);
+      updateData.imageType = coverImageFile.type;
+    } else if (data.removeImage === 'true') {
+      updateData.coverImage = null;
+      updateData.imageType = null;
+    }
+
+    // Remove undefined values
+    Object.keys(updateData).forEach(key => 
+      updateData[key] === undefined && delete updateData[key]
+    );
 
     const blog = await prisma.blog.update({
       where: { id },
-      data,
+      data: updateData,
     });
 
     await logActivity(adminId, 'update_blog', { blogId: id }, req);
@@ -67,6 +111,7 @@ export async function PATCH(
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });
     }
+    console.error('Blog update error:', error);
     return NextResponse.json({ error: 'Failed to update blog' }, { status: 500 });
   }
 }

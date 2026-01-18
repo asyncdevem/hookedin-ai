@@ -3,18 +3,19 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Save } from 'lucide-react';
+import { ArrowLeft, Save, Upload, X } from 'lucide-react';
 
 export default function CreateBlogPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [formData, setFormData] = useState({
     title: '',
     slug: '',
     excerpt: '',
     content: '',
-    coverImage: '',
     published: false,
   });
 
@@ -49,6 +50,38 @@ export default function CreateBlogPage() {
     });
   };
 
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      setError('Please select a valid image file');
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image size must be less than 5MB');
+      return;
+    }
+
+    setImageFile(file);
+    setError('');
+
+    // Create preview
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setImagePreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeImage = () => {
+    setImageFile(null);
+    setImagePreview(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent, publish: boolean) => {
     e.preventDefault();
     setLoading(true);
@@ -61,16 +94,23 @@ export default function CreateBlogPage() {
     }
 
     try {
+      const formDataToSend = new FormData();
+      formDataToSend.append('title', formData.title);
+      formDataToSend.append('slug', formData.slug);
+      formDataToSend.append('excerpt', formData.excerpt);
+      formDataToSend.append('content', formData.content);
+      formDataToSend.append('published', publish.toString());
+      
+      if (imageFile) {
+        formDataToSend.append('coverImage', imageFile);
+      }
+
       const res = await fetch('/api/admin/blogs', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          ...formData,
-          published: publish,
-        }),
+        body: formDataToSend,
       });
 
       if (!res.ok) {
@@ -160,15 +200,47 @@ export default function CreateBlogPage() {
 
           <div>
             <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-              Cover Image URL (optional)
+              Cover Image (optional)
             </label>
-            <input
-              type="url"
-              value={formData.coverImage}
-              onChange={(e) => setFormData({ ...formData, coverImage: e.target.value })}
-              className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#22AEAF] bg-white dark:bg-[#252540] text-[#2B2B6F] dark:text-white"
-              placeholder="https://example.com/image.jpg"
-            />
+            
+            {!imagePreview ? (
+              <div className="relative">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageChange}
+                  className="hidden"
+                  id="cover-image"
+                />
+                <label
+                  htmlFor="cover-image"
+                  className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-[#74739E]/30 rounded-lg hover:border-[#22AEAF] transition-colors bg-white dark:bg-[#252540]"
+                >
+                  <Upload className="w-12 h-12 text-[#74739E] mb-2" />
+                  <span className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    Click to upload image
+                  </span>
+                  <span className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                    Max size: 5MB
+                  </span>
+                </label>
+              </div>
+            ) : (
+              <div className="relative">
+                <img
+                  src={imagePreview}
+                  alt="Preview"
+                  className="w-full h-64 object-cover rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={removeImage}
+                  className="absolute top-2 right-2 p-2 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            )}
           </div>
 
           <div>

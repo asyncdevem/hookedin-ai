@@ -8,8 +8,7 @@ const createBlogSchema = z.object({
   slug: z.string().min(1),
   excerpt: z.string().min(1),
   content: z.string().min(1),
-  coverImage: z.string().optional(),
-  published: z.boolean().default(false),
+  published: z.string().transform(val => val === 'true'),
 });
 
 export async function POST(req: NextRequest) {
@@ -19,12 +18,31 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
-    const data = createBlogSchema.parse(body);
+    const formData = await req.formData();
+    
+    const data = createBlogSchema.parse({
+      title: formData.get('title'),
+      slug: formData.get('slug'),
+      excerpt: formData.get('excerpt'),
+      content: formData.get('content'),
+      published: formData.get('published'),
+    });
+
+    const coverImageFile = formData.get('coverImage') as File | null;
+    let coverImageBuffer: Buffer | null = null;
+    let imageType: string | null = null;
+
+    if (coverImageFile) {
+      const bytes = await coverImageFile.arrayBuffer();
+      coverImageBuffer = Buffer.from(bytes);
+      imageType = coverImageFile.type;
+    }
 
     const blog = await prisma.blog.create({
       data: {
         ...data,
+        coverImage: coverImageBuffer,
+        imageType,
         authorId: adminId,
       },
     });
@@ -36,6 +54,7 @@ export async function POST(req: NextRequest) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });
     }
+    console.error('Blog creation error:', error);
     return NextResponse.json({ error: 'Failed to create blog' }, { status: 500 });
   }
 }
@@ -48,7 +67,16 @@ export async function GET(req: NextRequest) {
 
   const blogs = await prisma.blog.findMany({
     orderBy: { createdAt: 'desc' },
-    include: {
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      excerpt: true,
+      content: true,
+      imageType: true,
+      published: true,
+      createdAt: true,
+      updatedAt: true,
       author: {
         select: {
           name: true,

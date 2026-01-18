@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Save } from 'lucide-react';
+import { ArrowLeft, Save, Upload, X } from 'lucide-react';
 
 interface Blog {
   id: string;
@@ -11,7 +11,7 @@ interface Blog {
   slug: string;
   excerpt: string;
   content: string;
-  coverImage?: string;
+  imageType?: string;
   published: boolean;
 }
 
@@ -24,6 +24,9 @@ export default function EditBlogPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [formData, setFormData] = useState<Blog | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -57,11 +60,47 @@ export default function EditBlogPage() {
 
       const data = await res.json();
       setFormData(data);
+      
+      // Set existing image preview if available
+      if (data.imageType) {
+        setImagePreview(`/api/blogs/${data.slug}/image`);
+      }
     } catch {
       setError('Failed to load blog');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setError('Please select a valid image file');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image size must be less than 5MB');
+      return;
+    }
+
+    setImageFile(file);
+    setRemoveImage(false);
+    setError('');
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setImagePreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveImage = () => {
+    setImageFile(null);
+    setImagePreview(null);
+    setRemoveImage(true);
   };
 
   const handleSubmit = async (e: React.FormEvent, publish?: boolean) => {
@@ -78,16 +117,25 @@ export default function EditBlogPage() {
     }
 
     try {
+      const formDataToSend = new FormData();
+      formDataToSend.append('title', formData.title);
+      formDataToSend.append('slug', formData.slug);
+      formDataToSend.append('excerpt', formData.excerpt);
+      formDataToSend.append('content', formData.content);
+      formDataToSend.append('published', (publish !== undefined ? publish : formData.published).toString());
+      
+      if (imageFile) {
+        formDataToSend.append('coverImage', imageFile);
+      } else if (removeImage) {
+        formDataToSend.append('removeImage', 'true');
+      }
+
       const res = await fetch(`/api/admin/blogs/${blogId}`, {
         method: 'PATCH',
         headers: {
           'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          ...formData,
-          published: publish !== undefined ? publish : formData.published,
-        }),
+        body: formDataToSend,
       });
 
       if (!res.ok) {
@@ -107,7 +155,7 @@ export default function EditBlogPage() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#1a1a2e]">
-        <div className="text-[#74739E] dark:text-[#9493b8]">Loading...</div>
+        <div className="loader"></div>
       </div>
     );
   }
@@ -190,15 +238,47 @@ export default function EditBlogPage() {
 
           <div>
             <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-              Cover Image URL (optional)
+              Cover Image (optional)
             </label>
-            <input
-              type="url"
-              value={formData.coverImage || ''}
-              onChange={(e) => setFormData({ ...formData, coverImage: e.target.value })}
-              className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#22AEAF] bg-white dark:bg-[#252540] text-[#2B2B6F] dark:text-white"
-              placeholder="https://example.com/image.jpg"
-            />
+            
+            {!imagePreview ? (
+              <div className="relative">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageChange}
+                  className="hidden"
+                  id="cover-image"
+                />
+                <label
+                  htmlFor="cover-image"
+                  className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-[#74739E]/30 rounded-lg hover:border-[#22AEAF] transition-colors bg-white dark:bg-[#252540]"
+                >
+                  <Upload className="w-12 h-12 text-[#74739E] mb-2" />
+                  <span className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    Click to upload image
+                  </span>
+                  <span className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                    Max size: 5MB
+                  </span>
+                </label>
+              </div>
+            ) : (
+              <div className="relative">
+                <img
+                  src={imagePreview}
+                  alt="Preview"
+                  className="w-full h-64 object-cover rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={handleRemoveImage}
+                  className="absolute top-2 right-2 p-2 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            )}
           </div>
 
           <div>

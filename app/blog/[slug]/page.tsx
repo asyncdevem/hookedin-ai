@@ -4,11 +4,21 @@ import Link from 'next/link';
 import { Calendar, User, ArrowLeft } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { notFound } from 'next/navigation';
+import { marked } from 'marked';
 
 async function getBlog(slug: string) {
   const blog = await prisma.blog.findUnique({
     where: { slug, published: true },
-    include: {
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      excerpt: true,
+      content: true,
+      imageType: true,
+      published: true,
+      createdAt: true,
+      updatedAt: true,
       author: {
         select: {
           name: true,
@@ -20,12 +30,21 @@ async function getBlog(slug: string) {
   return blog;
 }
 
-export default async function BlogDetailPage({ params }: { params: { slug: string } }) {
-  const blog = await getBlog(params.slug);
+export default async function BlogDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const blog = await getBlog(slug);
 
   if (!blog) {
     notFound();
   }
+
+  // Configure marked options
+  marked.setOptions({
+    breaks: true,
+    gfm: true,
+  });
+
+  const htmlContent = marked(blog.content);
 
   return (
     <>
@@ -42,10 +61,10 @@ export default async function BlogDetailPage({ params }: { params: { slug: strin
               Back to Blog
             </Link>
 
-            {blog.coverImage && (
+            {blog.imageType && (
               <div className="aspect-video rounded-2xl overflow-hidden mb-8">
                 <img
-                  src={blog.coverImage}
+                  src={`/api/blogs/${blog.slug}/image`}
                   alt={blog.title}
                   className="w-full h-full object-cover"
                 />
@@ -73,9 +92,10 @@ export default async function BlogDetailPage({ params }: { params: { slug: strin
             </header>
 
             <div className="prose prose-lg max-w-none">
-              <div className="text-[#2B2B6F] dark:text-white leading-relaxed whitespace-pre-wrap">
-                {blog.content}
-              </div>
+              <div 
+                className="markdown-content text-[#2B2B6F] dark:text-white leading-relaxed"
+                dangerouslySetInnerHTML={{ __html: htmlContent }}
+              />
             </div>
 
             <footer className="mt-12 pt-8 border-t border-[#74739E]/20">

@@ -8,7 +8,13 @@ async function getPublishedBlogs() {
   const blogs = await prisma.blog.findMany({
     where: { published: true },
     orderBy: { createdAt: 'desc' },
-    include: {
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      excerpt: true,
+      imageType: true,
+      createdAt: true,
       author: {
         select: {
           name: true,
@@ -53,10 +59,10 @@ export default async function BlogPage() {
                     href={`/blog/${blog.slug}`}
                     className="group bg-[#F8F9FA] dark:bg-[#252540] rounded-2xl overflow-hidden border border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all hover:shadow-xl hover:-translate-y-1"
                   >
-                    {blog.coverImage && (
+                    {blog.imageType && (
                       <div className="aspect-video overflow-hidden">
                         <img
-                          src={blog.coverImage}
+                          src={`/api/blogs/${blog.slug}/image`}
                           alt={blog.title}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />

@@ -84,7 +84,8 @@ model Blog {
   slug        String   @unique
   excerpt     String   @db.Text
   content     String   @db.Text
-  coverImage  String?  @map("cover_image")
+  coverImage  Bytes?   @map("cover_image")
+  imageType   String?  @map("image_type")
   authorId    String   @map("author_id")
   published   Boolean  @default(false)
   createdAt   DateTime @default(now()) @map("created_at")
