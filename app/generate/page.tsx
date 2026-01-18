@@ -85,7 +85,47 @@ export default function GeneratePage() {
   };
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(formattedContent);
+    // Convert markdown to unicode before copying
+    const convertMarkdownToUnicode = (text: string): string => {
+      let converted = text;
+      
+      // Bold: **text** -> Unicode bold (Mathematical Bold)
+      converted = converted.replace(/\*\*(.+?)\*\*/g, (_, content) => {
+        return content.split('').map((char: string) => {
+          const code = char.charCodeAt(0);
+          // A-Z: 0x1D400 - 0x1D419
+          if (code >= 65 && code <= 90) return String.fromCodePoint(0x1D400 + (code - 65));
+          // a-z: 0x1D41A - 0x1D433
+          if (code >= 97 && code <= 122) return String.fromCodePoint(0x1D41A + (code - 97));
+          // 0-9: 0x1D7CE - 0x1D7D7
+          if (code >= 48 && code <= 57) return String.fromCodePoint(0x1D7CE + (code - 48));
+          return char;
+        }).join('');
+      });
+      
+      // Italic: *text* -> Unicode italic (Mathematical Italic)
+      converted = converted.replace(/\*(.+?)\*/g, (_, content) => {
+        return content.split('').map((char: string) => {
+          const code = char.charCodeAt(0);
+          // A-Z: 0x1D434 - 0x1D44D
+          if (code >= 65 && code <= 90) return String.fromCodePoint(0x1D434 + (code - 65));
+          // a-z: 0x1D44E - 0x1D467
+          if (code >= 97 && code <= 122) return String.fromCodePoint(0x1D44E + (code - 97));
+          return char;
+        }).join('');
+      });
+      
+      // Strikethrough: ~~text~~ -> Unicode strikethrough
+      converted = converted.replace(/~~(.+?)~~/g, (_, content) => {
+        return content.split('').map((char: string) => char + '\u0336').join('');
+      });
+      
+      return converted;
+    };
+
+    // Use rawContent instead of formattedContent to get the original text with markdown
+    const unicodeText = convertMarkdownToUnicode(rawContent || formattedContent);
+    await navigator.clipboard.writeText(unicodeText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -213,14 +253,30 @@ export default function GeneratePage() {
             <button
               onClick={handleGenerate}
               disabled={!topic.trim() || generating}
-              className="w-full py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg transform hover:-translate-y-0.5"
+              className="w-full py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
             >
-              {generating ? 'Generating...' : 'Generate Post'}
+              {generating ? (
+                <>
+                  <div className="loader" style={{ width: '20px', height: '20px' }}></div>
+                  <span>Generating...</span>
+                </>
+              ) : (
+                'Generate Post'
+              )}
             </button>
           </div>
 
           <div>
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-6 shadow-lg min-h-[400px] border border-[#74739E]/10">
+            <div className="bg-white dark:bg-[#252540] rounded-xl p-6 shadow-lg min-h-[400px] border border-[#74739E]/10 relative">
+              {generating && (
+                <div className="absolute inset-0 bg-white/80 dark:bg-[#252540]/80 backdrop-blur-sm rounded-xl flex items-center justify-center z-10">
+                  <div className="text-center">
+                    <div className="loader mx-auto mb-4"></div>
+                    <p className="text-[#2B2B6F] dark:text-white font-medium">Generating your post...</p>
+                  </div>
+                </div>
+              )}
+              
               <div className="flex justify-between items-center mb-4">
                 <h3 className="font-semibold text-[#2B2B6F] dark:text-white">Preview</h3>
                 {formattedContent && (

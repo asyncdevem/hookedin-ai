@@ -80,8 +80,11 @@ export default function AdminDashboard() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-zinc-600 dark:text-zinc-400">Loading...</div>
+      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-900">
+        <div className="text-center">
+          <div className="loader mx-auto mb-4"></div>
+          <p className="text-zinc-600 dark:text-zinc-400">Loading analytics...</p>
+        </div>
       </div>
     );
   }

@@ -117,7 +117,12 @@ export default function DashboardPage() {
         </div>
 
         {loading ? (
-          <div className="text-center py-12 text-[#74739E] dark:text-[#9493b8]">Loading...</div>
+          <div className="flex items-center justify-center py-12">
+            <div className="text-center">
+              <div className="loader mx-auto mb-4"></div>
+              <p className="text-[#74739E] dark:text-[#9493b8]">Loading your posts...</p>
+            </div>
+          </div>
         ) : posts.length === 0 ? (
           <div className="text-center py-12 bg-white dark:bg-[#252540] rounded-xl shadow-sm">
             <p className="text-[#74739E] dark:text-[#9493b8] mb-4">No posts yet. Create your first one!</p>

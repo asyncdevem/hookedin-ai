@@ -99,9 +99,16 @@ export default function SignupPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg transform hover:-translate-y-0.5"
+            className="w-full py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
           >
-            {loading ? 'Creating account...' : 'Sign up'}
+            {loading ? (
+              <>
+                <div className="loader" style={{ width: '20px', height: '20px' }}></div>
+                <span>Creating account...</span>
+              </>
+            ) : (
+              'Sign up'
+            )}
           </button>
 
           <p className="mt-4 text-center text-sm text-[#74739E] dark:text-[#9493b8]">
