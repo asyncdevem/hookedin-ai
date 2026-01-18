@@ -27,6 +27,29 @@ export default function GeneratePage() {
     }
   }, [router]);
 
+  const renderMarkdown = (text: string) => {
+    // Convert markdown to HTML-like structure
+    let rendered = text;
+    
+    // Bold: **text** or __text__
+    rendered = rendered.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    rendered = rendered.replace(/__(.+?)__/g, '<strong>$1</strong>');
+    
+    // Italic: *text* or _text_
+    rendered = rendered.replace(/\*(.+?)\*/g, '<em>$1</em>');
+    rendered = rendered.replace(/_(.+?)_/g, '<em>$1</em>');
+    
+    // Strikethrough: ~~text~~
+    rendered = rendered.replace(/~~(.+?)~~/g, '<del>$1</del>');
+    
+    // Headers: # Header
+    rendered = rendered.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+    rendered = rendered.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+    rendered = rendered.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+    
+    return rendered;
+  };
+
   const handleGenerate = async () => {
     if (!topic.trim()) return;
 
@@ -226,9 +249,10 @@ export default function GeneratePage() {
 
               {formattedContent ? (
                 <div className="prose dark:prose-invert max-w-none">
-                  <pre className="whitespace-pre-wrap text-sm font-sans text-[#2B2B6F] dark:text-white leading-relaxed p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg border border-[#74739E]/20">
-                    {formattedContent}
-                  </pre>
+                  <div 
+                    className="whitespace-pre-wrap text-sm font-sans text-[#2B2B6F] dark:text-white leading-relaxed p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg border border-[#74739E]/20 markdown-content"
+                    dangerouslySetInnerHTML={{ __html: renderMarkdown(formattedContent) }}
+                  />
                   <div className="mt-4 text-xs text-[#74739E] dark:text-[#9493b8]">
                     {formattedContent.length} characters
                   </div>

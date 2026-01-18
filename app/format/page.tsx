@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { formatSelection, FormatStyle } from '@/lib/unicode-formatter';
+import { formatSelection, FormatStyle, applyUnicodeFormat } from '@/lib/unicode-formatter';
 import { 
   Bold, 
   Italic, 
@@ -19,11 +19,7 @@ import {
   ListOrdered,
   AlignLeft,
   ThumbsUp,
-  MessageCircle,
-  Repeat2,
-  Send,
-  Heart,
-  MoreHorizontal
+  Heart
 } from 'lucide-react';
 
 export default function FormatPage() {
@@ -171,10 +167,67 @@ export default function FormatPage() {
     </svg>
   );
 
+  const convertMarkdownToUnicode = (text: string) => {
+    let converted = text;
+    
+    // Convert bold: **text** or __text__ to Unicode bold
+    converted = converted.replace(/\*\*(.+?)\*\*/g, (_, content) => {
+      return applyUnicodeFormat(content, 'bold');
+    });
+    converted = converted.replace(/__(.+?)__/g, (_, content) => {
+      return applyUnicodeFormat(content, 'bold');
+    });
+    
+    // Convert italic: *text* or _text_ to Unicode italic
+    converted = converted.replace(/\*(.+?)\*/g, (_, content) => {
+      return applyUnicodeFormat(content, 'italic');
+    });
+    converted = converted.replace(/_(.+?)_/g, (_, content) => {
+      return applyUnicodeFormat(content, 'italic');
+    });
+    
+    // Convert strikethrough: ~~text~~ to Unicode strikethrough
+    converted = converted.replace(/~~(.+?)~~/g, (_, content) => {
+      return applyUnicodeFormat(content, 'strikethrough');
+    });
+    
+    // Remove headers markdown but keep text (headers don't have Unicode equivalent)
+    converted = converted.replace(/^###\s+(.+)$/gm, '$1');
+    converted = converted.replace(/^##\s+(.+)$/gm, '$1');
+    converted = converted.replace(/^#\s+(.+)$/gm, '$1');
+    
+    return converted;
+  };
+
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(content);
+    // Convert markdown to Unicode formatting before copying
+    const unicodeText = convertMarkdownToUnicode(content);
+    await navigator.clipboard.writeText(unicodeText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const renderMarkdown = (text: string) => {
+    // Convert markdown to HTML-like structure for LinkedIn preview
+    let rendered = text;
+    
+    // Bold: **text** or __text__
+    rendered = rendered.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    rendered = rendered.replace(/__(.+?)__/g, '<strong>$1</strong>');
+    
+    // Italic: *text* or _text_
+    rendered = rendered.replace(/\*(.+?)\*/g, '<em>$1</em>');
+    rendered = rendered.replace(/_(.+?)_/g, '<em>$1</em>');
+    
+    // Strikethrough: ~~text~~
+    rendered = rendered.replace(/~~(.+?)~~/g, '<del>$1</del>');
+    
+    // Headers: # Header
+    rendered = rendered.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+    rendered = rendered.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+    rendered = rendered.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+    
+    return rendered;
   };
 
   const handleSave = async () => {
@@ -347,7 +400,7 @@ export default function FormatPage() {
                 value={content}
                 onChange={(e) => updateContent(e.target.value)}
                 placeholder="Write here..."
-                className="w-full h-[400px] p-4 border border-[#74739E]/20 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] text-base leading-relaxed resize-none"
+                className="w-full h-[400px] max-h-[650px] p-4 border border-[#74739E]/20 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] text-base leading-relaxed resize-none"
               />
 
               <div className="mt-3 text-xs text-[#74739E] dark:text-[#9493b8]">
@@ -399,8 +452,8 @@ export default function FormatPage() {
               </div>
             </div>
             
-            <div className={`border border-[#74739E]/20 rounded-lg p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] ${
-              isMobilePreview ? 'w-[389px] h-[569px] mx-auto overflow-auto' : ''
+            <div className={`border border-[#74739E]/20 rounded-lg p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] max-h-[650px] overflow-auto ${
+              isMobilePreview ? 'w-[389px] h-[569px] mx-auto' : ''
             }`}>
               {/* Mock LinkedIn Post */}
               <div className="flex items-start gap-3 mb-4">
@@ -428,19 +481,33 @@ export default function FormatPage() {
                       const hasMore = content.length > truncateAt;
                       
                       if (!hasMore) {
-                        return <div className="whitespace-pre-wrap">{content}</div>;
+                        const rendered = renderMarkdown(content);
+                        return (
+                          <div 
+                            className="whitespace-pre-wrap markdown-content"
+                            dangerouslySetInnerHTML={{ __html: rendered }}
+                          />
+                        );
                       }
                       
                       const beforeMore = content.slice(0, truncateAt);
                       const afterMore = content.slice(truncateAt);
+                      const renderedBefore = renderMarkdown(beforeMore);
+                      const renderedAfter = renderMarkdown(afterMore);
                       
                       return (
                         <>
-                          <div className="whitespace-pre-wrap">{beforeMore}</div>
+                          <div 
+                            className="whitespace-pre-wrap markdown-content"
+                            dangerouslySetInnerHTML={{ __html: renderedBefore }}
+                          />
                           <button className="text-[#6B7280] dark:text-[#9CA3AF] hover:text-[#0A66C2] dark:hover:text-[#0A66C2] font-medium my-1 block">
                             ...more
                           </button>
-                          <div className="whitespace-pre-wrap">{afterMore}</div>
+                          <div 
+                            className="whitespace-pre-wrap markdown-content"
+                            dangerouslySetInnerHTML={{ __html: renderedAfter }}
+                          />
                         </>
                       );
                     })()}

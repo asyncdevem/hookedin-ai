@@ -47,6 +47,24 @@ export default function DashboardPage() {
     }
   };
 
+  const handleDelete = async (postId: string) => {
+    if (!confirm('Are you sure you want to delete this post?')) return;
+
+    const token = localStorage.getItem('token');
+    try {
+      const res = await fetch(`/api/posts/${postId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (res.ok) {
+        setPosts(posts.filter(p => p.id !== postId));
+      }
+    } catch {
+      alert('Failed to delete post');
+    }
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -108,10 +126,18 @@ export default function DashboardPage() {
                   <div className="text-sm text-[#74739E] dark:text-[#9493b8]">
                     {new Date(post.createdAt).toLocaleDateString()}
                   </div>
+                  <button
+                    onClick={() => handleDelete(post.id)}
+                    className="text-sm text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-colors"
+                  >
+                    Delete
+                  </button>
                 </div>
-                <p className="text-sm text-[#2B2B6F] dark:text-white line-clamp-3 whitespace-pre-wrap leading-relaxed">
-                  {post.formattedContent}
-                </p>
+                <Link href={`/dashboard/post/${post.id}`}>
+                  <p className="text-sm text-[#2B2B6F] dark:text-white line-clamp-3 whitespace-pre-wrap leading-relaxed cursor-pointer hover:text-[#22AEAF] transition-colors">
+                    {post.formattedContent}
+                  </p>
+                </Link>
               </div>
             ))}
           </div>
