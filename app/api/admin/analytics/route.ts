@@ -91,7 +91,7 @@ export async function GET(req: NextRequest) {
       totalBlogs,
       publishedBlogs,
     },
-    dailyPosts: dailyPosts.map(d => ({
+    dailyPosts: dailyPosts.map((d: { date: Date; count: bigint }) => ({
       date: d.date,
       count: Number(d.count),
     })),
