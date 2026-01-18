@@ -9,7 +9,7 @@
 !.yarn/plugins
 !.yarn/releases
 !.yarn/versions
-
+/.kiro
 # testing
 /coverage
 
@@ -35,6 +35,7 @@ yarn-error.log*
 
 # vercel
 .vercel
+AGENTS.md
 
 # typescript
 *.tsbuildinfo
