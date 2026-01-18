@@ -38,14 +38,30 @@ export async function POST(req: NextRequest) {
       include: { apiKeys: true },
     });
 
-    if (!user?.apiKeys[0]) {
+    if (!user) {
       return NextResponse.json(
-        { error: 'No API key configured' },
+        { error: 'User not found' },
+        { status: 404 }
+      );
+    }
+
+    if (!user.apiKeys || user.apiKeys.length === 0) {
+      return NextResponse.json(
+        { error: 'No API key configured. Please add your Gemini API key in Settings.' },
         { status: 400 }
       );
     }
 
-    const apiKey = decrypt(user.apiKeys[0].encryptedKey);
+    let apiKey: string;
+    try {
+      apiKey = decrypt(user.apiKeys[0].encryptedKey);
+    } catch (decryptError) {
+      console.error('Decryption error:', decryptError);
+      return NextResponse.json(
+        { error: 'Failed to decrypt API key. Please re-add your API key in Settings.' },
+        { status: 500 }
+      );
+    }
 
     const generationParams: GenerationParams = {
       ...params,
