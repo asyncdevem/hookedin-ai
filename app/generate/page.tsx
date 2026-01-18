@@ -92,6 +92,11 @@ export default function GeneratePage() {
     }
   };
 
+  const handleFormat = () => {
+    localStorage.setItem('formatContent', formattedContent);
+    router.push(`/format?topic=${encodeURIComponent(topic)}`);
+  };
+
   return (
     <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
       <nav className="border-b border-[#74739E]/20 bg-white dark:bg-[#252540] shadow-sm">
@@ -198,6 +203,12 @@ export default function GeneratePage() {
                 {formattedContent && (
                   <div className="flex gap-2">
                     <button
+                      onClick={handleFormat}
+                      className="px-4 py-2 text-sm bg-[#2B2B6F] text-white rounded-lg hover:bg-[#1f1f52] transition-all shadow-sm hover:shadow-md"
+                    >
+                      Format
+                    </button>
+                    <button
                       onClick={handleCopy}
                       className="px-4 py-2 text-sm border border-[#74739E]/30 rounded-lg hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white transition-all"
                     >
@@ -215,7 +226,7 @@ export default function GeneratePage() {
 
               {formattedContent ? (
                 <div className="prose dark:prose-invert max-w-none">
-                  <pre className="whitespace-pre-wrap text-sm font-sans text-[#2B2B6F] dark:text-white leading-relaxed">
+                  <pre className="whitespace-pre-wrap text-sm font-sans text-[#2B2B6F] dark:text-white leading-relaxed p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg border border-[#74739E]/20">
                     {formattedContent}
                   </pre>
                   <div className="mt-4 text-xs text-[#74739E] dark:text-[#9493b8]">
