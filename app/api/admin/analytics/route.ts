@@ -1,0 +1,101 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { verifyAdmin } from '@/lib/admin-auth';
+
+export async function GET(req: NextRequest) {
+  const adminId = await verifyAdmin(req);
+  if (!adminId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const monthAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+  const [
+    totalUsers,
+    activeUsers,
+    totalPosts,
+    postsToday,
+    postsThisWeek,
+    postsThisMonth,
+    usersToday,
+    usersThisWeek,
+    usersThisMonth,
+    totalBlogs,
+    publishedBlogs,
+    recentActivity,
+  ] = await Promise.all([
+    prisma.user.count(),
+    prisma.user.count({ where: { isActive: true } }),
+    prisma.post.count(),
+    prisma.post.count({ where: { createdAt: { gte: today } } }),
+    prisma.post.count({ where: { createdAt: { gte: weekAgo } } }),
+    prisma.post.count({ where: { createdAt: { gte: monthAgo } } }),
+    prisma.user.count({ where: { createdAt: { gte: today } } }),
+    prisma.user.count({ where: { createdAt: { gte: weekAgo } } }),
+    prisma.user.count({ where: { createdAt: { gte: monthAgo } } }),
+    prisma.blog.count(),
+    prisma.blog.count({ where: { published: true } }),
+    prisma.activityLog.findMany({
+      take: 50,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: {
+          select: {
+            email: true,
+            name: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  const dailyPosts = await prisma.$queryRaw<Array<{ date: Date; count: bigint }>>`
+    SELECT DATE(created_at) as date, COUNT(*)::int as count
+    FROM posts
+    WHERE created_at >= ${weekAgo}
+    GROUP BY DATE(created_at)
+    ORDER BY date DESC
+  `;
+
+  const topUsers = await prisma.user.findMany({
+    take: 10,
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      _count: {
+        select: { posts: true },
+      },
+    },
+    orderBy: {
+      posts: {
+        _count: 'desc',
+      },
+    },
+  });
+
+  return NextResponse.json({
+    overview: {
+      totalUsers,
+      activeUsers,
+      totalPosts,
+      postsToday,
+      postsThisWeek,
+      postsThisMonth,
+      usersToday,
+      usersThisWeek,
+      usersThisMonth,
+      totalBlogs,
+      publishedBlogs,
+    },
+    dailyPosts: dailyPosts.map(d => ({
+      date: d.date,
+      count: Number(d.count),
+    })),
+    topUsers,
+    recentActivity,
+  });
+}
