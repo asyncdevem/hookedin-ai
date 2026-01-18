@@ -150,10 +150,10 @@ export default function ContactPage() {
                         Email
                       </h3>
                       <a
-                        href="mailto:support@hookedin.com"
+                        href="mailto:info.adnansultan@gmail.com"
                         className="text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors"
                       >
-                        support@hookedin.com
+                        info.adnansultan@gmail.com
                       </a>
                     </div>
                   </div>

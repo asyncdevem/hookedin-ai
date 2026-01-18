@@ -1,7 +1,7 @@
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import Link from 'next/link';
-import { Sparkles, Pen, Layout, Zap, Target, Save, Lock, TrendingUp, Users, Calendar } from 'lucide-react';
+import { Sparkles, Pen, Layout, Zap, Target, Save, Lock, TrendingUp, Users, Calendar, Shield } from 'lucide-react';
 
 export default function Home() {
   return (
@@ -197,52 +197,61 @@ export default function Home() {
                 Simple, Transparent Pricing
               </h2>
               <p className="text-xl text-[#74739E] dark:text-[#9493b8] max-w-2xl mx-auto">
-                Use your own API key. Pay only for what you use.
+                Open source for self-hosting or use our managed platform
               </p>
             </div>
 
             <div className="max-w-4xl mx-auto grid md:grid-cols-2 gap-8">
-              <div className="bg-white dark:bg-[#1a1a2e] p-8 rounded-2xl shadow-lg border-2 border-[#74739E]/20">
-                <h3 className="text-2xl font-bold mb-2 text-[#2B2B6F] dark:text-white">Free</h3>
+              <div className="bg-white dark:bg-[#1a1a2e] p-8 rounded-2xl shadow-lg border-2 border-[#22AEAF]">
+                <div className="inline-block px-3 py-1 bg-[#22AEAF]/10 text-[#22AEAF] rounded-full text-xs font-bold mb-4">
+                  OPEN SOURCE
+                </div>
+                <h3 className="text-2xl font-bold mb-2 text-[#2B2B6F] dark:text-white">Self-Hosted</h3>
                 <div className="mb-6">
-                  <span className="text-5xl font-bold text-[#2B2B6F] dark:text-white">$0</span>
-                  <span className="text-[#74739E] dark:text-[#9493b8]">/month</span>
+                  <span className="text-5xl font-bold text-[#2B2B6F] dark:text-white">Free</span>
+                  <span className="text-[#74739E] dark:text-[#9493b8]"> forever</span>
                 </div>
                 <ul className="space-y-4 mb-8">
                   <li className="flex items-start gap-3">
                     <TrendingUp className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Unlimited post generation</span>
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Full source code access</span>
                   </li>
                   <li className="flex items-start gap-3">
                     <Target className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">All post types & tones</span>
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Host on your own infrastructure</span>
                   </li>
                   <li className="flex items-start gap-3">
                     <Layout className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">LinkedIn formatting</span>
+                    <span className="text-[#74739E] dark:text-[#9493b8]">All features included</span>
                   </li>
                   <li className="flex items-start gap-3">
                     <Save className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Draft management</span>
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Unlimited users & posts</span>
                   </li>
                   <li className="flex items-start gap-3">
                     <Lock className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
                     <span className="text-[#74739E] dark:text-[#9493b8]">Use your own API key</span>
                   </li>
+                  <li className="flex items-start gap-3">
+                    <Users className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Community support</span>
+                  </li>
                 </ul>
-                <Link
-                  href="/signup"
+                <a
+                  href="https://github.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="block w-full py-3 text-center border-2 border-[#2B2B6F] text-[#2B2B6F] dark:text-white dark:border-white rounded-lg font-medium hover:bg-[#2B2B6F] hover:text-white dark:hover:bg-white dark:hover:text-[#2B2B6F] transition-all"
                 >
-                  Get Started
-                </Link>
+                  View on GitHub
+                </a>
               </div>
 
               <div className="bg-gradient-to-br from-[#2B2B6F] to-[#22AEAF] p-8 rounded-2xl shadow-xl border-2 border-[#22AEAF] relative overflow-hidden">
                 <div className="absolute top-4 right-4 bg-white text-[#2B2B6F] px-3 py-1 rounded-full text-xs font-bold">
-                  COMING SOON
+                  MANAGED
                 </div>
-                <h3 className="text-2xl font-bold mb-2 text-white">Pro</h3>
+                <h3 className="text-2xl font-bold mb-2 text-white">Hosted Platform</h3>
                 <div className="mb-6">
                   <span className="text-5xl font-bold text-white">$5</span>
                   <span className="text-white/80">/month</span>
@@ -250,32 +259,42 @@ export default function Home() {
                 <ul className="space-y-4 mb-8">
                   <li className="flex items-start gap-3">
                     <TrendingUp className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Everything in Free</span>
+                    <span className="text-white">Everything in Self-Hosted</span>
                   </li>
                   <li className="flex items-start gap-3">
-                    <Users className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Auto-posting to LinkedIn</span>
+                    <Zap className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
+                    <span className="text-white">No setup or maintenance</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <Shield className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
+                    <span className="text-white">Automatic updates</span>
                   </li>
                   <li className="flex items-start gap-3">
                     <Calendar className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Content scheduling</span>
+                    <span className="text-white">99.9% uptime guarantee</span>
                   </li>
                   <li className="flex items-start gap-3">
-                    <TrendingUp className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Performance analytics</span>
+                    <Users className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
+                    <span className="text-white">Priority email support</span>
                   </li>
                   <li className="flex items-start gap-3">
                     <Sparkles className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Priority support</span>
+                    <span className="text-white">Managed database & backups</span>
                   </li>
                 </ul>
-                <button
-                  disabled
-                  className="block w-full py-3 text-center bg-white text-[#2B2B6F] rounded-lg font-medium opacity-50 cursor-not-allowed"
+                <Link
+                  href="/signup"
+                  className="block w-full py-3 text-center bg-white text-[#2B2B6F] rounded-lg font-medium hover:bg-white/90 transition-all"
                 >
-                  Coming Soon
-                </button>
+                  Start Free Trial
+                </Link>
               </div>
+            </div>
+
+            <div className="text-center mt-12">
+              <p className="text-[#74739E] dark:text-[#9493b8]">
+                Both options use your own Gemini API key • No hidden fees
+              </p>
             </div>
           </div>
         </section>

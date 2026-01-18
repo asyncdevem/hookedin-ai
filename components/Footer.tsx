@@ -121,7 +121,7 @@ export default function Footer() {
               </svg>
             </a>
             <a
-              href="https://linkedin.com"
+              href="https://www.linkedin.com/company/zeppelin-labs/"
               target="_blank"
               rel="noopener noreferrer"
               className="text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors"

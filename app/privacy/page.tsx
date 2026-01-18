@@ -164,8 +164,8 @@ export default function PrivacyPolicyPage() {
                   </div>
                   <p className="text-[#74739E] dark:text-[#9493b8] leading-relaxed">
                     If you have any questions about this Privacy Policy, please contact us at{' '}
-                    <a href="mailto:privacy@hookedin.com" className="text-[#22AEAF] hover:text-[#1d9899] transition-colors">
-                      privacy@hookedin.com
+                    <a href="mailto:info.adnansultan@gmail.com" className="text-[#22AEAF] hover:text-[#1d9899] transition-colors">
+                      info.adnansultan@gmail.com
                     </a>
                   </p>
                 </section>

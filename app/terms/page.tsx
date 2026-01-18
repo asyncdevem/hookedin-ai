@@ -176,8 +176,8 @@ export default function TermsOfServicePage() {
                   </div>
                   <p className="text-[#74739E] dark:text-[#9493b8] leading-relaxed">
                     If you have any questions about these Terms, please contact us at{' '}
-                    <a href="mailto:legal@hookedin.com" className="text-[#22AEAF] hover:text-[#1d9899] transition-colors">
-                      legal@hookedin.com
+                    <a href="mailto:info.adnansultan@gmail.com" className="text-[#22AEAF] hover:text-[#1d9899] transition-colors">
+                      info.adnansultan@gmail.com
                     </a>
                   </p>
                 </section>
