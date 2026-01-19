@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { formatSelection, FormatStyle, applyUnicodeFormat } from '@/lib/unicode-formatter';
@@ -25,7 +25,7 @@ import {
   Smartphone
 } from 'lucide-react';
 
-export default function FormatPage() {
+function FormatPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [content, setContent] = useState('');
@@ -633,5 +633,17 @@ export default function FormatPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function FormatPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e] flex items-center justify-center">
+        <div className="text-[#74739E] dark:text-[#9493b8]">Loading...</div>
+      </div>
+    }>
+      <FormatPageContent />
+    </Suspense>
   );
 }

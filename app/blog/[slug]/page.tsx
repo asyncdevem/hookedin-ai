@@ -6,6 +6,8 @@ import { prisma } from '@/lib/prisma';
 import { notFound } from 'next/navigation';
 import { marked } from 'marked';
 
+export const dynamic = 'force-dynamic';
+
 async function getBlog(slug: string) {
   const blog = await prisma.blog.findUnique({
     where: { slug, published: true },

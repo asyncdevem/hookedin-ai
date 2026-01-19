@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { Calendar, User } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 
+export const dynamic = 'force-dynamic';
+
 async function getPublishedBlogs() {
   const blogs = await prisma.blog.findMany({
     where: { published: true },
