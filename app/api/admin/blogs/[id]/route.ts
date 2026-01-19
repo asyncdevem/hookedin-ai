@@ -24,14 +24,6 @@ export async function GET(
   const { id } = await params;
   const blog = await prisma.blog.findUnique({
     where: { id },
-    include: {
-      author: {
-        select: {
-          name: true,
-          email: true,
-        },
-      },
-    },
     select: {
       id: true,
       title: true,
@@ -42,7 +34,12 @@ export async function GET(
       published: true,
       createdAt: true,
       updatedAt: true,
-      author: true,
+      author: {
+        select: {
+          name: true,
+          email: true,
+        },
+      },
     },
   });
 

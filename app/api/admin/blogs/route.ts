@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     const blog = await prisma.blog.create({
       data: {
         ...data,
-        coverImage: coverImageBuffer,
+        coverImage: coverImageBuffer as any,
         imageType,
         authorId: adminId,
       },

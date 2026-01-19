@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { testApiKey } from '@/lib/ai-generator';
 import { verifyToken } from '@/lib/auth';
-import prisma from '@/lib/prisma';
+import { prisma } from '@/lib/prisma';
 
 const testSchema = z.object({
   apiKey: z.string().min(1),
@@ -21,11 +21,13 @@ export async function POST(req: NextRequest) {
       const token = authHeader.substring(7);
       try {
         const decoded = verifyToken(token);
-        const user = await prisma.user.findUnique({
-          where: { id: decoded.userId },
-          select: { name: true }
-        });
-        userName = user?.name || undefined;
+        if (decoded) {
+          const user = await prisma.user.findUnique({
+            where: { id: decoded.userId },
+            select: { name: true }
+          });
+          userName = user?.name || undefined;
+        }
       } catch {
         // Continue without user name if token is invalid
       }
