@@ -15,10 +15,18 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    console.log('[Login Page] useEffect triggered');
     // Handle OAuth callback with token in URL
     const token = searchParams.get('token');
     const userStr = searchParams.get('user');
     const errorParam = searchParams.get('error');
+
+    console.log('[Login Page] URL params:', { 
+      hasToken: !!token, 
+      hasUser: !!userStr, 
+      error: errorParam,
+      fullUrl: window.location.href 
+    });
 
     if (errorParam) {
       const errorMessages: Record<string, string> = {
@@ -30,20 +38,26 @@ function LoginForm() {
         'github_auth_error': 'An error occurred during GitHub authentication',
         'linkedin_auth_error': 'An error occurred during LinkedIn authentication',
       };
-      setError(errorMessages[errorParam] || 'Authentication failed');
+      const errorMessage = errorMessages[errorParam] || 'Authentication failed';
+      console.log('[Login Page] Error detected:', errorMessage);
+      setError(errorMessage);
       return;
     }
 
     if (token && userStr) {
+      console.log('[Login Page] Token and user found, storing in localStorage...');
       try {
         localStorage.setItem('token', token);
         localStorage.setItem('user', userStr);
+        console.log('[Login Page] Stored successfully, redirecting to dashboard...');
         // Use push instead of replace to ensure navigation happens
         router.push('/dashboard');
       } catch (e) {
-        console.error('Error storing auth data:', e);
+        console.error('[Login Page] Error storing auth data:', e);
         setError('Failed to complete authentication');
       }
+    } else {
+      console.log('[Login Page] No token/user in URL, staying on login page');
     }
   }, [searchParams, router]);
 

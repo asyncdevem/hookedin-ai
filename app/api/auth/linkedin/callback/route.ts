@@ -12,11 +12,15 @@ export async function GET(req: NextRequest) {
   const state = searchParams.get('state');
   const baseUrl = new URL(req.url).origin;
 
+  console.log('[LinkedIn Callback] Starting - code:', !!code, 'state:', !!state, 'baseUrl:', baseUrl);
+
   if (!code) {
+    console.log('[LinkedIn Callback] No code provided, redirecting to login with error');
     return NextResponse.redirect(new URL('/login?error=linkedin_auth_failed', baseUrl));
   }
 
   try {
+    console.log('[LinkedIn Callback] Exchanging code for access token...');
     // Exchange code for access token
     const tokenResponse = await fetch('https://www.linkedin.com/oauth/v2/accessToken', {
       method: 'POST',
@@ -33,11 +37,18 @@ export async function GET(req: NextRequest) {
     });
 
     const tokenData = await tokenResponse.json();
+    console.log('[LinkedIn Callback] Token response:', { 
+      hasAccessToken: !!tokenData.access_token,
+      hasRefreshToken: !!tokenData.refresh_token,
+      expiresIn: tokenData.expires_in 
+    });
 
     if (!tokenData.access_token) {
+      console.log('[LinkedIn Callback] No access token received:', tokenData);
       return NextResponse.redirect(new URL('/login?error=linkedin_token_failed', baseUrl));
     }
 
+    console.log('[LinkedIn Callback] Fetching user info from LinkedIn...');
     // Get user info from LinkedIn using OpenID Connect userinfo endpoint
     const userResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
       headers: {
@@ -46,14 +57,22 @@ export async function GET(req: NextRequest) {
     });
 
     const linkedinUser = await userResponse.json();
+    console.log('[LinkedIn Callback] LinkedIn user data:', {
+      hasSub: !!linkedinUser.sub,
+      hasEmail: !!linkedinUser.email,
+      hasName: !!linkedinUser.name,
+      hasPicture: !!linkedinUser.picture
+    });
 
     if (!linkedinUser.email) {
+      console.log('[LinkedIn Callback] No email in LinkedIn response');
       return NextResponse.redirect(new URL('/login?error=no_email', baseUrl));
     }
 
     // Calculate token expiry
     const tokenExpiry = new Date(Date.now() + (tokenData.expires_in * 1000));
 
+    console.log('[LinkedIn Callback] Checking if user exists...');
     // Check if user exists by email or LinkedIn ID
     let user = await prisma.user.findFirst({
       where: {
@@ -65,6 +84,7 @@ export async function GET(req: NextRequest) {
     });
 
     if (user) {
+      console.log('[LinkedIn Callback] User exists, updating...');
       // Update existing user with LinkedIn info
       user = await prisma.user.update({
         where: { id: user.id },
@@ -78,7 +98,9 @@ export async function GET(req: NextRequest) {
           lastLoginAt: new Date(),
         },
       });
+      console.log('[LinkedIn Callback] User updated successfully');
     } else {
+      console.log('[LinkedIn Callback] Creating new user...');
       // Create new user
       user = await prisma.user.create({
         data: {
@@ -93,10 +115,12 @@ export async function GET(req: NextRequest) {
           lastLoginAt: new Date(),
         },
       });
+      console.log('[LinkedIn Callback] New user created successfully');
     }
 
     // Generate JWT token
     const token = generateToken(user.id);
+    console.log('[LinkedIn Callback] JWT token generated');
 
     // Parse return URL from state
     let returnTo = '/dashboard';
@@ -104,8 +128,9 @@ export async function GET(req: NextRequest) {
       try {
         const stateData = JSON.parse(Buffer.from(state, 'base64').toString());
         returnTo = stateData.returnTo || '/dashboard';
+        console.log('[LinkedIn Callback] Parsed state, returnTo:', returnTo);
       } catch (e) {
-        console.error('Error parsing state:', e);
+        console.error('[LinkedIn Callback] Error parsing state:', e);
         returnTo = '/dashboard';
       }
     }
@@ -125,9 +150,10 @@ export async function GET(req: NextRequest) {
       hasLinkedInAuth: true,
     }));
 
+    console.log('[LinkedIn Callback] Redirecting to:', redirectUrl.toString());
     return NextResponse.redirect(redirectUrl);
   } catch (error) {
-    console.error('LinkedIn OAuth error:', error);
+    console.error('[LinkedIn Callback] Error:', error);
     return NextResponse.redirect(new URL('/login?error=linkedin_auth_error', baseUrl));
   }
 }

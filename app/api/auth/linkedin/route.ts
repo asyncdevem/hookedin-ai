@@ -7,7 +7,10 @@ export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const returnTo = searchParams.get('returnTo') || '/dashboard';
 
+  console.log('[LinkedIn OAuth] Initiating OAuth flow, returnTo:', returnTo);
+
   if (!LINKEDIN_CLIENT_ID) {
+    console.log('[LinkedIn OAuth] Missing LINKEDIN_CLIENT_ID');
     return NextResponse.json({ error: 'LinkedIn OAuth not configured' }, { status: 500 });
   }
 
@@ -15,11 +18,14 @@ export async function GET(req: NextRequest) {
   const validReturnTo = returnTo.startsWith('/') ? returnTo : '/dashboard';
   const state = Buffer.from(JSON.stringify({ returnTo: validReturnTo })).toString('base64');
   
+  console.log('[LinkedIn OAuth] State created:', { returnTo: validReturnTo, state });
+  
   // Request OpenID Connect scopes (now available with "Sign In with LinkedIn using OpenID Connect" product)
   // and posting permissions from "Share on LinkedIn" product
   const scope = 'openid profile email w_member_social';
   
   const linkedinAuthUrl = `https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=${LINKEDIN_CLIENT_ID}&redirect_uri=${encodeURIComponent(LINKEDIN_REDIRECT_URI)}&scope=${encodeURIComponent(scope)}&state=${state}`;
 
+  console.log('[LinkedIn OAuth] Redirecting to LinkedIn:', linkedinAuthUrl.substring(0, 100) + '...');
   return NextResponse.redirect(linkedinAuthUrl);
 }
