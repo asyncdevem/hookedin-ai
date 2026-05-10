@@ -109,6 +109,9 @@ export default function AdminDashboard() {
             <Link href="/admin/blogs" className="text-sm hover:text-zinc-600 dark:hover:text-zinc-400">
               Blogs
             </Link>
+            <Link href="/admin/payments" className="text-sm hover:text-zinc-600 dark:hover:text-zinc-400">
+              Payments
+            </Link>
             <Link href="/dashboard" className="text-sm hover:text-zinc-600 dark:hover:text-zinc-400">
               User View
             </Link>

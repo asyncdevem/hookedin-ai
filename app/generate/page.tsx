@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import SchedulePostModal from '@/components/SchedulePostModal';
+import { Calendar } from 'lucide-react';
 
 const POST_TYPES = ['educational', 'story', 'opinion', 'hook-based'] as const;
 const TONES = ['professional', 'conversational', 'bold', 'storytelling'] as const;
@@ -19,12 +21,35 @@ export default function GeneratePage() {
   const [formattedContent, setFormattedContent] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [isPaidUser, setIsPaidUser] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
       router.push('/login');
+      return;
     }
+
+    // Check subscription status
+    const userStr = localStorage.getItem('user');
+    if (userStr) {
+      try {
+        const user = JSON.parse(userStr);
+        const paid = user.isPaid || user.subscriptionTier !== 'free';
+        setIsPaidUser(paid);
+        
+        if (!paid) {
+          setShowPaywall(true);
+        }
+      } catch (e) {
+        console.error('Error parsing user:', e);
+      }
+    }
+    
+    setIsCheckingAuth(false);
   }, [router]);
 
   const renderMarkdown = (text: string) => {
@@ -53,6 +78,12 @@ export default function GeneratePage() {
   const handleGenerate = async () => {
     if (!topic.trim()) return;
 
+    // Check if user has paid subscription
+    if (!isPaidUser) {
+      setShowPaywall(true);
+      return;
+    }
+
     setGenerating(true);
     setError('');
     const token = localStorage.getItem('token');
@@ -70,6 +101,10 @@ export default function GeneratePage() {
       const data = await res.json();
 
       if (!res.ok) {
+        if (res.status === 403) {
+          setShowPaywall(true);
+          return;
+        }
         setError(data.error || 'Generation failed');
         setGenerating(false);
         return;
@@ -160,8 +195,131 @@ export default function GeneratePage() {
     router.push(`/format?topic=${encodeURIComponent(topic)}`);
   };
 
+  const handleSchedule = async (scheduledFor: Date) => {
+    if (!formattedContent.trim()) {
+      throw new Error('Please generate content before scheduling');
+    }
+
+    const token = localStorage.getItem('token');
+
+    const response = await fetch('/api/schedule/create', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        postContent: formattedContent,
+        scheduledFor: scheduledFor.toISOString(),
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      if (response.status === 403) {
+        setShowPaywall(true);
+        throw new Error('This feature requires a Pro subscription');
+      }
+      throw new Error(data.error || 'Failed to schedule post');
+    }
+
+    // Redirect to dashboard
+    router.push('/dashboard?tab=scheduled');
+  };
+
+  const handleScheduleClick = () => {
+    if (!formattedContent.trim()) {
+      setError('Please generate content before scheduling');
+      return;
+    }
+    setShowScheduleModal(true);
+  };
+
   return (
     <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
+      {/* Paywall Modal */}
+      {showPaywall && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#252540] rounded-xl p-8 max-w-lg w-full shadow-2xl">
+            <div className="text-center mb-6">
+              <div className="w-20 h-20 bg-gradient-to-br from-[#22AEAF] to-[#2B2B6F] rounded-full flex items-center justify-center mx-auto mb-4">
+                <span className="text-4xl">🚀</span>
+              </div>
+              <h3 className="text-3xl font-bold text-[#2B2B6F] dark:text-white mb-3">
+                Unlock AI Generation
+              </h3>
+              <p className="text-[#74739E] dark:text-[#9493b8] text-lg">
+                Upgrade to Pro to access AI-powered LinkedIn post generation and save unlimited drafts.
+              </p>
+            </div>
+
+            <div className="bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg p-6 mb-6">
+              <div className="text-center mb-4">
+                <div className="text-4xl font-bold text-[#2B2B6F] dark:text-white mb-1">
+                  $19<span className="text-xl text-[#74739E] dark:text-[#9493b8]">/month</span>
+                </div>
+                <div className="text-sm text-[#74739E] dark:text-[#9493b8]">Pro Plan</div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-start gap-3 text-sm">
+                  <span className="text-green-500 text-lg">✓</span>
+                  <span className="text-[#2B2B6F] dark:text-white">
+                    <strong>Unlimited AI Generation</strong> - Create engaging posts instantly
+                  </span>
+                </div>
+                <div className="flex items-start gap-3 text-sm">
+                  <span className="text-green-500 text-lg">✓</span>
+                  <span className="text-[#2B2B6F] dark:text-white">
+                    <strong>Save Unlimited Drafts</strong> - Never lose your work
+                  </span>
+                </div>
+                <div className="flex items-start gap-3 text-sm">
+                  <span className="text-green-500 text-lg">✓</span>
+                  <span className="text-[#2B2B6F] dark:text-white">
+                    <strong>Advanced Formatting</strong> - Stand out with unique styles
+                  </span>
+                </div>
+                <div className="flex items-start gap-3 text-sm">
+                  <span className="text-green-500 text-lg">✓</span>
+                  <span className="text-[#2B2B6F] dark:text-white">
+                    <strong>Priority Support</strong> - Get help when you need it
+                  </span>
+                </div>
+                <div className="flex items-start gap-3 text-sm">
+                  <span className="text-green-500 text-lg">✓</span>
+                  <span className="text-[#2B2B6F] dark:text-white">
+                    <strong>Custom Tone & Style</strong> - Match your brand voice
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => router.push('/dashboard')}
+                className="flex-1 px-4 py-3 border border-[#74739E]/30 rounded-lg text-[#2B2B6F] dark:text-white hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] transition-all font-medium"
+              >
+                Back to Dashboard
+              </button>
+              <Link
+                href="/upgrade"
+                className="flex-1 px-4 py-3 bg-gradient-to-r from-[#22AEAF] to-[#2B2B6F] text-white rounded-lg hover:shadow-lg transition-all font-medium text-center"
+              >
+                Upgrade to Pro
+              </Link>
+            </div>
+
+            <div className="mt-4 text-center">
+              <Link href="/format" className="text-sm text-[#22AEAF] hover:underline">
+                Try our free formatting tool instead →
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
       <nav className="border-b border-[#74739E]/20 bg-white dark:bg-[#252540] shadow-sm">
         <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
           <Link href="/dashboard" className="text-2xl font-bold text-[#2B2B6F] dark:text-white">HookedIn</Link>
@@ -294,6 +452,13 @@ export default function GeneratePage() {
                       {copied ? 'Copied!' : 'Copy'}
                     </button>
                     <button
+                      onClick={handleScheduleClick}
+                      className="px-4 py-2 text-sm bg-[#0A66C2] text-white rounded-lg hover:bg-[#004182] transition-all shadow-sm hover:shadow-md flex items-center gap-2"
+                    >
+                      <Calendar size={16} />
+                      Schedule
+                    </button>
+                    <button
                       onClick={handleSave}
                       className="px-4 py-2 text-sm bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-sm hover:shadow-md"
                     >
@@ -302,6 +467,14 @@ export default function GeneratePage() {
                   </div>
                 )}
               </div>
+
+              {/* Schedule Modal */}
+              <SchedulePostModal
+                isOpen={showScheduleModal}
+                onClose={() => setShowScheduleModal(false)}
+                postContent={formattedContent}
+                onSchedule={handleSchedule}
+              />
 
               {formattedContent ? (
                 <div className="prose dark:prose-invert max-w-none">

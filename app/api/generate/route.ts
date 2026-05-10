@@ -6,6 +6,7 @@ import { decrypt } from '@/lib/encryption';
 import { generatePost, GenerationParams } from '@/lib/ai-generator';
 import { formatForLinkedIn } from '@/lib/formatting-engine';
 import { logActivity } from '@/lib/admin-auth';
+import { isPaidUser } from '@/lib/subscription';
 
 const generateSchema = z.object({
   topic: z.string().min(1),
@@ -42,6 +43,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: 'User not found' },
         { status: 404 }
+      );
+    }
+
+    // Check if user has paid subscription
+    const hasPaidSubscription = isPaidUser(
+      user.subscriptionTier,
+      user.subscriptionStatus,
+      user.subscriptionEndsAt
+    );
+
+    if (!hasPaidSubscription) {
+      return NextResponse.json(
+        { 
+          error: 'This feature requires a Pro subscription',
+          upgradeUrl: '/upgrade',
+          feature: 'generate'
+        },
+        { status: 403 }
       );
     }
 

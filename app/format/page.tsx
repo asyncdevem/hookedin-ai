@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { formatSelection, FormatStyle, applyUnicodeFormat } from '@/lib/unicode-formatter';
+import SchedulePostModal from '@/components/SchedulePostModal';
 import { 
   Bold, 
   Italic, 
@@ -22,7 +23,8 @@ import {
   Heart,
   Type,
   Monitor,
-  Smartphone
+  Smartphone,
+  Calendar
 } from 'lucide-react';
 
 function FormatPageContent() {
@@ -35,13 +37,26 @@ function FormatPageContent() {
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [isMobilePreview, setIsMobilePreview] = useState(false);
   const [showFontMenu, setShowFontMenu] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isPaidUser, setIsPaidUser] = useState(false);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
 
   useEffect(() => {
+    // Check authentication but don't redirect - format is now public
     const token = localStorage.getItem('token');
-    if (!token) {
-      router.push('/login');
-      return;
+    const userStr = localStorage.getItem('user');
+    
+    if (token && userStr) {
+      setIsAuthenticated(true);
+      try {
+        const user = JSON.parse(userStr);
+        setIsPaidUser(user.isPaid || user.subscriptionTier !== 'free');
+      } catch (e) {
+        console.error('Error parsing user:', e);
+      }
     }
 
     // Get content from URL params or localStorage
@@ -61,17 +76,20 @@ function FormatPageContent() {
       }
     }
 
-    // Close font menu when clicking outside
+    // Close menus when clicking outside
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       if (!target.closest('.font-menu-container')) {
         setShowFontMenu(false);
       }
+      if (!target.closest('.emoji-picker-container')) {
+        setShowEmojiPicker(false);
+      }
     };
 
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [router, searchParams]);
+  }, [searchParams]);
 
   const updateContent = (newContent: string) => {
     setContent(newContent);
@@ -111,10 +129,7 @@ function FormatPageContent() {
     }, 0);
   };
 
-  const insertEmoji = () => {
-    const emoji = prompt('Enter emoji:');
-    if (!emoji) return;
-    
+  const insertEmoji = (emoji: string) => {
     const textarea = textareaRef.current;
     if (!textarea) return;
 
@@ -126,6 +141,18 @@ function FormatPageContent() {
       textarea.focus();
       textarea.setSelectionRange(start + emoji.length, start + emoji.length);
     }, 0);
+    
+    setShowEmojiPicker(false);
+  };
+
+  // Popular emojis organized by category
+  const emojiCategories = {
+    'Smileys': ['😀', '😃', '😄', '😁', '😅', '😂', '🤣', '😊', '😇', '🙂', '🙃', '😉', '😌', '😍', '🥰', '😘', '😗', '😙', '😚', '😋', '😛', '😝', '😜', '🤪', '🤨', '🧐', '🤓', '😎', '🤩', '🥳'],
+    'Gestures': ['👍', '👎', '👊', '✊', '🤛', '🤜', '🤞', '✌️', '🤟', '🤘', '👌', '🤌', '🤏', '👈', '👉', '👆', '👇', '☝️', '👋', '🤚', '🖐️', '✋', '🖖', '👏', '🙌', '👐', '🤲', '🤝', '🙏'],
+    'Hearts': ['❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '💔', '❤️‍🔥', '❤️‍🩹', '💕', '💞', '💓', '💗', '💖', '💘', '💝'],
+    'Celebration': ['🎉', '🎊', '🎈', '🎁', '🎀', '🎂', '🍰', '🧁', '🥳', '🎆', '🎇', '✨', '🎃', '🎄', '🎋', '🎍', '🎏', '🎐', '🎑'],
+    'Objects': ['💼', '📱', '💻', '⌨️', '🖥️', '🖨️', '🖱️', '💾', '💿', '📀', '📷', '📸', '📹', '🎥', '📞', '☎️', '📟', '📠', '📺', '📻', '🎙️', '🎚️', '🎛️', '⏰', '⏱️', '⏲️', '⏳', '📡'],
+    'Symbols': ['✅', '❌', '⭐', '🌟', '💫', '✨', '💥', '💢', '💯', '🔥', '⚡', '💧', '💦', '🌈', '☀️', '🌙', '⭐', '🔔', '🔕', '📢', '📣', '💬', '💭', '🗯️', '♠️', '♥️', '♦️', '♣️'],
   };
 
   const insertBulletList = () => {
@@ -247,11 +274,22 @@ function FormatPageContent() {
   };
 
   const handleSave = async () => {
+    // Check if user is authenticated and paid
+    if (!isAuthenticated) {
+      setShowUpgradeModal(true);
+      return;
+    }
+
+    if (!isPaidUser) {
+      setShowUpgradeModal(true);
+      return;
+    }
+
     const token = localStorage.getItem('token');
     const topic = searchParams.get('topic') || 'Formatted Post';
 
     try {
-      await fetch('/api/posts', {
+      const response = await fetch('/api/posts', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -266,24 +304,177 @@ function FormatPageContent() {
         }),
       });
 
+      if (response.status === 403) {
+        setShowUpgradeModal(true);
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error('Failed to save');
+      }
+
       router.push('/dashboard');
-    } catch {
+    } catch (error) {
       alert('Failed to save post');
     }
+  };
+
+  const handleSchedule = async (scheduledFor: Date) => {
+    if (!content.trim()) {
+      throw new Error('Please add some content before scheduling');
+    }
+
+    const token = localStorage.getItem('token');
+
+    const response = await fetch('/api/schedule/create', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        postContent: content,
+        scheduledFor: scheduledFor.toISOString(),
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      if (response.status === 403) {
+        setShowUpgradeModal(true);
+        throw new Error('This feature requires a Pro subscription');
+      }
+      throw new Error(data.error || 'Failed to schedule post');
+    }
+
+    // Redirect to dashboard
+    router.push('/dashboard?tab=scheduled');
+  };
+
+  const handleScheduleClick = () => {
+    if (!isAuthenticated || !isPaidUser) {
+      setShowUpgradeModal(true);
+      return;
+    }
+
+    if (!content.trim()) {
+      alert('Please add some content before scheduling');
+      return;
+    }
+
+    setShowScheduleModal(true);
   };
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
       <nav className="border-b border-[#74739E]/20 bg-white dark:bg-[#252540] shadow-sm">
         <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          <Link href="/dashboard" className="text-2xl font-bold text-[#2B2B6F] dark:text-white">
+          <Link href="/" className="text-2xl font-bold text-[#2B2B6F] dark:text-white">
             HookedIn
           </Link>
-          <Link href="/generate" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
-            Back to Generate
-          </Link>
+          <div className="flex items-center gap-4">
+            {!isAuthenticated ? (
+              <>
+                <Link href="/login" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
+                  Login
+                </Link>
+                <Link href="/signup" className="px-4 py-2 text-sm bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-sm">
+                  Sign Up Free
+                </Link>
+              </>
+            ) : isPaidUser ? (
+              <Link href="/dashboard" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
+                Back to Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link href="/dashboard" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
+                  Dashboard
+                </Link>
+                <Link href="/upgrade" className="px-4 py-2 text-sm bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-sm">
+                  Upgrade to Pro
+                </Link>
+              </>
+            )}
+          </div>
         </div>
       </nav>
+
+      {/* Free Feature Banner */}
+      {!isPaidUser && (
+        <div className="bg-gradient-to-r from-[#22AEAF] to-[#2B2B6F] text-white py-3">
+          <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-2xl">✨</span>
+              <span className="text-sm font-medium">
+                Free formatting tool - {isAuthenticated ? 'Upgrade to Pro' : 'Sign up'} to save drafts and access AI generation
+              </span>
+            </div>
+            <Link 
+              href={isAuthenticated ? "/upgrade" : "/signup"}
+              className="px-4 py-1.5 bg-white text-[#2B2B6F] rounded-lg text-sm font-medium hover:bg-gray-100 transition-all"
+            >
+              {isAuthenticated ? 'Upgrade Now' : 'Get Started'}
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* Upgrade Modal */}
+      {showUpgradeModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#252540] rounded-xl p-8 max-w-md w-full shadow-2xl">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-[#22AEAF]/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span className="text-3xl">🔒</span>
+              </div>
+              <h3 className="text-2xl font-bold text-[#2B2B6F] dark:text-white mb-2">
+                {isAuthenticated ? 'Upgrade to Pro' : 'Sign Up to Save'}
+              </h3>
+              <p className="text-[#74739E] dark:text-[#9493b8]">
+                {isAuthenticated 
+                  ? 'Save your formatted posts and unlock AI-powered generation with a Pro subscription.'
+                  : 'Create a free account to save your work and access premium features.'}
+              </p>
+            </div>
+
+            <div className="space-y-3 mb-6">
+              <div className="flex items-center gap-3 text-sm">
+                <span className="text-green-500">✓</span>
+                <span className="text-[#2B2B6F] dark:text-white">Save unlimited drafts</span>
+              </div>
+              <div className="flex items-center gap-3 text-sm">
+                <span className="text-green-500">✓</span>
+                <span className="text-[#2B2B6F] dark:text-white">AI-powered post generation</span>
+              </div>
+              <div className="flex items-center gap-3 text-sm">
+                <span className="text-green-500">✓</span>
+                <span className="text-[#2B2B6F] dark:text-white">Advanced formatting tools</span>
+              </div>
+              <div className="flex items-center gap-3 text-sm">
+                <span className="text-green-500">✓</span>
+                <span className="text-[#2B2B6F] dark:text-white">Priority support</span>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowUpgradeModal(false)}
+                className="flex-1 px-4 py-3 border border-[#74739E]/30 rounded-lg text-[#2B2B6F] dark:text-white hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] transition-all font-medium"
+              >
+                Maybe Later
+              </button>
+              <Link
+                href={isAuthenticated ? "/upgrade" : "/signup"}
+                className="flex-1 px-4 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg font-medium text-center"
+              >
+                {isAuthenticated ? 'Upgrade Now' : 'Sign Up Free'}
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="max-w-6xl mx-auto px-6 py-12">
         <div className="text-center mb-8">
@@ -396,13 +587,41 @@ function FormatPageContent() {
                 <div className="w-px h-10 bg-[#D1D5DB] dark:bg-[#4B5563]"></div>
 
                 {/* Insert Options */}
-                <button
-                  onClick={insertEmoji}
-                  className="w-10 h-10 flex items-center justify-center border-0 rounded hover:bg-[#E5E7EB] dark:hover:bg-[#252540] text-[#6B7280] dark:text-[#9CA3AF] transition-all"
-                  title="Insert Emoji"
-                >
-                  <Smile size={18} />
-                </button>
+                <div className="relative emoji-picker-container">
+                  <button
+                    onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                    className="w-10 h-10 flex items-center justify-center border-0 rounded hover:bg-[#E5E7EB] dark:hover:bg-[#252540] text-[#6B7280] dark:text-[#9CA3AF] transition-all"
+                    title="Insert Emoji"
+                  >
+                    <Smile size={18} />
+                  </button>
+                  {showEmojiPicker && (
+                    <div className="absolute top-12 left-0 bg-white dark:bg-[#252540] border border-[#74739E]/20 rounded-lg shadow-xl z-20 w-[320px] max-h-[400px] overflow-y-auto">
+                      <div className="sticky top-0 bg-white dark:bg-[#252540] border-b border-[#74739E]/20 p-3">
+                        <h4 className="text-sm font-semibold text-[#2B2B6F] dark:text-white">Emoji Picker</h4>
+                      </div>
+                      {Object.entries(emojiCategories).map(([category, emojis]) => (
+                        <div key={category} className="p-3 border-b border-[#74739E]/10 last:border-0">
+                          <div className="text-xs font-semibold text-[#74739E] dark:text-[#9493b8] mb-2">
+                            {category}
+                          </div>
+                          <div className="grid grid-cols-8 gap-1">
+                            {emojis.map((emoji, index) => (
+                              <button
+                                key={index}
+                                onClick={() => insertEmoji(emoji)}
+                                className="w-8 h-8 flex items-center justify-center text-xl hover:bg-[#F3F4F6] dark:hover:bg-[#1a1a2e] rounded transition-all"
+                                title={emoji}
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <button
                   className="w-10 h-10 flex items-center justify-center border-0 rounded hover:bg-[#E5E7EB] dark:hover:bg-[#252540] text-[#6B7280] dark:text-[#9CA3AF] transition-all opacity-40 cursor-not-allowed"
                   title="Insert Image (Coming Soon)"
@@ -492,13 +711,38 @@ function FormatPageContent() {
                 {copied ? '✓ Copied!' : 'Copy text'}
               </button>
               <button
-                onClick={handleSave}
-                className="flex-1 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-sm hover:shadow-md font-medium"
+                onClick={handleScheduleClick}
+                className={`flex-1 py-3 rounded-lg transition-all font-medium flex items-center justify-center gap-2 ${
+                  isAuthenticated && isPaidUser
+                    ? 'bg-[#2B2B6F] text-white hover:bg-[#1f1f52] shadow-sm hover:shadow-md'
+                    : 'bg-[#74739E]/20 text-[#74739E] dark:text-[#9493b8] hover:bg-[#74739E]/30 cursor-pointer'
+                }`}
+                title={!isAuthenticated ? 'Sign up to schedule posts' : !isPaidUser ? 'Upgrade to Pro to schedule posts' : 'Schedule post'}
               >
-                Save Draft
+                <Calendar size={18} />
+                {isAuthenticated && isPaidUser ? 'Schedule' : '🔒 Schedule (Pro)'}
+              </button>
+              <button
+                onClick={handleSave}
+                className={`flex-1 py-3 rounded-lg transition-all font-medium ${
+                  isAuthenticated && isPaidUser
+                    ? 'bg-[#22AEAF] text-white hover:bg-[#1d9899] shadow-sm hover:shadow-md'
+                    : 'bg-[#74739E]/20 text-[#74739E] dark:text-[#9493b8] hover:bg-[#74739E]/30 cursor-pointer'
+                }`}
+                title={!isAuthenticated ? 'Sign up to save drafts' : !isPaidUser ? 'Upgrade to Pro to save drafts' : 'Save draft'}
+              >
+                {isAuthenticated && isPaidUser ? 'Save Draft' : '🔒 Save Draft (Pro)'}
               </button>
             </div>
           </div>
+
+          {/* Schedule Modal */}
+          <SchedulePostModal
+            isOpen={showScheduleModal}
+            onClose={() => setShowScheduleModal(false)}
+            postContent={content}
+            onSchedule={handleSchedule}
+          />
 
           {/* Preview Section */}
           <div className="bg-white dark:bg-[#252540] rounded-xl p-6 shadow-lg border border-[#74739E]/10">
@@ -530,30 +774,41 @@ function FormatPageContent() {
               </div>
             </div>
             
-            <div className={`border border-[#74739E]/20 rounded-lg p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] max-h-[650px] overflow-auto ${
-              isMobilePreview ? 'w-[389px] h-[569px] mx-auto' : ''
+            <div className={`${
+              isMobilePreview ? 'w-[375px] mx-auto' : ''
             }`}>
-              {/* Mock LinkedIn Post */}
-              <div className="flex items-start gap-3 mb-4">
-                <div className="w-12 h-12 rounded-full overflow-hidden bg-white flex items-center justify-center border border-[#E5E7EB]">
-                  <img 
-                    src="/assets/logo.svg" 
-                    alt="Zeppelin Labs" 
-                    className="w-10 h-10 object-contain"
-                  />
-                </div>
-                <div>
-                  <div className="font-semibold text-[#2B2B6F] dark:text-white">Zeppelin Labs</div>
-                  <div className="text-xs text-[#74739E] dark:text-[#9493b8]">
-                    Build in Public | Scale your LinkedIn presence with AI-driven insights
+              <div className={`border border-[#74739E]/20 rounded-lg bg-white dark:bg-[#252540] max-h-[650px] overflow-auto ${
+                isMobilePreview ? 'p-3' : 'p-4'
+              }`}>
+                {/* Mock LinkedIn Post */}
+                <div className={`flex items-start gap-3 mb-4 ${isMobilePreview ? 'mb-3' : ''}`}>
+                  <div className={`rounded-full overflow-hidden bg-white flex items-center justify-center border border-[#E5E7EB] ${
+                    isMobilePreview ? 'w-10 h-10' : 'w-12 h-12'
+                  }`}>
+                    <img 
+                      src="/assets/logo.svg" 
+                      alt="Zeppelin Labs" 
+                      className={isMobilePreview ? 'w-8 h-8 object-contain' : 'w-10 h-10 object-contain'}
+                    />
                   </div>
-                  <div className="text-xs text-[#74739E] dark:text-[#9493b8]">1h • 🌐</div>
+                  <div className="flex-1">
+                    <div className={`font-semibold text-[#2B2B6F] dark:text-white ${isMobilePreview ? 'text-sm' : ''}`}>
+                      Zeppelin Labs
+                    </div>
+                    <div className={`text-xs text-[#74739E] dark:text-[#9493b8] ${isMobilePreview ? 'text-[11px]' : ''}`}>
+                      Build in Public | Scale your LinkedIn presence with AI-driven insights
+                    </div>
+                    <div className={`text-xs text-[#74739E] dark:text-[#9493b8] flex items-center gap-1 ${isMobilePreview ? 'text-[11px]' : ''}`}>
+                      <span>1h</span>
+                      <span>•</span>
+                      <span>🌐</span>
+                    </div>
+                  </div>
                 </div>
-              </div>
 
-              <div className="mb-4">
+              <div className={isMobilePreview ? 'mb-3' : 'mb-4'}>
                 {content ? (
-                  <div className="text-[#2B2B6F] dark:text-white text-sm leading-relaxed">
+                  <div className={`text-[#2B2B6F] dark:text-white leading-relaxed ${isMobilePreview ? 'text-[13px]' : 'text-sm'}`}>
                     {(() => {
                       const truncateAt = 175;
                       const hasMore = content.length > truncateAt;
@@ -591,15 +846,30 @@ function FormatPageContent() {
                     })()}
                   </div>
                 ) : (
-                  <div className="text-[#74739E] dark:text-[#9493b8] text-sm italic">
-                    Start writing and your post will appear here.
+                  <div className={`text-[#2B2B6F] dark:text-white leading-relaxed space-y-3 ${isMobilePreview ? 'text-[13px] space-y-2' : 'text-sm space-y-4'}`}>
+                    <p className="text-[#1a1a1a] dark:text-[#e5e5e5]">
+                      Start writing and your post will appear here..
+                    </p>
+                    <p className="text-[#6B7280] dark:text-[#9CA3AF]">
+                      You can add images, links, <span className="text-[#0A66C2] font-medium">#hashtags</span> and emojis 😍
+                    </p>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[#6B7280] dark:text-[#9CA3AF]">
+                        This line will appear below the more...
+                      </span>
+                      <button className="text-[#6B7280] dark:text-[#9CA3AF] hover:text-[#0A66C2] dark:hover:text-[#0A66C2] font-medium">
+                        ...more
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
 
-              {content && (
+              {content ? (
                 <>
-                  <div className="flex items-center gap-1 text-xs text-[#74739E] dark:text-[#9493b8] mb-3 pb-3 border-b border-[#E5E7EB] dark:border-[#374151]">
+                  <div className={`flex items-center gap-1 text-[#74739E] dark:text-[#9493b8] mb-3 pb-3 border-b border-[#E5E7EB] dark:border-[#374151] ${
+                    isMobilePreview ? 'text-[11px] mb-2 pb-2' : 'text-xs'
+                  }`}>
                     <div className="flex items-center gap-1">
                       <ThumbsUp size={14} className="text-[#0A66C2]" fill="#0A66C2" />
                       <Heart size={14} className="text-[#DF704D]" fill="#DF704D" />
@@ -623,11 +893,44 @@ function FormatPageContent() {
                     </button>
                     <button className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium ${isMobilePreview ? 'flex-col gap-1' : ''}`}>
                       <LinkedInSendIcon />
-                      <span className={isMobilePreview ? 'text-xs' : ''}>Send</span>
+                      <span className={isMobilePreview ? 'text-[11px]' : ''}>Send</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className={`flex items-center gap-1 text-[#74739E] dark:text-[#9493b8] mb-3 pb-3 border-b border-[#E5E7EB] dark:border-[#374151] ${
+                    isMobilePreview ? 'text-[11px] mb-2 pb-2' : 'text-xs'
+                  }`}>
+                    <div className="flex items-center gap-1">
+                      <ThumbsUp size={14} className="text-[#0A66C2]" fill="#0A66C2" />
+                      <Heart size={14} className="text-[#DF704D]" fill="#DF704D" />
+                      <span className="ml-1">57</span>
+                    </div>
+                    <span className="ml-auto">24 comments • 6 reposts</span>
+                  </div>
+
+                  <div className="flex gap-1 pt-2 border-t border-[#E5E7EB] dark:border-[#374151]">
+                    <button className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium ${isMobilePreview ? 'flex-col gap-1' : ''}`}>
+                      <LinkedInLikeIcon />
+                      <span className={isMobilePreview ? 'text-xs' : ''}>Like</span>
+                    </button>
+                    <button className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium ${isMobilePreview ? 'flex-col gap-1' : ''}`}>
+                      <LinkedInCommentIcon />
+                      <span className={isMobilePreview ? 'text-xs' : ''}>Comment</span>
+                    </button>
+                    <button className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium ${isMobilePreview ? 'flex-col gap-1' : ''}`}>
+                      <LinkedInRepostIcon />
+                      <span className={isMobilePreview ? 'text-xs' : ''}>Repost</span>
+                    </button>
+                    <button className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium ${isMobilePreview ? 'flex-col gap-1' : ''}`}>
+                      <LinkedInSendIcon />
+                      <span className={isMobilePreview ? 'text-[11px]' : ''}>Send</span>
                     </button>
                   </div>
                 </>
               )}
+              </div>
             </div>
           </div>
         </div>

@@ -13,22 +13,39 @@ datasource db {
 }
 
 model User {
-  id           String    @id @default(uuid())
-  email        String    @unique
-  password     String
-  name         String?
-  niche        String?
-  defaultTone  String?   @map("default_tone")
-  role         String    @default("user")
-  isActive     Boolean   @default(true) @map("is_active")
-  lastLoginAt  DateTime? @map("last_login_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id                    String    @id @default(uuid())
+  email                 String    @unique
+  password              String?
+  name                  String?
+  niche                 String?
+  defaultTone           String?   @map("default_tone")
+  role                  String    @default("user")
+  isActive              Boolean   @default(true) @map("is_active")
+  lastLoginAt           DateTime? @map("last_login_at")
+  subscriptionTier      String    @default("free") @map("subscription_tier")
+  subscriptionStatus    String    @default("inactive") @map("subscription_status")
+  subscriptionEndsAt    DateTime? @map("subscription_ends_at")
+  stripeCustomerId      String?   @map("stripe_customer_id")
+  stripeSubscriptionId  String?   @map("stripe_subscription_id")
   
-  apiKeys      ApiKey[]
-  posts        Post[]
-  activityLogs ActivityLog[]
-  blogs        Blog[]
+  // OAuth fields
+  githubId              String?   @unique @map("github_id")
+  linkedinId            String?   @unique @map("linkedin_id")
+  linkedinAccessToken   String?   @map("linkedin_access_token")
+  linkedinRefreshToken  String?   @map("linkedin_refresh_token")
+  linkedinTokenExpiry   DateTime? @map("linkedin_token_expiry")
+  avatar                String?
+  
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  
+  apiKeys           ApiKey[]
+  posts             Post[]
+  activityLogs      ActivityLog[]
+  blogs             Blog[]
+  paymentProofs     PaymentProof[]
+  reviewedPayments  PaymentProof[] @relation("ReviewedPayments")
+  scheduledPosts    ScheduledPost[]
   
   @@map("users")
 }
@@ -96,4 +113,48 @@ model Blog {
   @@index([slug])
   @@index([published])
   @@map("blogs")
+}
+
+model PaymentProof {
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  amount            Float
+  currency          String   @default("USD")
+  paymentMethod     String   @map("payment_method")
+  transactionId     String?  @map("transaction_id")
+  proofImage        Bytes    @map("proof_image")
+  imageType         String   @map("image_type")
+  notes             String?  @db.Text
+  status            String   @default("pending") // pending, approved, rejected
+  adminComment      String?  @map("admin_comment") @db.Text
+  reviewedBy        String?  @map("reviewed_by")
+  reviewedAt        DateTime? @map("reviewed_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviewer          User?    @relation("ReviewedPayments", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  
+  @@index([userId])
+  @@index([status])
+  @@map("payment_proofs")
+}
+
+model ScheduledPost {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  postContent     String   @map("post_content") @db.Text
+  scheduledFor    DateTime @map("scheduled_for")
+  status          String   @default("pending") // pending, posted, failed
+  linkedinPostId  String?  @map("linkedin_post_id")
+  errorMessage    String?  @map("error_message") @db.Text
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([status])
+  @@index([scheduledFor])
+  @@map("scheduled_posts")
 }

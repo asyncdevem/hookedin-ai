@@ -28,6 +28,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Check if user signed up with OAuth (no password)
+    if (!user.password) {
+      return NextResponse.json(
+        { error: 'This account uses social login. Please sign in with GitHub or LinkedIn.' },
+        { status: 401 }
+      );
+    }
+
     const valid = await verifyPassword(password, user.password);
     if (!valid) {
       return NextResponse.json(
@@ -52,6 +60,11 @@ export async function POST(req: NextRequest) {
         niche: user.niche,
         defaultTone: user.defaultTone,
         role: user.role,
+        avatar: user.avatar,
+        subscriptionTier: user.subscriptionTier,
+        subscriptionStatus: user.subscriptionStatus,
+        isPaid: user.subscriptionTier !== 'free' && user.subscriptionStatus === 'active',
+        hasLinkedInAuth: !!user.linkedinAccessToken,
       },
     });
   } catch (error) {

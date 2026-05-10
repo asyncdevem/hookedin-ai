@@ -1,0 +1,315 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+
+export default function PaymentUploadPage() {
+  const router = useRouter();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
+  
+  const [amount, setAmount] = useState('19');
+  const [currency, setCurrency] = useState('USD');
+  const [paymentMethod, setPaymentMethod] = useState('');
+  const [transactionId, setTransactionId] = useState('');
+  const [notes, setNotes] = useState('');
+  const [proofImage, setProofImage] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      router.push('/login');
+      return;
+    }
+    setIsAuthenticated(true);
+  }, [router]);
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        setError('File size must be less than 5MB');
+        return;
+      }
+      setProofImage(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImagePreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+      setError('');
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    if (!proofImage) {
+      setError('Please upload payment proof image');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append('amount', amount);
+      formData.append('currency', currency);
+      formData.append('paymentMethod', paymentMethod);
+      formData.append('transactionId', transactionId);
+      formData.append('notes', notes);
+      formData.append('proofImage', proofImage);
+
+      const token = localStorage.getItem('token');
+      const res = await fetch('/api/payment/upload-proof', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || 'Failed to upload payment proof');
+        setLoading(false);
+        return;
+      }
+
+      setSuccess(true);
+      setTimeout(() => {
+        router.push('/dashboard');
+      }, 3000);
+    } catch {
+      setError('Something went wrong');
+      setLoading(false);
+    }
+  };
+
+  if (!isAuthenticated) {
+    return null;
+  }
+
+  if (success) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e] flex items-center justify-center px-4">
+        <div className="max-w-md w-full bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg text-center">
+          <div className="w-16 h-16 bg-green-100 dark:bg-green-900/20 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg className="w-8 h-8 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          <h2 className="text-2xl font-bold text-[#2B2B6F] dark:text-white mb-2">
+            Payment Proof Submitted!
+          </h2>
+          <p className="text-[#74739E] dark:text-[#9493b8] mb-6">
+            Your payment proof has been submitted successfully. Our admin team will review it shortly and activate your Pro subscription.
+          </p>
+          <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+            Redirecting to dashboard...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
+      <nav className="border-b border-[#74739E]/20 bg-white dark:bg-[#252540] shadow-sm">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+          <Link href="/" className="text-2xl font-bold text-[#2B2B6F] dark:text-white">
+            HookedIn
+          </Link>
+          <Link href="/dashboard" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
+            Back to Dashboard
+          </Link>
+        </div>
+      </nav>
+
+      <main className="max-w-3xl mx-auto px-6 py-16">
+        <div className="text-center mb-8">
+          <h1 className="text-4xl font-bold text-[#2B2B6F] dark:text-white mb-4">
+            Upload Payment Proof
+          </h1>
+          <p className="text-lg text-[#74739E] dark:text-[#9493b8]">
+            Submit your payment proof for manual verification
+          </p>
+        </div>
+
+        {/* Payment Instructions */}
+        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-6 mb-8">
+          <h3 className="text-lg font-semibold text-blue-900 dark:text-blue-300 mb-3">
+            Payment Instructions
+          </h3>
+          <div className="space-y-2 text-sm text-blue-800 dark:text-blue-400">
+            <p><strong>Amount:</strong> $19 USD (or equivalent in your currency)</p>
+            <p><strong>Payment Methods:</strong> Bank Transfer, PayPal, Crypto, UPI, etc.</p>
+            <p><strong>What to upload:</strong> Screenshot or photo of payment confirmation</p>
+            <p><strong>Processing Time:</strong> Usually within 24 hours</p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+          {error && (
+            <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-lg text-sm border border-red-200 dark:border-red-800">
+              {error}
+            </div>
+          )}
+
+          <div className="grid md:grid-cols-2 gap-6 mb-6">
+            <div>
+              <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">
+                Amount <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="number"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+                min="0"
+                step="0.01"
+                className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">
+                Currency <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                required
+                className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+              >
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+                <option value="INR">INR</option>
+                <option value="AUD">AUD</option>
+                <option value="CAD">CAD</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="mb-6">
+            <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">
+              Payment Method <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              required
+              className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+            >
+              <option value="">Select payment method</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="PayPal">PayPal</option>
+              <option value="Crypto">Cryptocurrency</option>
+              <option value="UPI">UPI</option>
+              <option value="Wise">Wise</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div className="mb-6">
+            <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">
+              Transaction ID (Optional)
+            </label>
+            <input
+              type="text"
+              value={transactionId}
+              onChange={(e) => setTransactionId(e.target.value)}
+              placeholder="e.g., TXN123456789"
+              className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+            />
+          </div>
+
+          <div className="mb-6">
+            <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">
+              Payment Proof Image <span className="text-red-500">*</span>
+            </label>
+            <div className="border-2 border-dashed border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg p-6 text-center">
+              {imagePreview ? (
+                <div className="space-y-4">
+                  <img
+                    src={imagePreview}
+                    alt="Payment proof preview"
+                    className="max-h-64 mx-auto rounded-lg"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProofImage(null);
+                      setImagePreview(null);
+                    }}
+                    className="text-sm text-red-500 hover:text-red-600"
+                  >
+                    Remove image
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <svg className="w-12 h-12 mx-auto mb-4 text-[#74739E] dark:text-[#9493b8]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  <p className="text-[#74739E] dark:text-[#9493b8] mb-2">
+                    Click to upload or drag and drop
+                  </p>
+                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    PNG, JPG, WEBP up to 5MB
+                  </p>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/jpg,image/png,image/webp"
+                    onChange={handleImageChange}
+                    required
+                    className="hidden"
+                    id="proof-image"
+                  />
+                  <label
+                    htmlFor="proof-image"
+                    className="mt-4 inline-block px-6 py-2 bg-[#22AEAF] text-white rounded-lg cursor-pointer hover:bg-[#1d9899] transition-all"
+                  >
+                    Choose File
+                  </label>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="mb-6">
+            <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">
+              Additional Notes (Optional)
+            </label>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={4}
+              placeholder="Any additional information about your payment..."
+              className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-4 bg-[#2B2B6F] text-white rounded-lg font-bold hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg transform hover:-translate-y-0.5"
+          >
+            {loading ? 'Submitting...' : 'Submit Payment Proof'}
+          </button>
+
+          <p className="mt-4 text-center text-sm text-[#74739E] dark:text-[#9493b8]">
+            Your payment will be reviewed by our admin team within 24 hours
+          </p>
+        </form>
+      </main>
+    </div>
+  );
+}

@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import ScheduledPostsList from '@/components/ScheduledPostsList';
+import SchedulePostModal from '@/components/SchedulePostModal';
 
 interface Post {
   id: string;
@@ -11,13 +13,30 @@ interface Post {
   createdAt: string;
 }
 
-export default function DashboardPage() {
+interface ScheduledPost {
+  id: string;
+  postContent: string;
+  scheduledFor: string;
+  status: 'pending' | 'posted' | 'failed';
+  linkedinPostId?: string;
+  errorMessage?: string;
+  createdAt: string;
+}
+
+function DashboardContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [posts, setPosts] = useState<Post[]>([]);
+  const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [postToDelete, setPostToDelete] = useState<string | null>(null);
+  const [isPaidUser, setIsPaidUser] = useState(false);
+  const [subscriptionTier, setSubscriptionTier] = useState('free');
+  const [activeTab, setActiveTab] = useState<'drafts' | 'scheduled'>('drafts');
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [editingScheduledPost, setEditingScheduledPost] = useState<ScheduledPost | null>(null);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -30,10 +49,21 @@ export default function DashboardPage() {
     if (userStr) {
       const user = JSON.parse(userStr);
       setIsAdmin(user.role === 'admin');
+      setIsPaidUser(user.isPaid || user.subscriptionTier !== 'free');
+      setSubscriptionTier(user.subscriptionTier || 'free');
+    }
+
+    // Check if we should show scheduled tab from URL
+    const tab = searchParams?.get('tab');
+    if (tab === 'scheduled') {
+      setActiveTab('scheduled');
     }
 
     fetchPosts(token);
-  }, [router]);
+    if (isPaidUser) {
+      fetchScheduledPosts(token);
+    }
+  }, [router, searchParams, isPaidUser]);
 
   const fetchPosts = async (token: string) => {
     try {
@@ -46,6 +76,18 @@ export default function DashboardPage() {
       console.error('Failed to fetch posts');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchScheduledPosts = async (token: string) => {
+    try {
+      const res = await fetch('/api/schedule', {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      const data = await res.json();
+      setScheduledPosts(data);
+    } catch {
+      console.error('Failed to fetch scheduled posts');
     }
   };
 
@@ -81,6 +123,58 @@ export default function DashboardPage() {
     router.push('/');
   };
 
+  const handleDeleteScheduledPost = async (id: string) => {
+    const token = localStorage.getItem('token');
+    try {
+      const res = await fetch(`/api/schedule/${id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (res.ok) {
+        setScheduledPosts(scheduledPosts.filter(p => p.id !== id));
+      }
+    } catch {
+      alert('Failed to delete scheduled post');
+    }
+  };
+
+  const handleEditScheduledPost = (post: ScheduledPost) => {
+    setEditingScheduledPost(post);
+    setShowScheduleModal(true);
+  };
+
+  const handleUpdateScheduledPost = async (scheduledFor: Date) => {
+    if (!editingScheduledPost) return;
+
+    const token = localStorage.getItem('token');
+    try {
+      const res = await fetch(`/api/schedule/${editingScheduledPost.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          scheduledFor: scheduledFor.toISOString(),
+        }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setScheduledPosts(scheduledPosts.map(p => 
+          p.id === editingScheduledPost.id ? data.scheduledPost : p
+        ));
+        setShowScheduleModal(false);
+        setEditingScheduledPost(null);
+      } else {
+        throw new Error('Failed to update');
+      }
+    } catch (error) {
+      throw error;
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
       <nav className="border-b border-[#74739E]/20 bg-white dark:bg-[#252540] shadow-sm">
@@ -103,18 +197,112 @@ export default function DashboardPage() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-6 py-12">
+        {/* Subscription Status Banner */}
+        {!isPaidUser && (
+          <div className="mb-8 bg-gradient-to-r from-[#22AEAF] to-[#2B2B6F] rounded-xl p-6 text-white shadow-lg">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xl font-bold mb-2">🚀 Upgrade to Pro</h3>
+                <p className="text-white/90 mb-3">
+                  Unlock AI-powered post generation and save unlimited drafts
+                </p>
+                <div className="flex flex-wrap gap-3 text-sm">
+                  <div className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>Unlimited AI Generation</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>Save Unlimited Drafts</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span>✓</span>
+                    <span>Priority Support</span>
+                  </div>
+                </div>
+              </div>
+              <Link
+                href="/upgrade"
+                className="px-6 py-3 bg-white text-[#2B2B6F] rounded-lg font-bold hover:bg-gray-100 transition-all shadow-md hover:shadow-lg whitespace-nowrap"
+              >
+                Upgrade Now
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Pro Status Badge */}
+        {isPaidUser && (
+          <div className="mb-8 bg-white dark:bg-[#252540] rounded-xl p-4 shadow-sm border-2 border-[#22AEAF]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <span className="px-3 py-1 bg-gradient-to-r from-[#22AEAF] to-[#2B2B6F] text-white text-sm rounded-full font-bold">
+                  PRO
+                </span>
+                <span className="text-[#2B2B6F] dark:text-white font-medium">
+                  You have full access to all features
+                </span>
+              </div>
+              <Link
+                href="/settings"
+                className="text-sm text-[#22AEAF] hover:underline"
+              >
+                Manage Subscription
+              </Link>
+            </div>
+          </div>
+        )}
+
         <div className="flex justify-between items-center mb-8">
           <div>
             <h2 className="text-3xl font-bold mb-2 text-[#2B2B6F] dark:text-white">Dashboard</h2>
             <p className="text-[#74739E] dark:text-[#9493b8]">Create and manage your LinkedIn posts</p>
           </div>
-          <Link
-            href="/generate"
-            className="px-6 py-3 bg-[#22AEAF] text-white rounded-lg font-medium hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg transform hover:-translate-y-0.5"
-          >
-            Create New Post
-          </Link>
+          <div className="flex gap-3">
+            <Link
+              href="/format"
+              className="px-6 py-3 border-2 border-[#22AEAF] text-[#22AEAF] rounded-lg font-medium hover:bg-[#22AEAF] hover:text-white transition-all shadow-sm hover:shadow-md"
+            >
+              Format Tool
+            </Link>
+            <Link
+              href="/generate"
+              className={`px-6 py-3 rounded-lg font-medium transition-all shadow-md hover:shadow-lg transform hover:-translate-y-0.5 ${
+                isPaidUser
+                  ? 'bg-[#22AEAF] text-white hover:bg-[#1d9899]'
+                  : 'bg-[#74739E]/20 text-[#74739E] dark:text-[#9493b8] cursor-pointer hover:bg-[#74739E]/30'
+              }`}
+            >
+              {isPaidUser ? 'Generate Post' : '🔒 Generate (Pro)'}
+            </Link>
+          </div>
         </div>
+
+        {/* Tabs */}
+        {isPaidUser && (
+          <div className="flex gap-2 mb-6 border-b border-[#74739E]/20">
+            <button
+              onClick={() => setActiveTab('drafts')}
+              className={`px-6 py-3 font-medium transition-all ${
+                activeTab === 'drafts'
+                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+              }`}
+            >
+              Saved Drafts ({posts.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('scheduled')}
+              className={`px-6 py-3 font-medium transition-all ${
+                activeTab === 'scheduled'
+                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+              }`}
+            >
+              Scheduled Posts ({scheduledPosts.filter(p => p.status === 'pending').length})
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <div className="flex items-center justify-center py-12">
@@ -123,15 +311,44 @@ export default function DashboardPage() {
               <p className="text-[#74739E] dark:text-[#9493b8]">Loading your posts...</p>
             </div>
           </div>
+        ) : activeTab === 'scheduled' ? (
+          <div>
+            <ScheduledPostsList
+              scheduledPosts={scheduledPosts}
+              onDelete={handleDeleteScheduledPost}
+              onEdit={handleEditScheduledPost}
+            />
+          </div>
         ) : posts.length === 0 ? (
           <div className="text-center py-12 bg-white dark:bg-[#252540] rounded-xl shadow-sm">
-            <p className="text-[#74739E] dark:text-[#9493b8] mb-4">No posts yet. Create your first one!</p>
-            <Link
-              href="/generate"
-              className="inline-block px-6 py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] transition-all shadow-md hover:shadow-lg"
-            >
-              Generate Post
-            </Link>
+            <p className="text-[#74739E] dark:text-[#9493b8] mb-4">
+              {isPaidUser 
+                ? 'No posts yet. Create your first one!' 
+                : 'No saved posts. Upgrade to Pro to save drafts!'}
+            </p>
+            <div className="flex gap-3 justify-center">
+              <Link
+                href="/format"
+                className="inline-block px-6 py-3 border-2 border-[#22AEAF] text-[#22AEAF] rounded-lg font-medium hover:bg-[#22AEAF] hover:text-white transition-all shadow-sm"
+              >
+                Try Free Formatting
+              </Link>
+              {isPaidUser ? (
+                <Link
+                  href="/generate"
+                  className="inline-block px-6 py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] transition-all shadow-md hover:shadow-lg"
+                >
+                  Generate Post
+                </Link>
+              ) : (
+                <Link
+                  href="/upgrade"
+                  className="inline-block px-6 py-3 bg-gradient-to-r from-[#22AEAF] to-[#2B2B6F] text-white rounded-lg font-medium hover:shadow-lg transition-all"
+                >
+                  Upgrade to Pro
+                </Link>
+              )}
+            </div>
           </div>
         ) : (
           <div className="grid gap-4">
@@ -198,6 +415,34 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+
+      {/* Schedule Modal for Editing */}
+      {editingScheduledPost && (
+        <SchedulePostModal
+          isOpen={showScheduleModal}
+          onClose={() => {
+            setShowScheduleModal(false);
+            setEditingScheduledPost(null);
+          }}
+          postContent={editingScheduledPost.postContent}
+          onSchedule={handleUpdateScheduledPost}
+        />
+      )}
     </div>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e] flex items-center justify-center">
+        <div className="text-center">
+          <div className="loader mx-auto mb-4"></div>
+          <p className="text-[#74739E] dark:text-[#9493b8]">Loading dashboard...</p>
+        </div>
+      </div>
+    }>
+      <DashboardContent />
+    </Suspense>
   );
 }

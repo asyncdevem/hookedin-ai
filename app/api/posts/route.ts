@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { logActivity } from '@/lib/admin-auth';
+import { isPaidUser } from '@/lib/subscription';
 
 const createPostSchema = z.object({
   title: z.string().optional(),
@@ -30,6 +31,37 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const data = createPostSchema.parse(body);
+
+    // Check user subscription for saving drafts
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        subscriptionTier: true,
+        subscriptionStatus: true,
+        subscriptionEndsAt: true,
+      },
+    });
+
+    if (!user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    const hasPaidSubscription = isPaidUser(
+      user.subscriptionTier,
+      user.subscriptionStatus,
+      user.subscriptionEndsAt
+    );
+
+    if (!hasPaidSubscription) {
+      return NextResponse.json(
+        { 
+          error: 'Saving drafts requires a Pro subscription',
+          upgradeUrl: '/upgrade',
+          feature: 'saveDrafts'
+        },
+        { status: 403 }
+      );
+    }
 
     const post = await prisma.post.create({
       data: {

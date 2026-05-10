@@ -8,6 +8,9 @@ interface User {
   name?: string;
   niche?: string;
   defaultTone?: string;
+  subscriptionTier?: string;
+  subscriptionStatus?: string;
+  isPaid?: boolean;
 }
 
 interface AuthContextType {

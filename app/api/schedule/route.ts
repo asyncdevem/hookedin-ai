@@ -1,0 +1,43 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { verifyToken } from '@/lib/auth';
+
+export async function GET(req: NextRequest) {
+  try {
+    // Verify authentication
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const token = authHeader.substring(7);
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    // Get user's scheduled posts
+    const scheduledPosts = await prisma.scheduledPost.findMany({
+      where: { userId: decoded.userId },
+      orderBy: { scheduledFor: 'asc' },
+      select: {
+        id: true,
+        postContent: true,
+        scheduledFor: true,
+        status: true,
+        linkedinPostId: true,
+        errorMessage: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    return NextResponse.json(scheduledPosts);
+  } catch (error) {
+    console.error('Get scheduled posts error:', error);
+    return NextResponse.json(
+      { error: 'Failed to fetch scheduled posts' },
+      { status: 500 }
+    );
+  }
+}
