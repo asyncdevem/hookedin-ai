@@ -1,38 +1,13 @@
-import cron from 'node-cron';
 import { prisma } from './prisma';
-
-let schedulerInitialized = false;
-
-/**
- * Initialize the post scheduler
- * This runs every minute to check for posts that need to be published
- */
-export function initializeScheduler() {
-  if (schedulerInitialized) {
-    console.log('Scheduler already initialized');
-    return;
-  }
-
-  // Run every minute
-  cron.schedule('* * * * *', async () => {
-    console.log('[Scheduler] Checking for posts to publish...');
-    
-    try {
-      await processScheduledPosts();
-    } catch (error) {
-      console.error('[Scheduler] Error processing scheduled posts:', error);
-    }
-  });
-
-  schedulerInitialized = true;
-  console.log('[Scheduler] Initialized - checking for posts every minute');
-}
 
 /**
  * Process all pending scheduled posts that are due
+ * Returns statistics about processed posts
  */
-async function processScheduledPosts() {
+export async function processScheduledPosts() {
   const now = new Date();
+  let processed = 0;
+  let failed = 0;
 
   // Find all pending posts that should be posted now
   const postsToProcess = await prisma.scheduledPost.findMany({
@@ -57,7 +32,7 @@ async function processScheduledPosts() {
 
   if (postsToProcess.length === 0) {
     console.log('[Scheduler] No posts to process');
-    return;
+    return { processed: 0, failed: 0 };
   }
 
   console.log(`[Scheduler] Processing ${postsToProcess.length} post(s)`);
@@ -76,6 +51,7 @@ async function processScheduledPosts() {
           },
         });
         console.error(`[Scheduler] Post ${scheduledPost.id}: LinkedIn not connected`);
+        failed++;
         continue;
       }
 
@@ -126,6 +102,7 @@ async function processScheduledPosts() {
               },
             });
             console.error(`[Scheduler] Post ${scheduledPost.id}: Token refresh failed`);
+            failed++;
             continue;
           }
         } else {
@@ -137,6 +114,7 @@ async function processScheduledPosts() {
             },
           });
           console.error(`[Scheduler] Post ${scheduledPost.id}: Token expired, no refresh token`);
+          failed++;
           continue;
         }
       }
@@ -157,6 +135,7 @@ async function processScheduledPosts() {
           },
         });
         console.error(`[Scheduler] Post ${scheduledPost.id}: Failed to get LinkedIn profile`);
+        failed++;
         continue;
       }
 
@@ -198,6 +177,7 @@ async function processScheduledPosts() {
           },
         });
         console.error(`[Scheduler] Post ${scheduledPost.id}: LinkedIn API error`, errorData);
+        failed++;
         continue;
       }
 
@@ -213,6 +193,7 @@ async function processScheduledPosts() {
       });
 
       console.log(`[Scheduler] Successfully posted ${scheduledPost.id} to LinkedIn`);
+      processed++;
     } catch (error) {
       console.error(`[Scheduler] Error processing scheduled post ${scheduledPost.id}:`, error);
       await prisma.scheduledPost.update({
@@ -222,14 +203,10 @@ async function processScheduledPosts() {
           errorMessage: error instanceof Error ? error.message : 'Unknown error',
         },
       });
+      failed++;
     }
   }
-}
 
-/**
- * Manually trigger post processing (for testing)
- */
-export async function triggerScheduledPostProcessing() {
-  console.log('[Scheduler] Manual trigger initiated');
-  await processScheduledPosts();
+  console.log(`[Scheduler] Completed: ${processed} posted, ${failed} failed`);
+  return { processed, failed };
 }

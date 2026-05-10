@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
+import { checkAndRunScheduler } from '@/lib/scheduler-manager';
 
 export async function GET(req: NextRequest) {
   try {
+    // Check if we should run the scheduler (opportunistic scheduling)
+    const shouldCheck = req.headers.get('x-check-scheduler');
+    if (shouldCheck) {
+      checkAndRunScheduler().catch(err => 
+        console.error('[Schedule API] Scheduler check error:', err)
+      );
+    }
+
     // Verify authentication
     const authHeader = req.headers.get('authorization');
     if (!authHeader?.startsWith('Bearer ')) {

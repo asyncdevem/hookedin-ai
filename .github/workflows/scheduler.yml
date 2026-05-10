@@ -1,0 +1,61 @@
+name: HookedIn Scheduler
+
+on:
+  schedule:
+    # Run every minute during business hours (6 AM - 11 PM UTC)
+    # This covers most timezones when users are active
+    - cron: '* 6-23 * * *'
+    
+    # Run every 5 minutes during night hours (11 PM - 6 AM UTC)
+    # Less frequent when fewer posts are scheduled
+    - cron: '*/5 0-5 * * *'
+  
+  # Allow manual trigger from GitHub UI
+  workflow_dispatch:
+
+jobs:
+  trigger-scheduler:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Check if posts need processing
+        id: check
+        run: |
+          response=$(curl -s -X GET ${{ secrets.APP_URL }}/api/schedule/check \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}")
+          
+          echo "Check response: $response"
+          
+          has_posts=$(echo "$response" | grep -o '"hasPosts":[^,}]*' | cut -d':' -f2)
+          echo "has_posts=$has_posts" >> $GITHUB_OUTPUT
+      
+      - name: Trigger Scheduler
+        if: steps.check.outputs.has_posts == 'true'
+        id: trigger
+        run: |
+          response=$(curl -s -w "\n%{http_code}" -X POST ${{ secrets.APP_URL }}/api/schedule/process \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json")
+          
+          http_code=$(echo "$response" | tail -n1)
+          body=$(echo "$response" | head -n-1)
+          
+          echo "HTTP Status: $http_code"
+          echo "Response: $body"
+          
+          if [ "$http_code" != "200" ]; then
+            echo "Error: Received HTTP $http_code"
+            exit 1
+          fi
+          
+          echo "$body"
+      
+      - name: Skip Message
+        if: steps.check.outputs.has_posts != 'true'
+        run: echo "No posts to process, skipping..."
+      
+      - name: Check Response
+        if: failure()
+        run: |
+          echo "Scheduler trigger failed!"
+          echo "Check logs at: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

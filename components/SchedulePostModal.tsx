@@ -8,6 +8,7 @@ interface SchedulePostModalProps {
   onClose: () => void;
   postContent: string;
   onSchedule: (scheduledFor: Date) => Promise<void>;
+  initialDate?: Date;
 }
 
 export default function SchedulePostModal({
@@ -15,6 +16,7 @@ export default function SchedulePostModal({
   onClose,
   postContent,
   onSchedule,
+  initialDate,
 }: SchedulePostModalProps) {
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -23,22 +25,21 @@ export default function SchedulePostModal({
 
   useEffect(() => {
     if (isOpen) {
-      // Set default to 1 hour from now
-      const now = new Date();
-      const oneHourLater = new Date(now.getTime() + 60 * 60 * 1000);
+      // Use initialDate if provided, otherwise default to 1 hour from now
+      const baseDate = initialDate || new Date(Date.now() + 60 * 60 * 1000);
       
       // Format date as YYYY-MM-DD
-      const dateStr = oneHourLater.toISOString().split('T')[0];
+      const dateStr = baseDate.toISOString().split('T')[0];
       setDate(dateStr);
       
       // Format time as HH:MM
-      const hours = String(oneHourLater.getHours()).padStart(2, '0');
-      const minutes = String(oneHourLater.getMinutes()).padStart(2, '0');
+      const hours = String(baseDate.getHours()).padStart(2, '0');
+      const minutes = String(baseDate.getMinutes()).padStart(2, '0');
       setTime(`${hours}:${minutes}`);
       
       setError('');
     }
-  }, [isOpen]);
+  }, [isOpen, initialDate]);
 
   const handleSchedule = async () => {
     if (!date || !time) {

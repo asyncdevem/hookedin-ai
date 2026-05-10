@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { applyUnicodeFormat } from '@/lib/unicode-formatter';
 import { ThumbsUp, Heart } from 'lucide-react';
+import SchedulePostModal from '@/components/SchedulePostModal';
 
 interface Post {
   id: string;
@@ -20,12 +21,20 @@ export default function PostDetailPage() {
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [isPaidUser, setIsPaidUser] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
       router.push('/login');
       return;
+    }
+
+    const userStr = localStorage.getItem('user');
+    if (userStr) {
+      const user = JSON.parse(userStr);
+      setIsPaidUser(user.isPaid || user.subscriptionTier !== 'free');
     }
 
     fetchPost(token);
@@ -116,6 +125,36 @@ export default function PostDetailPage() {
       alert('Failed to delete post');
     } finally {
       setShowDeleteModal(false);
+    }
+  };
+
+  const handleSchedule = async (scheduledFor: Date) => {
+    if (!post) return;
+    
+    const token = localStorage.getItem('token');
+    try {
+      const res = await fetch('/api/schedule/create', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          postContent: post.formattedContent,
+          scheduledFor: scheduledFor.toISOString(),
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to schedule post');
+      }
+
+      // Redirect to schedule calendar
+      router.push('/schedule');
+    } catch (error: any) {
+      alert(error.message || 'Failed to schedule post');
     }
   };
 
@@ -244,6 +283,14 @@ export default function PostDetailPage() {
           >
             Format Post
           </button>
+          {isPaidUser && (
+            <button
+              onClick={() => setShowScheduleModal(true)}
+              className="flex-1 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-sm hover:shadow-md font-medium"
+            >
+              Schedule Post
+            </button>
+          )}
           <button
             onClick={handleCopy}
             className="flex-1 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-sm hover:shadow-md font-medium"
@@ -285,6 +332,16 @@ export default function PostDetailPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Schedule Modal */}
+      {post && (
+        <SchedulePostModal
+          isOpen={showScheduleModal}
+          onClose={() => setShowScheduleModal(false)}
+          postContent={post.formattedContent}
+          onSchedule={handleSchedule}
+        />
       )}
     </div>
   );
