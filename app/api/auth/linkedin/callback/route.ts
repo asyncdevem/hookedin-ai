@@ -13,6 +13,7 @@ export async function GET(req: NextRequest) {
   const baseUrl = new URL(req.url).origin;
 
   console.log('[LinkedIn Callback] Starting - code:', !!code, 'state:', !!state, 'baseUrl:', baseUrl);
+  console.log('[LinkedIn Callback] Full URL:', req.url);
 
   if (!code) {
     console.log('[LinkedIn Callback] No code provided, redirecting to login with error');
@@ -21,6 +22,8 @@ export async function GET(req: NextRequest) {
 
   try {
     console.log('[LinkedIn Callback] Exchanging code for access token...');
+    console.log('[LinkedIn Callback] Using redirect URI:', LINKEDIN_REDIRECT_URI);
+    
     // Exchange code for access token
     const tokenResponse = await fetch('https://www.linkedin.com/oauth/v2/accessToken', {
       method: 'POST',
@@ -37,14 +40,17 @@ export async function GET(req: NextRequest) {
     });
 
     const tokenData = await tokenResponse.json();
+    console.log('[LinkedIn Callback] Token response status:', tokenResponse.status);
     console.log('[LinkedIn Callback] Token response:', { 
       hasAccessToken: !!tokenData.access_token,
       hasRefreshToken: !!tokenData.refresh_token,
-      expiresIn: tokenData.expires_in 
+      expiresIn: tokenData.expires_in,
+      error: tokenData.error,
+      errorDescription: tokenData.error_description
     });
 
     if (!tokenData.access_token) {
-      console.log('[LinkedIn Callback] No access token received:', tokenData);
+      console.log('[LinkedIn Callback] No access token received, full response:', JSON.stringify(tokenData));
       return NextResponse.redirect(new URL('/login?error=linkedin_token_failed', baseUrl));
     }
 
@@ -57,15 +63,17 @@ export async function GET(req: NextRequest) {
     });
 
     const linkedinUser = await userResponse.json();
+    console.log('[LinkedIn Callback] User response status:', userResponse.status);
     console.log('[LinkedIn Callback] LinkedIn user data:', {
       hasSub: !!linkedinUser.sub,
       hasEmail: !!linkedinUser.email,
       hasName: !!linkedinUser.name,
-      hasPicture: !!linkedinUser.picture
+      hasPicture: !!linkedinUser.picture,
+      error: linkedinUser.error
     });
 
     if (!linkedinUser.email) {
-      console.log('[LinkedIn Callback] No email in LinkedIn response');
+      console.log('[LinkedIn Callback] No email in LinkedIn response, full response:', JSON.stringify(linkedinUser));
       return NextResponse.redirect(new URL('/login?error=no_email', baseUrl));
     }
 
@@ -120,7 +128,7 @@ export async function GET(req: NextRequest) {
 
     // Generate JWT token
     const token = generateToken(user.id);
-    console.log('[LinkedIn Callback] JWT token generated');
+    console.log('[LinkedIn Callback] JWT token generated, length:', token.length);
 
     // Parse return URL from state
     let returnTo = '/dashboard';
@@ -133,6 +141,8 @@ export async function GET(req: NextRequest) {
         console.error('[LinkedIn Callback] Error parsing state:', e);
         returnTo = '/dashboard';
       }
+    } else {
+      console.log('[LinkedIn Callback] No state provided, using default returnTo');
     }
 
     // Redirect with token in URL (will be stored in localStorage by client)
@@ -150,10 +160,13 @@ export async function GET(req: NextRequest) {
       hasLinkedInAuth: true,
     }));
 
-    console.log('[LinkedIn Callback] Redirecting to:', redirectUrl.toString());
+    console.log('[LinkedIn Callback] Final redirect URL:', redirectUrl.toString());
+    console.log('[LinkedIn Callback] Redirect URL length:', redirectUrl.toString().length);
+    
     return NextResponse.redirect(redirectUrl);
   } catch (error) {
-    console.error('[LinkedIn Callback] Error:', error);
+    console.error('[LinkedIn Callback] Caught error:', error);
+    console.error('[LinkedIn Callback] Error stack:', error instanceof Error ? error.stack : 'No stack');
     return NextResponse.redirect(new URL('/login?error=linkedin_auth_error', baseUrl));
   }
 }
