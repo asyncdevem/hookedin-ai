@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-// This middleware runs on every request
-export function middleware(request: NextRequest) {
+// This proxy runs on every request
+export function proxy(request: NextRequest) {
   // Only trigger scheduler check on API routes (not on static files or pages)
   if (request.nextUrl.pathname.startsWith('/api/')) {
     // Trigger scheduler check asynchronously (don't block the request)
