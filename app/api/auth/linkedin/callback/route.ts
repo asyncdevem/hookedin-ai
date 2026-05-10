@@ -10,9 +10,10 @@ export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const code = searchParams.get('code');
   const state = searchParams.get('state');
+  const baseUrl = new URL(req.url).origin;
 
   if (!code) {
-    return NextResponse.redirect('/login?error=linkedin_auth_failed');
+    return NextResponse.redirect(new URL('/login?error=linkedin_auth_failed', baseUrl));
   }
 
   try {
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
     const tokenData = await tokenResponse.json();
 
     if (!tokenData.access_token) {
-      return NextResponse.redirect('/login?error=linkedin_token_failed');
+      return NextResponse.redirect(new URL('/login?error=linkedin_token_failed', baseUrl));
     }
 
     // Get user info from LinkedIn using OpenID Connect userinfo endpoint
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
     const linkedinUser = await userResponse.json();
 
     if (!linkedinUser.email) {
-      return NextResponse.redirect('/login?error=no_email');
+      return NextResponse.redirect(new URL('/login?error=no_email', baseUrl));
     }
 
     // Calculate token expiry
@@ -88,7 +89,7 @@ export async function GET(req: NextRequest) {
           linkedinTokenExpiry: tokenExpiry,
           name: linkedinUser.name,
           avatar: linkedinUser.picture,
-          password: null, // OAuth users don't need password
+          // OAuth users don't need password - omit it to use the default null from schema
           lastLoginAt: new Date(),
         },
       });
@@ -109,7 +110,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Redirect with token in URL (will be stored in localStorage by client)
-    const redirectUrl = new URL(returnTo, req.url);
+    const redirectUrl = new URL(returnTo, baseUrl);
     redirectUrl.searchParams.set('token', token);
     redirectUrl.searchParams.set('user', JSON.stringify({
       id: user.id,
@@ -123,9 +124,9 @@ export async function GET(req: NextRequest) {
       hasLinkedInAuth: true,
     }));
 
-    return NextResponse.redirect(redirectUrl.toString());
+    return NextResponse.redirect(redirectUrl);
   } catch (error) {
     console.error('LinkedIn OAuth error:', error);
-    return NextResponse.redirect('/login?error=linkedin_auth_error');
+    return NextResponse.redirect(new URL('/login?error=linkedin_auth_error', baseUrl));
   }
 }
