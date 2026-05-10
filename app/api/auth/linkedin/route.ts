@@ -11,7 +11,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'LinkedIn OAuth not configured' }, { status: 500 });
   }
 
-  const state = Buffer.from(JSON.stringify({ returnTo })).toString('base64');
+  // Ensure returnTo is a valid path
+  const validReturnTo = returnTo.startsWith('/') ? returnTo : '/dashboard';
+  const state = Buffer.from(JSON.stringify({ returnTo: validReturnTo })).toString('base64');
   
   // Request OpenID Connect scopes (now available with "Sign In with LinkedIn using OpenID Connect" product)
   // and posting permissions from "Share on LinkedIn" product

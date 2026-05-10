@@ -106,6 +106,7 @@ export async function GET(req: NextRequest) {
         returnTo = stateData.returnTo || '/dashboard';
       } catch (e) {
         console.error('Error parsing state:', e);
+        returnTo = '/dashboard';
       }
     }
 

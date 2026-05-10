@@ -31,13 +31,19 @@ function LoginForm() {
         'linkedin_auth_error': 'An error occurred during LinkedIn authentication',
       };
       setError(errorMessages[errorParam] || 'Authentication failed');
+      return;
     }
 
     if (token && userStr) {
-      localStorage.setItem('token', token);
-      localStorage.setItem('user', userStr);
-      // Clean URL and redirect
-      router.replace('/dashboard');
+      try {
+        localStorage.setItem('token', token);
+        localStorage.setItem('user', userStr);
+        // Use push instead of replace to ensure navigation happens
+        router.push('/dashboard');
+      } catch (e) {
+        console.error('Error storing auth data:', e);
+        setError('Failed to complete authentication');
+      }
     }
   }, [searchParams, router]);
 
@@ -75,7 +81,8 @@ function LoginForm() {
   };
 
   const handleLinkedInLogin = () => {
-    window.location.href = '/api/auth/linkedin?returnTo=/dashboard';
+    // Explicitly set returnTo parameter
+    window.location.href = '/api/auth/linkedin?returnTo=' + encodeURIComponent('/dashboard');
   };
 
   return (
