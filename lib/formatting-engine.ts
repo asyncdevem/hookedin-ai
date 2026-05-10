@@ -39,6 +39,19 @@ function convertMarkdownToUnicode(text: string): string {
     return applyUnicodeFormat(content, 'italic');
   });
 
+  // Clean up any remaining markdown characters that weren't part of formatting
+  // Remove standalone asterisks that are not part of words
+  formatted = formatted.replace(/\*+/g, '');
+  
+  // Remove standalone underscores that are not part of words
+  formatted = formatted.replace(/_{2,}/g, '');
+  
+  // Remove standalone tildes
+  formatted = formatted.replace(/~+/g, '');
+  
+  // Remove standalone backticks
+  formatted = formatted.replace(/`+/g, '');
+
   return formatted;
 }
 
