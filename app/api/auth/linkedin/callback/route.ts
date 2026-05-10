@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect('/login?error=linkedin_token_failed');
     }
 
-    // Get user info from LinkedIn
+    // Get user info from LinkedIn using OpenID Connect userinfo endpoint
     const userResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
       headers: {
         'Authorization': `Bearer ${tokenData.access_token}`,
