@@ -10,13 +10,21 @@ export async function GET(
   try {
     const { id } = await params;
     
-    // Verify authentication
+    // Verify authentication - support both header and query param for image viewing
+    let token: string | null = null;
+    
     const authHeader = req.headers.get('authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
+    if (authHeader?.startsWith('Bearer ')) {
+      token = authHeader.substring(7);
+    } else {
+      // Check query parameter for direct image viewing
+      token = req.nextUrl.searchParams.get('token');
+    }
+
+    if (!token) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const token = authHeader.substring(7);
     const decoded = verifyToken(token);
     if (!decoded) {
       return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
