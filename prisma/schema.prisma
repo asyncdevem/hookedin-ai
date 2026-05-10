@@ -28,6 +28,22 @@ model User {
   stripeCustomerId      String?   @map("stripe_customer_id")
   stripeSubscriptionId  String?   @map("stripe_subscription_id")
   
+  // Credits system
+  creditsRemaining      Int?      @default(0) @map("credits_remaining")
+  creditsTotal          Int?      @default(0) @map("credits_total")
+  creditsResetDate      DateTime? @map("credits_reset_date")
+  subscriptionStartDate DateTime? @map("subscription_start_date")
+  subscriptionEndDate   DateTime? @map("subscription_end_date")
+  
+  // AI Personalization settings
+  personality           String?   // thought_leader, storyteller, educator, etc.
+  systemPrompt          String?   @map("system_prompt") @db.Text
+  bio                   String?   @db.Text
+  expertise             String?   // Comma-separated areas of expertise
+  targetAudience        String?   @map("target_audience")
+  writingStyle          String?   @map("writing_style") @db.Text
+  keyTopics             String?   @map("key_topics") @db.Text
+  
   // OAuth fields
   githubId              String?   @unique @map("github_id")
   linkedinId            String?   @unique @map("linkedin_id")
@@ -47,6 +63,8 @@ model User {
   reviewedPayments  PaymentProof[] @relation("ReviewedPayments")
   scheduledPosts    ScheduledPost[]
   
+  @@index([subscriptionTier])
+  @@index([creditsResetDate])
   @@map("users")
 }
 
@@ -158,3 +176,24 @@ model ScheduledPost {
   @@index([scheduledFor])
   @@map("scheduled_posts")
 }
+
+model PaymentSettings {
+  id                  String   @id @default(uuid())
+  bankName            String   @map("bank_name")
+  accountHolderName   String   @map("account_holder_name")
+  iban                String?
+  swiftBic            String?  @map("swift_bic")
+  accountNumber       String?  @map("account_number")
+  routingNumber       String?  @map("routing_number")
+  country             String
+  currency            String   @default("USD")
+  paypalEmail         String?  @map("paypal_email")
+  upiId               String?  @map("upi_id")
+  additionalInfo      String?  @map("additional_info") @db.Text
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  
+  @@map("payment_settings")
+}
+

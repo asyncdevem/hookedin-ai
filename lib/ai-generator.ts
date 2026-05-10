@@ -4,12 +4,23 @@ export type PostType = 'educational' | 'story' | 'opinion' | 'hook-based';
 export type Tone = 'professional' | 'conversational' | 'bold' | 'storytelling';
 export type Length = 'short' | 'medium' | 'long';
 
+export interface UserPersonalization {
+  personality?: string;
+  systemPrompt?: string;
+  bio?: string;
+  expertise?: string;
+  targetAudience?: string;
+  writingStyle?: string;
+  keyTopics?: string;
+}
+
 export interface GenerationParams {
   topic: string;
   postType: PostType;
   tone: Tone;
   length: Length;
   niche?: string;
+  personalization?: UserPersonalization;
 }
 
 const LENGTH_GUIDELINES = {
@@ -40,12 +51,59 @@ export async function generatePost(
 }
 
 function buildPrompt(params: GenerationParams): string {
-  const { topic, postType, tone, length, niche } = params;
+  const { topic, postType, tone, length, niche, personalization } = params;
   
   const nicheContext = niche ? `in the ${niche} niche` : '';
   const lengthGuide = LENGTH_GUIDELINES[length];
 
-  return `You are a LinkedIn content expert. Create a ${postType} LinkedIn post ${nicheContext} about: "${topic}"
+  // Build personalized context
+  let personalizedContext = '';
+  
+  if (personalization?.systemPrompt) {
+    // Use custom system prompt if provided
+    personalizedContext = `\n\nYour Identity & Style:\n${personalization.systemPrompt}`;
+  } else {
+    // Build context from individual fields
+    const contextParts = [];
+    
+    if (personalization?.personality) {
+      const personalityMap: Record<string, string> = {
+        'thought_leader': 'You are a thought leader who shares insights and industry expertise',
+        'storyteller': 'You are a storyteller who engages through personal narratives',
+        'educator': 'You are an educator who teaches and explains concepts clearly',
+        'motivator': 'You are a motivator who inspires and encourages others',
+        'analyst': 'You are an analyst with a data-driven and analytical approach',
+        'innovator': 'You are an innovator who focuses on new ideas and trends',
+      };
+      contextParts.push(personalityMap[personalization.personality] || '');
+    }
+    
+    if (personalization?.bio) {
+      contextParts.push(`Background: ${personalization.bio}`);
+    }
+    
+    if (personalization?.expertise) {
+      contextParts.push(`Expertise: ${personalization.expertise}`);
+    }
+    
+    if (personalization?.targetAudience) {
+      contextParts.push(`Target Audience: ${personalization.targetAudience}`);
+    }
+    
+    if (personalization?.writingStyle) {
+      contextParts.push(`Writing Style: ${personalization.writingStyle}`);
+    }
+    
+    if (personalization?.keyTopics) {
+      contextParts.push(`Key Topics: ${personalization.keyTopics}`);
+    }
+    
+    if (contextParts.length > 0) {
+      personalizedContext = `\n\nYour Identity & Style:\n${contextParts.join('\n')}`;
+    }
+  }
+
+  return `You are a LinkedIn content expert. Create a ${postType} LinkedIn post ${nicheContext} about: "${topic}"${personalizedContext}
 
 Requirements:
 - Tone: ${tone}
@@ -61,6 +119,7 @@ Requirements:
 - Bold 5-10 important words or short phrases that emphasize the core message
 - Include 3-5 relevant hashtags at the end
 - End with a call-to-action that encourages engagement
+${personalization ? '- Write in YOUR authentic voice based on your identity and style above' : ''}
 
 Formatting Guidelines:
 - Use **bold** for emphasis on critical points (e.g., **key insight**, **important concept**)

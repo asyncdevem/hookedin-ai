@@ -36,7 +36,26 @@ export async function POST(req: NextRequest) {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      include: { apiKeys: true },
+      select: {
+        id: true,
+        subscriptionTier: true,
+        subscriptionStatus: true,
+        subscriptionEndsAt: true,
+        niche: true,
+        personality: true,
+        systemPrompt: true,
+        bio: true,
+        expertise: true,
+        targetAudience: true,
+        writingStyle: true,
+        keyTopics: true,
+        apiKeys: {
+          select: {
+            id: true,
+            encryptedKey: true,
+          },
+        },
+      },
     });
 
     if (!user) {
@@ -85,6 +104,15 @@ export async function POST(req: NextRequest) {
     const generationParams: GenerationParams = {
       ...params,
       niche: user.niche || undefined,
+      personalization: {
+        personality: user.personality || undefined,
+        systemPrompt: user.systemPrompt || undefined,
+        bio: user.bio || undefined,
+        expertise: user.expertise || undefined,
+        targetAudience: user.targetAudience || undefined,
+        writingStyle: user.writingStyle || undefined,
+        keyTopics: user.keyTopics || undefined,
+      },
     };
 
     const rawContent = await generatePost(apiKey, generationParams);

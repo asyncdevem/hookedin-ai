@@ -122,14 +122,18 @@ export default function ScheduledPostCard({
             <button
               onClick={() => onEdit(post)}
               className="p-1.5 text-[#22AEAF] hover:bg-[#22AEAF]/10 rounded transition-all"
-              title="Edit time"
+              title="Reschedule"
             >
               <Edit2 size={14} />
             </button>
             <button
-              onClick={() => onDelete(post.id)}
+              onClick={() => {
+                if (confirm('Are you sure you want to cancel this scheduled post?')) {
+                  onDelete(post.id);
+                }
+              }}
               className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-all"
-              title="Delete"
+              title="Cancel schedule"
             >
               <Trash2 size={14} />
             </button>

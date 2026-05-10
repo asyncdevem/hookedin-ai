@@ -3,6 +3,21 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Building2, CreditCard, Copy, CheckCircle, AlertCircle } from 'lucide-react';
+
+interface PaymentSettings {
+  bankName: string;
+  accountHolderName: string;
+  iban?: string;
+  swiftBic?: string;
+  accountNumber?: string;
+  routingNumber?: string;
+  country: string;
+  currency: string;
+  paypalEmail?: string;
+  upiId?: string;
+  additionalInfo?: string;
+}
 
 export default function PaymentUploadPage() {
   const router = useRouter();
@@ -10,6 +25,8 @@ export default function PaymentUploadPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   
   const [amount, setAmount] = useState('19');
   const [currency, setCurrency] = useState('USD');
@@ -26,7 +43,28 @@ export default function PaymentUploadPage() {
       return;
     }
     setIsAuthenticated(true);
+    fetchPaymentDetails();
   }, [router]);
+
+  const fetchPaymentDetails = async () => {
+    try {
+      const res = await fetch('/api/payment/details');
+      const data = await res.json();
+      
+      if (data.available && data.settings) {
+        setPaymentSettings(data.settings);
+        setCurrency(data.settings.currency || 'USD');
+      }
+    } catch (error) {
+      console.error('Error fetching payment details:', error);
+    }
+  };
+
+  const copyToClipboard = (text: string, field: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField(null), 2000);
+  };
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -154,6 +192,196 @@ export default function PaymentUploadPage() {
             <p><strong>Processing Time:</strong> Usually within 24 hours</p>
           </div>
         </div>
+
+        {/* Payment Details */}
+        {paymentSettings && (
+          <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg mb-8">
+            <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white mb-6">
+              Payment Details
+            </h3>
+
+            {/* Bank Transfer */}
+            {(paymentSettings.iban || paymentSettings.accountNumber) && (
+              <div className="mb-6">
+                <div className="flex items-center gap-2 mb-4">
+                  <Building2 className="text-[#22AEAF]" size={20} />
+                  <h4 className="font-semibold text-[#2B2B6F] dark:text-white">
+                    Bank Transfer
+                  </h4>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center p-3 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                    <div>
+                      <div className="text-xs text-[#74739E] dark:text-[#9493b8]">Bank Name</div>
+                      <div className="font-medium text-[#2B2B6F] dark:text-white">{paymentSettings.bankName}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center p-3 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                    <div>
+                      <div className="text-xs text-[#74739E] dark:text-[#9493b8]">Account Holder</div>
+                      <div className="font-medium text-[#2B2B6F] dark:text-white">{paymentSettings.accountHolderName}</div>
+                    </div>
+                  </div>
+
+                  {paymentSettings.iban && (
+                    <div className="flex justify-between items-center p-3 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                      <div className="flex-1">
+                        <div className="text-xs text-[#74739E] dark:text-[#9493b8]">IBAN</div>
+                        <div className="font-mono text-sm text-[#2B2B6F] dark:text-white">{paymentSettings.iban}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(paymentSettings.iban!, 'iban')}
+                        className="ml-2 p-2 hover:bg-[#22AEAF]/10 rounded transition-colors"
+                      >
+                        {copiedField === 'iban' ? (
+                          <CheckCircle size={16} className="text-green-500" />
+                        ) : (
+                          <Copy size={16} className="text-[#74739E]" />
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {paymentSettings.swiftBic && (
+                    <div className="flex justify-between items-center p-3 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                      <div className="flex-1">
+                        <div className="text-xs text-[#74739E] dark:text-[#9493b8]">SWIFT/BIC</div>
+                        <div className="font-mono text-sm text-[#2B2B6F] dark:text-white">{paymentSettings.swiftBic}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(paymentSettings.swiftBic!, 'swift')}
+                        className="ml-2 p-2 hover:bg-[#22AEAF]/10 rounded transition-colors"
+                      >
+                        {copiedField === 'swift' ? (
+                          <CheckCircle size={16} className="text-green-500" />
+                        ) : (
+                          <Copy size={16} className="text-[#74739E]" />
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {paymentSettings.accountNumber && (
+                    <div className="flex justify-between items-center p-3 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                      <div className="flex-1">
+                        <div className="text-xs text-[#74739E] dark:text-[#9493b8]">Account Number</div>
+                        <div className="font-mono text-sm text-[#2B2B6F] dark:text-white">{paymentSettings.accountNumber}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(paymentSettings.accountNumber!, 'account')}
+                        className="ml-2 p-2 hover:bg-[#22AEAF]/10 rounded transition-colors"
+                      >
+                        {copiedField === 'account' ? (
+                          <CheckCircle size={16} className="text-green-500" />
+                        ) : (
+                          <Copy size={16} className="text-[#74739E]" />
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {paymentSettings.routingNumber && (
+                    <div className="flex justify-between items-center p-3 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                      <div className="flex-1">
+                        <div className="text-xs text-[#74739E] dark:text-[#9493b8]">Routing Number</div>
+                        <div className="font-mono text-sm text-[#2B2B6F] dark:text-white">{paymentSettings.routingNumber}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(paymentSettings.routingNumber!, 'routing')}
+                        className="ml-2 p-2 hover:bg-[#22AEAF]/10 rounded transition-colors"
+                      >
+                        {copiedField === 'routing' ? (
+                          <CheckCircle size={16} className="text-green-500" />
+                        ) : (
+                          <Copy size={16} className="text-[#74739E]" />
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex justify-between items-center p-3 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                    <div>
+                      <div className="text-xs text-[#74739E] dark:text-[#9493b8]">Country</div>
+                      <div className="font-medium text-[#2B2B6F] dark:text-white">{paymentSettings.country}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Alternative Payment Methods */}
+            {(paymentSettings.paypalEmail || paymentSettings.upiId) && (
+              <div className="mb-6">
+                <div className="flex items-center gap-2 mb-4">
+                  <CreditCard className="text-[#22AEAF]" size={20} />
+                  <h4 className="font-semibold text-[#2B2B6F] dark:text-white">
+                    Alternative Methods
+                  </h4>
+                </div>
+
+                <div className="space-y-3">
+                  {paymentSettings.paypalEmail && (
+                    <div className="flex justify-between items-center p-3 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                      <div className="flex-1">
+                        <div className="text-xs text-[#74739E] dark:text-[#9493b8]">PayPal</div>
+                        <div className="text-sm text-[#2B2B6F] dark:text-white">{paymentSettings.paypalEmail}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(paymentSettings.paypalEmail!, 'paypal')}
+                        className="ml-2 p-2 hover:bg-[#22AEAF]/10 rounded transition-colors"
+                      >
+                        {copiedField === 'paypal' ? (
+                          <CheckCircle size={16} className="text-green-500" />
+                        ) : (
+                          <Copy size={16} className="text-[#74739E]" />
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {paymentSettings.upiId && (
+                    <div className="flex justify-between items-center p-3 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                      <div className="flex-1">
+                        <div className="text-xs text-[#74739E] dark:text-[#9493b8]">UPI (India)</div>
+                        <div className="text-sm text-[#2B2B6F] dark:text-white">{paymentSettings.upiId}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(paymentSettings.upiId!, 'upi')}
+                        className="ml-2 p-2 hover:bg-[#22AEAF]/10 rounded transition-colors"
+                      >
+                        {copiedField === 'upi' ? (
+                          <CheckCircle size={16} className="text-green-500" />
+                        ) : (
+                          <Copy size={16} className="text-[#74739E]" />
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Additional Info */}
+            {paymentSettings.additionalInfo && (
+              <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" size={16} />
+                  <div className="text-sm text-yellow-800 dark:text-yellow-300 whitespace-pre-wrap">
+                    {paymentSettings.additionalInfo}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
           {error && (

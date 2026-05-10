@@ -1,38 +1,51 @@
-name: HookedIn Scheduler
+name: Intelligent Post Scheduler
 
 on:
   schedule:
-    # Run every minute during business hours (6 AM - 11 PM UTC)
-    # This covers most timezones when users are active
-    - cron: '* 6-23 * * *'
-    
-    # Run every 5 minutes during night hours (11 PM - 6 AM UTC)
-    # Less frequent when fewer posts are scheduled
-    - cron: '*/5 0-5 * * *'
+    # Check every 10 minutes during business hours (6 AM - 11 PM UTC)
+    - cron: '*/10 6-22 * * *'
+    # Check every hour during night hours (11 PM - 6 AM UTC)
+    - cron: '0 23,0-5 * * *'
   
   # Allow manual trigger from GitHub UI
   workflow_dispatch:
 
 jobs:
-  trigger-scheduler:
+  check-and-process:
     runs-on: ubuntu-latest
     
     steps:
-      - name: Check if posts need processing
+      - name: Check for scheduled posts
         id: check
         run: |
+          echo "🔍 Checking for scheduled posts..."
+          
           response=$(curl -s -X GET ${{ secrets.APP_URL }}/api/schedule/check \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}")
           
-          echo "Check response: $response"
+          echo "Response: $response"
           
+          # Parse JSON response
           has_posts=$(echo "$response" | grep -o '"hasPosts":[^,}]*' | cut -d':' -f2)
+          count=$(echo "$response" | grep -o '"count":[^,}]*' | cut -d':' -f2)
+          minutes_until_next=$(echo "$response" | grep -o '"minutesUntilNext":[^,}]*' | cut -d':' -f2)
+          recommended=$(echo "$response" | grep -o '"recommendedInterval":"[^"]*"' | cut -d'"' -f4)
+          
           echo "has_posts=$has_posts" >> $GITHUB_OUTPUT
+          echo "count=$count" >> $GITHUB_OUTPUT
+          echo "minutes_until_next=$minutes_until_next" >> $GITHUB_OUTPUT
+          echo "recommended=$recommended" >> $GITHUB_OUTPUT
+          
+          echo "📊 Status:"
+          echo "  - Posts to process now: $count"
+          echo "  - Minutes until next: $minutes_until_next"
+          echo "  - Recommended interval: $recommended"
       
-      - name: Trigger Scheduler
+      - name: Process posts immediately
         if: steps.check.outputs.has_posts == 'true'
-        id: trigger
         run: |
+          echo "🚀 Processing ${{ steps.check.outputs.count }} scheduled post(s)..."
+          
           response=$(curl -s -w "\n%{http_code}" -X POST ${{ secrets.APP_URL }}/api/schedule/process \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
             -H "Content-Type: application/json")
@@ -44,18 +57,44 @@ jobs:
           echo "Response: $body"
           
           if [ "$http_code" != "200" ]; then
-            echo "Error: Received HTTP $http_code"
+            echo "❌ Error: Received HTTP $http_code"
             exit 1
           fi
           
-          echo "$body"
+          # Parse success metrics
+          processed=$(echo "$body" | grep -o '"processed":[^,}]*' | cut -d':' -f2)
+          failed=$(echo "$body" | grep -o '"failed":[^,}]*' | cut -d':' -f2)
+          
+          echo "✅ Successfully processed $processed post(s)"
+          if [ "$failed" != "0" ] && [ "$failed" != "" ]; then
+            echo "⚠️  $failed post(s) failed"
+          fi
       
-      - name: Skip Message
+      - name: Log optimization status
         if: steps.check.outputs.has_posts != 'true'
-        run: echo "No posts to process, skipping..."
+        run: |
+          minutes="${{ steps.check.outputs.minutes_until_next }}"
+          recommended="${{ steps.check.outputs.recommended }}"
+          
+          if [ "$minutes" = "null" ] || [ "$minutes" = "" ]; then
+            echo "💤 No posts scheduled. Workflow will run on regular schedule."
+          elif [ "$recommended" = "hourly" ]; then
+            echo "⏰ Next post in $minutes minutes (>1 hour away)"
+            echo "💡 Tip: Posts scheduled far in advance use minimal resources"
+          elif [ "$recommended" = "skip" ]; then
+            echo "💤 No posts scheduled at all"
+            echo "✨ Zero resource usage - workflow exits immediately"
+          else
+            echo "⏱️  Next post in $minutes minutes"
+            echo "📅 Using default check interval"
+          fi
       
-      - name: Check Response
+      - name: Handle errors
         if: failure()
         run: |
-          echo "Scheduler trigger failed!"
-          echo "Check logs at: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          echo "❌ Scheduler workflow failed!"
+          echo "🔗 Check logs: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          echo "💡 Common issues:"
+          echo "   - APP_URL or CRON_SECRET not set correctly"
+          echo "   - Database connection issues"
+          echo "   - LinkedIn API token expired"

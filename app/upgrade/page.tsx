@@ -3,11 +3,14 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { PRICING_PLANS, type SubscriptionTier } from '@/config/pricing';
+import { Check, X } from 'lucide-react';
 
 export default function UpgradePage() {
   const router = useRouter();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userEmail, setUserEmail] = useState('');
+  const [currentTier, setCurrentTier] = useState<SubscriptionTier>('free');
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -18,6 +21,7 @@ export default function UpgradePage() {
       try {
         const user = JSON.parse(userStr);
         setUserEmail(user.email);
+        setCurrentTier(user.subscriptionTier || 'free');
       } catch (e) {
         console.error('Error parsing user:', e);
       }
@@ -33,9 +37,14 @@ export default function UpgradePage() {
           </Link>
           <div className="flex items-center gap-4">
             {isAuthenticated ? (
-              <Link href="/dashboard" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
-                Back to Dashboard
-              </Link>
+              <>
+                <Link href="/subscription" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
+                  Manage Subscription
+                </Link>
+                <Link href="/dashboard" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
+                  Dashboard
+                </Link>
+              </>
             ) : (
               <>
                 <Link href="/login" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
@@ -50,144 +59,112 @@ export default function UpgradePage() {
         </div>
       </nav>
 
-      <main className="max-w-6xl mx-auto px-6 py-16">
+      <main className="max-w-7xl mx-auto px-6 py-16">
         {/* Header */}
         <div className="text-center mb-16">
           <h1 className="text-5xl font-bold text-[#2B2B6F] dark:text-white mb-4">
-            Upgrade to Pro
+            Choose Your Plan
           </h1>
           <p className="text-xl text-[#74739E] dark:text-[#9493b8] max-w-2xl mx-auto">
-            Unlock AI-powered post generation, save unlimited drafts, and take your LinkedIn presence to the next level.
+            Unlock AI-powered content creation with credits-based pricing. Start free, upgrade anytime.
           </p>
         </div>
 
         {/* Pricing Cards */}
-        <div className="grid md:grid-cols-2 gap-8 mb-16">
-          {/* Free Plan */}
-          <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg border-2 border-[#74739E]/20">
-            <div className="mb-6">
-              <div className="inline-block px-3 py-1 bg-[#74739E]/10 text-[#74739E] dark:text-[#9493b8] rounded-full text-sm font-medium mb-4">
-                FREE
-              </div>
-              <div className="text-4xl font-bold text-[#2B2B6F] dark:text-white mb-2">
-                $0<span className="text-xl text-[#74739E] dark:text-[#9493b8]">/month</span>
-              </div>
-              <p className="text-[#74739E] dark:text-[#9493b8]">
-                Perfect for trying out HookedIn
-              </p>
-            </div>
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-16">
+          {PRICING_PLANS.map((plan) => {
+            const isCurrent = plan.id === currentTier;
+            const isUpgrade = PRICING_PLANS.findIndex(p => p.id === currentTier) < 
+                             PRICING_PLANS.findIndex(p => p.id === plan.id);
 
-            <div className="space-y-4 mb-8">
-              <div className="flex items-start gap-3">
-                <span className="text-green-500 text-xl">✓</span>
-                <span className="text-[#2B2B6F] dark:text-white">
-                  <strong>Free formatting tool</strong> - Bold, italic, and more
-                </span>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="text-green-500 text-xl">✓</span>
-                <span className="text-[#2B2B6F] dark:text-white">
-                  <strong>LinkedIn preview</strong> - See how posts look
-                </span>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="text-green-500 text-xl">✓</span>
-                <span className="text-[#2B2B6F] dark:text-white">
-                  <strong>Copy to clipboard</strong> - One-click copying
-                </span>
-              </div>
-              <div className="flex items-start gap-3 opacity-50">
-                <span className="text-red-500 text-xl">✗</span>
-                <span className="text-[#2B2B6F] dark:text-white">
-                  AI post generation
-                </span>
-              </div>
-              <div className="flex items-start gap-3 opacity-50">
-                <span className="text-red-500 text-xl">✗</span>
-                <span className="text-[#2B2B6F] dark:text-white">
-                  Save drafts
-                </span>
-              </div>
-              <div className="flex items-start gap-3 opacity-50">
-                <span className="text-red-500 text-xl">✗</span>
-                <span className="text-[#2B2B6F] dark:text-white">
-                  Priority support
-                </span>
-              </div>
-            </div>
+            return (
+              <div
+                key={plan.id}
+                className={`
+                  bg-white dark:bg-[#252540] rounded-xl p-6 shadow-lg border-2 transition-all relative
+                  ${plan.popular 
+                    ? 'border-[#22AEAF] ring-2 ring-[#22AEAF]/20 scale-105' 
+                    : 'border-[#74739E]/20'
+                  }
+                  ${isCurrent ? 'ring-2 ring-green-500/50' : ''}
+                `}
+              >
+                {plan.popular && (
+                  <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
+                    <span className="bg-gradient-to-r from-[#22AEAF] to-[#2B2B6F] text-white px-3 py-1 rounded-full text-xs font-bold">
+                      {plan.badge}
+                    </span>
+                  </div>
+                )}
 
-            <Link
-              href="/format"
-              className="block w-full py-3 text-center border-2 border-[#74739E]/30 rounded-lg text-[#2B2B6F] dark:text-white hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] transition-all font-medium"
-            >
-              Try Free Tool
-            </Link>
-          </div>
+                {isCurrent && (
+                  <div className="absolute -top-3 right-4">
+                    <span className="bg-green-500 text-white px-3 py-1 rounded-full text-xs font-bold">
+                      CURRENT
+                    </span>
+                  </div>
+                )}
 
-          {/* Pro Plan */}
-          <div className="bg-gradient-to-br from-[#22AEAF] to-[#2B2B6F] rounded-xl p-8 shadow-2xl border-2 border-[#22AEAF] relative overflow-hidden">
-            <div className="absolute top-4 right-4 bg-white text-[#2B2B6F] px-3 py-1 rounded-full text-xs font-bold">
-              POPULAR
-            </div>
-            
-            <div className="mb-6">
-              <div className="inline-block px-3 py-1 bg-white/20 text-white rounded-full text-sm font-medium mb-4">
-                PRO
-              </div>
-              <div className="text-4xl font-bold text-white mb-2">
-                $19<span className="text-xl text-white/80">/month</span>
-              </div>
-              <p className="text-white/90">
-                Everything you need to dominate LinkedIn
-              </p>
-            </div>
+                <div className="mb-6">
+                  <div className="inline-block px-3 py-1 bg-[#74739E]/10 text-[#74739E] dark:text-[#9493b8] rounded-full text-sm font-medium mb-4">
+                    {plan.name.toUpperCase()}
+                  </div>
+                  <div className="text-4xl font-bold text-[#2B2B6F] dark:text-white mb-2">
+                    ${plan.price}
+                    <span className="text-xl text-[#74739E] dark:text-[#9493b8]">/month</span>
+                  </div>
+                  <p className="text-[#74739E] dark:text-[#9493b8] text-sm mb-2">
+                    {plan.description}
+                  </p>
+                  <p className="text-[#22AEAF] font-semibold text-sm">
+                    {plan.credits} credits/month
+                  </p>
+                </div>
 
-            <div className="space-y-4 mb-8">
-              <div className="flex items-start gap-3">
-                <span className="text-white text-xl">✓</span>
-                <span className="text-white">
-                  <strong>Everything in Free</strong>
-                </span>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="text-white text-xl">✓</span>
-                <span className="text-white">
-                  <strong>Unlimited AI generation</strong> - Create posts instantly
-                </span>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="text-white text-xl">✓</span>
-                <span className="text-white">
-                  <strong>Save unlimited drafts</strong> - Never lose your work
-                </span>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="text-white text-xl">✓</span>
-                <span className="text-white">
-                  <strong>Custom tone & style</strong> - Match your brand
-                </span>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="text-white text-xl">✓</span>
-                <span className="text-white">
-                  <strong>Advanced formatting</strong> - Unique text styles
-                </span>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="text-white text-xl">✓</span>
-                <span className="text-white">
-                  <strong>Priority support</strong> - Get help fast
-                </span>
-              </div>
-            </div>
+                <div className="space-y-3 mb-6">
+                  {plan.features.slice(0, 6).map((feature, idx) => (
+                    <div key={idx} className="flex items-start gap-2">
+                      {feature.included ? (
+                        <Check size={16} className="text-green-500 mt-0.5 flex-shrink-0" />
+                      ) : (
+                        <X size={16} className="text-red-500 mt-0.5 flex-shrink-0" />
+                      )}
+                      <span className={`text-sm ${feature.included ? 'text-[#2B2B6F] dark:text-white' : 'text-[#74739E] dark:text-[#9493b8] opacity-50'}`}>
+                        {feature.name}
+                        {feature.value && (
+                          <span className="block text-xs text-[#74739E] dark:text-[#9493b8]">
+                            {feature.value}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
 
-            <Link
-              href="/payment/upload"
-              className="block w-full py-3 text-center bg-white text-[#2B2B6F] rounded-lg hover:bg-gray-100 transition-all font-bold shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
-            >
-              Upgrade to Pro
-            </Link>
-          </div>
+                {!isCurrent ? (
+                  <Link
+                    href={isUpgrade ? '/payment/upload' : '#'}
+                    className={`
+                      block w-full py-3 text-center rounded-lg font-medium transition-all
+                      ${isUpgrade
+                        ? plan.popular
+                          ? 'bg-gradient-to-r from-[#22AEAF] to-[#2B2B6F] text-white hover:shadow-lg'
+                          : 'bg-[#22AEAF] text-white hover:bg-[#1d9899]'
+                        : 'border border-[#74739E]/30 text-[#74739E] dark:text-[#9493b8] cursor-not-allowed'
+                      }
+                    `}
+                    onClick={(e) => !isUpgrade && e.preventDefault()}
+                  >
+                    {isUpgrade ? (plan.id === 'free' ? 'Get Started' : 'Upgrade') : 'Current Plan'}
+                  </Link>
+                ) : (
+                  <div className="text-center py-3 text-sm text-green-600 dark:text-green-400 font-medium border border-green-500/30 rounded-lg">
+                    Your Current Plan
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {/* Feature Comparison Table */}
@@ -201,50 +178,98 @@ export default function UpgradePage() {
               <thead>
                 <tr className="border-b border-[#74739E]/20">
                   <th className="text-left py-4 px-4 text-[#2B2B6F] dark:text-white font-semibold">Feature</th>
-                  <th className="text-center py-4 px-4 text-[#74739E] dark:text-[#9493b8] font-semibold">Free</th>
-                  <th className="text-center py-4 px-4 text-[#22AEAF] font-semibold">Pro</th>
+                  {PRICING_PLANS.map(plan => (
+                    <th key={plan.id} className="text-center py-4 px-4 font-semibold" style={{ color: plan.popular ? '#22AEAF' : undefined }}>
+                      {plan.name}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 <tr className="border-b border-[#74739E]/10">
-                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white">Text Formatting</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓</td>
+                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white font-medium">AI Credits/Month</td>
+                  {PRICING_PLANS.map(plan => (
+                    <td key={plan.id} className="text-center py-4 px-4 text-[#2B2B6F] dark:text-white">
+                      {plan.credits}
+                      {plan.id === 'free' && <span className="text-xs text-[#74739E] block">one-time</span>}
+                    </td>
+                  ))}
                 </tr>
                 <tr className="border-b border-[#74739E]/10">
-                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white">LinkedIn Preview</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓</td>
+                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white font-medium">Format Tool</td>
+                  {PRICING_PLANS.map(plan => (
+                    <td key={plan.id} className="text-center py-4 px-4">
+                      <Check className="inline text-green-500" size={20} />
+                    </td>
+                  ))}
                 </tr>
                 <tr className="border-b border-[#74739E]/10">
-                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white">Copy to Clipboard</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓</td>
+                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white font-medium">LinkedIn Scheduling</td>
+                  {PRICING_PLANS.map(plan => (
+                    <td key={plan.id} className="text-center py-4 px-4">
+                      {plan.limits.scheduling === 0 ? (
+                        <X className="inline text-red-500" size={20} />
+                      ) : (
+                        <div>
+                          <Check className="inline text-green-500" size={20} />
+                          {typeof plan.limits.scheduling === 'number' && (
+                            <span className="text-xs text-[#74739E] block">{plan.limits.scheduling}/mo</span>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  ))}
                 </tr>
                 <tr className="border-b border-[#74739E]/10">
-                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white">AI Post Generation</td>
-                  <td className="text-center py-4 px-4 text-red-500">✗</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓ Unlimited</td>
+                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white font-medium">Draft Management</td>
+                  {PRICING_PLANS.map(plan => (
+                    <td key={plan.id} className="text-center py-4 px-4">
+                      {plan.limits.drafts === 0 ? (
+                        <X className="inline text-red-500" size={20} />
+                      ) : (
+                        <Check className="inline text-green-500" size={20} />
+                      )}
+                    </td>
+                  ))}
                 </tr>
                 <tr className="border-b border-[#74739E]/10">
-                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white">Save Drafts</td>
-                  <td className="text-center py-4 px-4 text-red-500">✗</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓ Unlimited</td>
+                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white font-medium">Credit Rollover</td>
+                  {PRICING_PLANS.map(plan => (
+                    <td key={plan.id} className="text-center py-4 px-4 text-[#2B2B6F] dark:text-white">
+                      {plan.limits.creditRollover > 0 ? (
+                        <div>
+                          <Check className="inline text-green-500" size={20} />
+                          <span className="text-xs text-[#74739E] block">up to {plan.limits.creditRollover}</span>
+                        </div>
+                      ) : (
+                        <X className="inline text-red-500" size={20} />
+                      )}
+                    </td>
+                  ))}
                 </tr>
                 <tr className="border-b border-[#74739E]/10">
-                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white">Custom Tone & Style</td>
-                  <td className="text-center py-4 px-4 text-red-500">✗</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓</td>
-                </tr>
-                <tr className="border-b border-[#74739E]/10">
-                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white">Advanced Formatting</td>
-                  <td className="text-center py-4 px-4 text-red-500">✗</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓</td>
+                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white font-medium">Analytics Dashboard</td>
+                  {PRICING_PLANS.map(plan => (
+                    <td key={plan.id} className="text-center py-4 px-4">
+                      {plan.features.find(f => f.name.includes('Analytics'))?.included ? (
+                        <Check className="inline text-green-500" size={20} />
+                      ) : (
+                        <X className="inline text-red-500" size={20} />
+                      )}
+                    </td>
+                  ))}
                 </tr>
                 <tr>
-                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white">Priority Support</td>
-                  <td className="text-center py-4 px-4 text-red-500">✗</td>
-                  <td className="text-center py-4 px-4 text-green-500">✓</td>
+                  <td className="py-4 px-4 text-[#2B2B6F] dark:text-white font-medium">Priority Support</td>
+                  {PRICING_PLANS.map(plan => (
+                    <td key={plan.id} className="text-center py-4 px-4">
+                      {plan.features.find(f => f.name.includes('Support') || f.name.includes('support'))?.included ? (
+                        <Check className="inline text-green-500" size={20} />
+                      ) : (
+                        <X className="inline text-red-500" size={20} />
+                      )}
+                    </td>
+                  ))}
                 </tr>
               </tbody>
             </table>

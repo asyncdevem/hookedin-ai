@@ -1,6 +1,36 @@
 import { prisma } from './prisma';
 
 /**
+ * Clean up expired pending posts (drafts that were scheduled but never published)
+ * Deletes posts that are more than 24 hours past their scheduled time
+ */
+async function cleanupExpiredPendingPosts() {
+  const now = new Date();
+  const gracePeriod = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
+  const cutoffTime = new Date(now.getTime() - gracePeriod);
+
+  try {
+    const result = await prisma.scheduledPost.deleteMany({
+      where: {
+        status: 'pending',
+        scheduledFor: {
+          lt: cutoffTime, // Less than cutoff time (more than 24 hours ago)
+        },
+      },
+    });
+
+    if (result.count > 0) {
+      console.log(`[Scheduler] Cleaned up ${result.count} expired pending post(s)`);
+    }
+
+    return result.count;
+  } catch (error) {
+    console.error('[Scheduler] Error cleaning up expired posts:', error);
+    return 0;
+  }
+}
+
+/**
  * Process all pending scheduled posts that are due
  * Returns statistics about processed posts
  */
@@ -8,6 +38,9 @@ export async function processScheduledPosts() {
   const now = new Date();
   let processed = 0;
   let failed = 0;
+
+  // First, clean up expired pending posts
+  await cleanupExpiredPendingPosts();
 
   // Find all pending posts that should be posted now
   const postsToProcess = await prisma.scheduledPost.findMany({

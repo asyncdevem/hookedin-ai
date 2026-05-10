@@ -7,6 +7,13 @@ const updateProfileSchema = z.object({
   name: z.string().optional(),
   niche: z.string().optional(),
   defaultTone: z.string().optional(),
+  personality: z.string().optional(),
+  systemPrompt: z.string().optional(),
+  bio: z.string().optional(),
+  expertise: z.string().optional(),
+  targetAudience: z.string().optional(),
+  writingStyle: z.string().optional(),
+  keyTopics: z.string().optional(),
 });
 
 function getUserIdFromRequest(req: NextRequest): string | null {
@@ -32,6 +39,13 @@ export async function GET(req: NextRequest) {
       name: true,
       niche: true,
       defaultTone: true,
+      personality: true,
+      systemPrompt: true,
+      bio: true,
+      expertise: true,
+      targetAudience: true,
+      writingStyle: true,
+      keyTopics: true,
     },
   });
 
@@ -61,6 +75,13 @@ export async function PUT(req: NextRequest) {
         name: true,
         niche: true,
         defaultTone: true,
+        personality: true,
+        systemPrompt: true,
+        bio: true,
+        expertise: true,
+        targetAudience: true,
+        writingStyle: true,
+        keyTopics: true,
       },
     });
 

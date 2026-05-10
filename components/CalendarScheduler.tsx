@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, Clock } from 'lucide-react';
 import SchedulePostModal from './SchedulePostModal';
 import ScheduledPostCard from './ScheduledPostCard';
+import DraftPostModal from './DraftPostModal';
 
 interface ScheduledPost {
   id: string;
@@ -20,6 +21,7 @@ interface CalendarSchedulerProps {
   onSchedule: (postContent: string, scheduledFor: Date) => Promise<any>;
   onUpdate: (id: string, scheduledFor: Date) => Promise<any>;
   onDelete: (id: string) => Promise<void>;
+  onRefresh?: () => void;
 }
 
 export default function CalendarScheduler({
@@ -27,10 +29,12 @@ export default function CalendarScheduler({
   onSchedule,
   onUpdate,
   onDelete,
+  onRefresh,
 }: CalendarSchedulerProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [showDraftModal, setShowDraftModal] = useState(false);
   const [editingPost, setEditingPost] = useState<ScheduledPost | null>(null);
   const [view, setView] = useState<'month' | 'week' | 'list'>('month');
 
@@ -328,8 +332,17 @@ export default function CalendarScheduler({
                   <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-4">
                     No posts scheduled for this date
                   </p>
-                  <p className="text-xs text-[#74739E] dark:text-[#9493b8]">
-                    Schedule posts from your drafts or generate new content
+                  <button
+                    onClick={() => {
+                      setShowDraftModal(true);
+                    }}
+                    className="w-full px-4 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg font-medium flex items-center justify-center gap-2"
+                  >
+                    <Plus size={20} />
+                    Create Draft for This Date
+                  </button>
+                  <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-3">
+                    Or schedule posts from your existing drafts
                   </p>
                 </div>
               ) : (
@@ -396,6 +409,14 @@ export default function CalendarScheduler({
           initialDate={new Date(editingPost.scheduledFor)}
         />
       )}
+
+      {/* Draft Post Modal */}
+      <DraftPostModal
+        isOpen={showDraftModal}
+        onClose={() => setShowDraftModal(false)}
+        selectedDate={selectedDate}
+        onRefresh={onRefresh}
+      />
     </div>
   );
 }

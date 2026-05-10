@@ -259,7 +259,7 @@ function DashboardContent() {
                 </span>
               </div>
               <Link
-                href="/settings"
+                href="/subscription"
                 className="text-sm text-[#22AEAF] hover:underline"
               >
                 Manage Subscription

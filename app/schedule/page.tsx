@@ -135,6 +135,13 @@ export default function SchedulePage() {
     }
   };
 
+  const handleRefresh = async () => {
+    const token = localStorage.getItem('token');
+    if (token) {
+      await fetchScheduledPosts(token);
+    }
+  };
+
   if (!isPaidUser) {
     return (
       <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
@@ -212,6 +219,7 @@ export default function SchedulePage() {
             onSchedule={handleSchedulePost}
             onUpdate={handleUpdateScheduledPost}
             onDelete={handleDeleteScheduledPost}
+            onRefresh={handleRefresh}
           />
         )}
       </main>

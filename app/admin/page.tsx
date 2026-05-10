@@ -115,6 +115,9 @@ export default function AdminDashboard() {
             <Link href="/admin/scheduler" className="text-sm hover:text-zinc-600 dark:hover:text-zinc-400">
               Scheduler
             </Link>
+            <Link href="/admin/settings" className="text-sm hover:text-zinc-600 dark:hover:text-zinc-400">
+              Settings
+            </Link>
             <Link href="/dashboard" className="text-sm hover:text-zinc-600 dark:hover:text-zinc-400">
               User View
             </Link>
