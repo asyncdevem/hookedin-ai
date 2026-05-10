@@ -45,7 +45,18 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ user });
+    // Provide default values if dates are not set
+    const now = new Date();
+    const nextMonth = new Date(now);
+    nextMonth.setMonth(nextMonth.getMonth() + 1);
+
+    const userData = {
+      ...user,
+      subscriptionStartDate: user.subscriptionStartDate || user.createdAt,
+      creditsResetDate: user.creditsResetDate || (user.subscriptionTier !== 'free' ? nextMonth : null),
+    };
+
+    return NextResponse.json({ user: userData });
   } catch (error) {
     console.error('Error fetching subscription:', error);
     return NextResponse.json(

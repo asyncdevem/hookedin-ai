@@ -194,106 +194,190 @@ export default function Home() {
           <div className="max-w-7xl mx-auto">
             <div className="text-center mb-16">
               <h2 className="text-4xl md:text-5xl font-bold mb-4 text-[#2B2B6F] dark:text-white">
-                Simple, Transparent Pricing
+                Simple, Credits-Based Pricing
               </h2>
               <p className="text-xl text-[#74739E] dark:text-[#9493b8] max-w-2xl mx-auto">
-                Open source for self-hosting or use our managed platform
+                Pay only for what you use. Format feature is always free.
               </p>
             </div>
 
-            <div className="max-w-4xl mx-auto grid md:grid-cols-2 gap-8">
-              <div className="bg-white dark:bg-[#1a1a2e] p-8 rounded-2xl shadow-lg border-2 border-[#22AEAF]">
-                <div className="inline-block px-3 py-1 bg-[#22AEAF]/10 text-[#22AEAF] rounded-full text-xs font-bold mb-4">
-                  OPEN SOURCE
+            <div className="max-w-6xl mx-auto grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+              {/* Free Plan */}
+              <div className="bg-white dark:bg-[#1a1a2e] p-6 rounded-2xl shadow-lg border-2 border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all">
+                <div className="mb-4">
+                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">Free</h3>
+                  <div className="mt-2">
+                    <span className="text-4xl font-bold text-[#2B2B6F] dark:text-white">$0</span>
+                    <span className="text-[#74739E] dark:text-[#9493b8]">/month</span>
+                  </div>
                 </div>
-                <h3 className="text-2xl font-bold mb-2 text-[#2B2B6F] dark:text-white">Self-Hosted</h3>
                 <div className="mb-6">
-                  <span className="text-5xl font-bold text-[#2B2B6F] dark:text-white">Free</span>
-                  <span className="text-[#74739E] dark:text-[#9493b8]"> forever</span>
+                  <div className="text-sm font-semibold text-[#22AEAF] mb-2">10 one-time credits</div>
+                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">Perfect for trying out</p>
                 </div>
-                <ul className="space-y-4 mb-8">
-                  <li className="flex items-start gap-3">
-                    <TrendingUp className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Full source code access</span>
+                <ul className="space-y-3 mb-6 text-sm">
+                  <li className="flex items-start gap-2">
+                    <Zap className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Unlimited formatting</span>
                   </li>
-                  <li className="flex items-start gap-3">
-                    <Target className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Host on your own infrastructure</span>
+                  <li className="flex items-start gap-2">
+                    <Sparkles className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">10 AI generations</span>
                   </li>
-                  <li className="flex items-start gap-3">
-                    <Layout className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">All features included</span>
+                  <li className="flex items-start gap-2">
+                    <Save className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Draft management</span>
                   </li>
-                  <li className="flex items-start gap-3">
-                    <Save className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Unlimited users & posts</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <Lock className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Use your own API key</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <Users className="w-6 h-6 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                  <li className="flex items-start gap-2">
+                    <Users className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
                     <span className="text-[#74739E] dark:text-[#9493b8]">Community support</span>
-                  </li>
-                </ul>
-                <a
-                  href="https://github.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block w-full py-3 text-center border-2 border-[#2B2B6F] text-[#2B2B6F] dark:text-white dark:border-white rounded-lg font-medium hover:bg-[#2B2B6F] hover:text-white dark:hover:bg-white dark:hover:text-[#2B2B6F] transition-all"
-                >
-                  View on GitHub
-                </a>
-              </div>
-
-              <div className="bg-gradient-to-br from-[#2B2B6F] to-[#22AEAF] p-8 rounded-2xl shadow-xl border-2 border-[#22AEAF] relative overflow-hidden">
-                <div className="absolute top-4 right-4 bg-white text-[#2B2B6F] px-3 py-1 rounded-full text-xs font-bold">
-                  MANAGED
-                </div>
-                <h3 className="text-2xl font-bold mb-2 text-white">Hosted Platform</h3>
-                <div className="mb-6">
-                  <span className="text-5xl font-bold text-white">$5</span>
-                  <span className="text-white/80">/month</span>
-                </div>
-                <ul className="space-y-4 mb-8">
-                  <li className="flex items-start gap-3">
-                    <TrendingUp className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Everything in Self-Hosted</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <Zap className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">No setup or maintenance</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <Shield className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Automatic updates</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <Calendar className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">99.9% uptime guarantee</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <Users className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Priority email support</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <Sparkles className="w-6 h-6 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Managed database & backups</span>
                   </li>
                 </ul>
                 <Link
                   href="/signup"
-                  className="block w-full py-3 text-center bg-white text-[#2B2B6F] rounded-lg font-medium hover:bg-white/90 transition-all"
+                  className="block w-full py-2.5 text-center border-2 border-[#2B2B6F] text-[#2B2B6F] dark:text-white dark:border-white rounded-lg font-medium hover:bg-[#2B2B6F] hover:text-white dark:hover:bg-white dark:hover:text-[#2B2B6F] transition-all text-sm"
+                >
+                  Get Started
+                </Link>
+              </div>
+
+              {/* Starter Plan */}
+              <div className="bg-white dark:bg-[#1a1a2e] p-6 rounded-2xl shadow-lg border-2 border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all">
+                <div className="mb-4">
+                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">Starter</h3>
+                  <div className="mt-2">
+                    <span className="text-4xl font-bold text-[#2B2B6F] dark:text-white">$19</span>
+                    <span className="text-[#74739E] dark:text-[#9493b8]">/month</span>
+                  </div>
+                </div>
+                <div className="mb-6">
+                  <div className="text-sm font-semibold text-[#22AEAF] mb-2">100 credits/month</div>
+                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">For individual creators</p>
+                </div>
+                <ul className="space-y-3 mb-6 text-sm">
+                  <li className="flex items-start gap-2">
+                    <Zap className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Everything in Free</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Target className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">All post types</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Calendar className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Schedule 10 posts/month</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <TrendingUp className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Rollover 50 credits</span>
+                  </li>
+                </ul>
+                <Link
+                  href="/signup"
+                  className="block w-full py-2.5 text-center border-2 border-[#2B2B6F] text-[#2B2B6F] dark:text-white dark:border-white rounded-lg font-medium hover:bg-[#2B2B6F] hover:text-white dark:hover:bg-white dark:hover:text-[#2B2B6F] transition-all text-sm"
+                >
+                  Start Free Trial
+                </Link>
+              </div>
+
+              {/* Pro Plan - Most Popular */}
+              <div className="bg-gradient-to-br from-[#2B2B6F] to-[#22AEAF] p-6 rounded-2xl shadow-xl border-2 border-[#22AEAF] relative transform scale-105">
+                <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
+                  <span className="bg-white text-[#2B2B6F] px-3 py-1 rounded-full text-xs font-bold shadow-lg">
+                    MOST POPULAR
+                  </span>
+                </div>
+                <div className="mb-4">
+                  <h3 className="text-xl font-bold text-white">Pro</h3>
+                  <div className="mt-2">
+                    <span className="text-4xl font-bold text-white">$49</span>
+                    <span className="text-white/80">/month</span>
+                  </div>
+                </div>
+                <div className="mb-6">
+                  <div className="text-sm font-semibold text-white mb-2">300 credits/month</div>
+                  <p className="text-sm text-white/80">For active creators</p>
+                </div>
+                <ul className="space-y-3 mb-6 text-sm">
+                  <li className="flex items-start gap-2">
+                    <Zap className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
+                    <span className="text-white">Everything in Starter</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Calendar className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
+                    <span className="text-white">Unlimited scheduling</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <TrendingUp className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
+                    <span className="text-white">Analytics dashboard</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Shield className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
+                    <span className="text-white">Priority support</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Sparkles className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
+                    <span className="text-white">Rollover 150 credits</span>
+                  </li>
+                </ul>
+                <Link
+                  href="/signup"
+                  className="block w-full py-2.5 text-center bg-white text-[#2B2B6F] rounded-lg font-medium hover:bg-white/90 transition-all text-sm"
+                >
+                  Start Free Trial
+                </Link>
+              </div>
+
+              {/* Business Plan */}
+              <div className="bg-white dark:bg-[#1a1a2e] p-6 rounded-2xl shadow-lg border-2 border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all">
+                <div className="mb-4">
+                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">Business</h3>
+                  <div className="mt-2">
+                    <span className="text-4xl font-bold text-[#2B2B6F] dark:text-white">$99</span>
+                    <span className="text-[#74739E] dark:text-[#9493b8]">/month</span>
+                  </div>
+                </div>
+                <div className="mb-6">
+                  <div className="text-sm font-semibold text-[#22AEAF] mb-2">750 credits/month</div>
+                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">For power users</p>
+                </div>
+                <ul className="space-y-3 mb-6 text-sm">
+                  <li className="flex items-start gap-2">
+                    <Zap className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Everything in Pro</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Target className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Bulk generation</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Pen className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Custom templates</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Users className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Dedicated support</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <TrendingUp className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
+                    <span className="text-[#74739E] dark:text-[#9493b8]">Rollover 300 credits</span>
+                  </li>
+                </ul>
+                <Link
+                  href="/signup"
+                  className="block w-full py-2.5 text-center border-2 border-[#2B2B6F] text-[#2B2B6F] dark:text-white dark:border-white rounded-lg font-medium hover:bg-[#2B2B6F] hover:text-white dark:hover:bg-white dark:hover:text-[#2B2B6F] transition-all text-sm"
                 >
                   Start Free Trial
                 </Link>
               </div>
             </div>
 
-            <div className="text-center mt-12">
+            <div className="text-center mt-12 space-y-4">
               <p className="text-[#74739E] dark:text-[#9493b8]">
-                Both options use your own Gemini API key • No hidden fees
+                <strong>1 credit = 1 basic post generation</strong> • Long-form posts: 2 credits • Format feature: Always FREE
+              </p>
+              <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                All plans use your own Gemini API key • No hidden fees • Cancel anytime
               </p>
             </div>
           </div>
