@@ -52,28 +52,8 @@ export default function GeneratePage() {
     setIsCheckingAuth(false);
   }, [router]);
 
-  const renderMarkdown = (text: string) => {
-    // Convert markdown to HTML-like structure
-    let rendered = text;
-    
-    // Bold: **text** or __text__
-    rendered = rendered.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    rendered = rendered.replace(/__(.+?)__/g, '<strong>$1</strong>');
-    
-    // Italic: *text* or _text_
-    rendered = rendered.replace(/\*(.+?)\*/g, '<em>$1</em>');
-    rendered = rendered.replace(/_(.+?)_/g, '<em>$1</em>');
-    
-    // Strikethrough: ~~text~~
-    rendered = rendered.replace(/~~(.+?)~~/g, '<del>$1</del>');
-    
-    // Headers: # Header
-    rendered = rendered.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-    rendered = rendered.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-    rendered = rendered.replace(/^# (.+)$/gm, '<h1>$1</h1>');
-    
-    return rendered;
-  };
+  // No need to render markdown - the backend already converts it to Unicode
+  // Just display the formatted content as-is
 
   const handleGenerate = async () => {
     if (!topic.trim()) return;
@@ -120,47 +100,9 @@ export default function GeneratePage() {
   };
 
   const handleCopy = async () => {
-    // Convert markdown to unicode before copying
-    const convertMarkdownToUnicode = (text: string): string => {
-      let converted = text;
-      
-      // Bold: **text** -> Unicode bold (Mathematical Bold)
-      converted = converted.replace(/\*\*(.+?)\*\*/g, (_, content) => {
-        return content.split('').map((char: string) => {
-          const code = char.charCodeAt(0);
-          // A-Z: 0x1D400 - 0x1D419
-          if (code >= 65 && code <= 90) return String.fromCodePoint(0x1D400 + (code - 65));
-          // a-z: 0x1D41A - 0x1D433
-          if (code >= 97 && code <= 122) return String.fromCodePoint(0x1D41A + (code - 97));
-          // 0-9: 0x1D7CE - 0x1D7D7
-          if (code >= 48 && code <= 57) return String.fromCodePoint(0x1D7CE + (code - 48));
-          return char;
-        }).join('');
-      });
-      
-      // Italic: *text* -> Unicode italic (Mathematical Italic)
-      converted = converted.replace(/\*(.+?)\*/g, (_, content) => {
-        return content.split('').map((char: string) => {
-          const code = char.charCodeAt(0);
-          // A-Z: 0x1D434 - 0x1D44D
-          if (code >= 65 && code <= 90) return String.fromCodePoint(0x1D434 + (code - 65));
-          // a-z: 0x1D44E - 0x1D467
-          if (code >= 97 && code <= 122) return String.fromCodePoint(0x1D44E + (code - 97));
-          return char;
-        }).join('');
-      });
-      
-      // Strikethrough: ~~text~~ -> Unicode strikethrough
-      converted = converted.replace(/~~(.+?)~~/g, (_, content) => {
-        return content.split('').map((char: string) => char + '\u0336').join('');
-      });
-      
-      return converted;
-    };
-
-    // Use rawContent instead of formattedContent to get the original text with markdown
-    const unicodeText = convertMarkdownToUnicode(rawContent || formattedContent);
-    await navigator.clipboard.writeText(unicodeText);
+    // The formattedContent already has Unicode formatting from the backend
+    // Just copy it directly
+    await navigator.clipboard.writeText(formattedContent);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -479,9 +421,10 @@ export default function GeneratePage() {
               {formattedContent ? (
                 <div className="prose dark:prose-invert max-w-none">
                   <div 
-                    className="whitespace-pre-wrap text-sm font-sans text-[#2B2B6F] dark:text-white leading-relaxed p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg border border-[#74739E]/20 markdown-content"
-                    dangerouslySetInnerHTML={{ __html: renderMarkdown(formattedContent) }}
-                  />
+                    className="whitespace-pre-wrap text-sm font-sans text-[#2B2B6F] dark:text-white leading-relaxed p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg border border-[#74739E]/20"
+                  >
+                    {formattedContent}
+                  </div>
                   <div className="mt-4 text-xs text-[#74739E] dark:text-[#9493b8]">
                     {formattedContent.length} characters
                   </div>

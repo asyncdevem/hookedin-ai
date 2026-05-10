@@ -1,8 +1,45 @@
+import { applyUnicodeFormat } from './unicode-formatter';
+
 export interface FormattingOptions {
   addEmojis?: boolean;
   addHashtags?: boolean;
   addCTA?: boolean;
   lineSpacing?: 'normal' | 'wide';
+}
+
+/**
+ * Convert markdown syntax to Unicode formatting for LinkedIn
+ */
+function convertMarkdownToUnicode(text: string): string {
+  let formatted = text;
+
+  // Convert **bold** to Unicode bold (do this first to avoid conflicts with single *)
+  formatted = formatted.replace(/\*\*([^*]+?)\*\*/g, (_, content) => {
+    return applyUnicodeFormat(content, 'bold');
+  });
+
+  // Convert __underline__ to Unicode underline (double underscore)
+  formatted = formatted.replace(/__([^_]+?)__/g, (_, content) => {
+    return applyUnicodeFormat(content, 'underline');
+  });
+
+  // Convert ~~strikethrough~~ to Unicode strikethrough
+  formatted = formatted.replace(/~~([^~]+?)~~/g, (_, content) => {
+    return applyUnicodeFormat(content, 'strikethrough');
+  });
+
+  // Convert `code` to Unicode monospace
+  formatted = formatted.replace(/`([^`]+?)`/g, (_, content) => {
+    return applyUnicodeFormat(content, 'monospace');
+  });
+
+  // Convert *italic* to Unicode italic (single asterisk, after bold is processed)
+  // This simpler pattern works after bold has been converted
+  formatted = formatted.replace(/\*([^*]+?)\*/g, (_, content) => {
+    return applyUnicodeFormat(content, 'italic');
+  });
+
+  return formatted;
 }
 
 export function formatForLinkedIn(
@@ -17,6 +54,9 @@ export function formatForLinkedIn(
   } = options;
 
   let formatted = rawContent.trim();
+
+  // Convert markdown syntax to Unicode formatting
+  formatted = convertMarkdownToUnicode(formatted);
 
   // Ensure strong hook in first 2 lines
   const lines = formatted.split('\n').filter(line => line.trim());
