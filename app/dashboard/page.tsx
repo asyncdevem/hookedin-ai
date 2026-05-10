@@ -39,6 +39,21 @@ function DashboardContent() {
   const [editingScheduledPost, setEditingScheduledPost] = useState<ScheduledPost | null>(null);
 
   useEffect(() => {
+    // First check if we have token in URL (OAuth callback)
+    const urlToken = searchParams.get('token');
+    const urlUser = searchParams.get('user');
+    
+    if (urlToken && urlUser) {
+      // Store OAuth tokens and reload
+      console.log('[Dashboard] OAuth callback detected, storing tokens...');
+      localStorage.setItem('token', urlToken);
+      localStorage.setItem('user', urlUser);
+      // Redirect to clean URL
+      router.replace('/dashboard');
+      return;
+    }
+
+    // Then check localStorage
     const token = localStorage.getItem('token');
     const userStr = localStorage.getItem('user');
     if (!token) {
