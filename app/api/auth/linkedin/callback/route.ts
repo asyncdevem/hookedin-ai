@@ -176,9 +176,11 @@ export async function GET(req: NextRequest) {
         }
       } else {
         console.log('[LinkedIn Callback] Failed to fetch organizations, status:', orgsResponse.status);
+        console.log('[LinkedIn Callback] This is expected if organization scopes are not yet approved by LinkedIn');
       }
     } catch (orgError) {
       console.error('[LinkedIn Callback] Error fetching organizations:', orgError);
+      console.log('[LinkedIn Callback] Organization fetching failed - user can still use personal posting');
       // Don't fail the auth flow if org fetching fails
     }
 
