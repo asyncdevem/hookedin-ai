@@ -152,28 +152,38 @@ export async function processScheduledPosts() {
         }
       }
 
-      // Get LinkedIn user URN
-      const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-        },
-      });
+      // Determine the author URN based on whether posting as organization or personal
+      let authorUrn: string;
 
-      if (!profileResponse.ok) {
-        await prisma.scheduledPost.update({
-          where: { id: scheduledPost.id },
-          data: {
-            status: 'failed',
-            errorMessage: 'Failed to get LinkedIn profile',
+      if (scheduledPost.postAsPage && scheduledPost.organizationId) {
+        // Post as organization
+        authorUrn = scheduledPost.organizationId;
+        console.log(`[Scheduler] Posting as organization: ${scheduledPost.organizationName} (${authorUrn})`);
+      } else {
+        // Post as personal profile - get LinkedIn user URN
+        const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
           },
         });
-        console.error(`[Scheduler] Post ${scheduledPost.id}: Failed to get LinkedIn profile`);
-        failed++;
-        continue;
-      }
 
-      const profile = await profileResponse.json();
-      const authorUrn = `urn:li:person:${profile.sub}`;
+        if (!profileResponse.ok) {
+          await prisma.scheduledPost.update({
+            where: { id: scheduledPost.id },
+            data: {
+              status: 'failed',
+              errorMessage: 'Failed to get LinkedIn profile',
+            },
+          });
+          console.error(`[Scheduler] Post ${scheduledPost.id}: Failed to get LinkedIn profile`);
+          failed++;
+          continue;
+        }
+
+        const profile = await profileResponse.json();
+        authorUrn = `urn:li:person:${profile.sub}`;
+        console.log(`[Scheduler] Posting as personal profile: ${authorUrn}`);
+      }
 
       // Create post on LinkedIn
       const postResponse = await fetch('https://api.linkedin.com/v2/ugcPosts', {

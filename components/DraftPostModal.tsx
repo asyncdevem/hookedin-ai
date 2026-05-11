@@ -1,8 +1,17 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, Calendar, Save, Clock, Sparkles, Wand2, AlertCircle } from 'lucide-react';
+import { X, Calendar, Save, Clock, Sparkles, Wand2, AlertCircle, Building2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+
+interface LinkedInOrganization {
+  id: string;
+  organizationId: string;
+  name: string;
+  vanityName?: string;
+  logoUrl?: string;
+  role?: string;
+}
 
 interface DraftPostModalProps {
   isOpen: boolean;
@@ -25,6 +34,10 @@ export default function DraftPostModal({
   const [error, setError] = useState('');
   const [scheduledTime, setScheduledTime] = useState('09:00');
   
+  // Organization posting
+  const [organizations, setOrganizations] = useState<LinkedInOrganization[]>([]);
+  const [selectedOrg, setSelectedOrg] = useState<string | null>(null);
+  
   // AI Generation fields
   const [topic, setTopic] = useState('');
   const [postType, setPostType] = useState<'educational' | 'story' | 'opinion' | 'hook-based'>('educational');
@@ -32,10 +45,11 @@ export default function DraftPostModal({
   const [length, setLength] = useState<'short' | 'medium' | 'long'>('medium');
   const [showAIGeneration, setShowAIGeneration] = useState(false);
 
-  // Fetch user's default preferences
+  // Fetch user's default preferences and organizations
   useEffect(() => {
     if (isOpen) {
       fetchUserPreferences();
+      fetchOrganizations();
     }
   }, [isOpen]);
 
@@ -54,6 +68,22 @@ export default function DraftPostModal({
       }
     } catch (err) {
       console.error('Failed to fetch user preferences:', err);
+    }
+  };
+
+  const fetchOrganizations = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch('/api/linkedin/organizations', {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      
+      if (res.ok) {
+        const data = await res.json();
+        setOrganizations(data.organizations || []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch organizations:', err);
     }
   };
 
@@ -149,6 +179,17 @@ export default function DraftPostModal({
       return;
     }
 
+    // Check if selected date is in the past
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const selectedDateOnly = new Date(selectedDate);
+    selectedDateOnly.setHours(0, 0, 0, 0);
+    
+    if (selectedDateOnly < today) {
+      setError('Cannot schedule posts in the past. Please select today or a future date.');
+      return;
+    }
+
     setScheduling(true);
     setError('');
 
@@ -180,6 +221,12 @@ export default function DraftPostModal({
       const scheduledDateTime = new Date(selectedDate);
       scheduledDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
 
+      // Final check: ensure scheduled time is not in the past
+      const now = new Date();
+      if (scheduledDateTime < now) {
+        throw new Error('Cannot schedule posts in the past. Please select a future time.');
+      }
+
       const scheduleRes = await fetch('/api/schedule/create', {
         method: 'POST',
         headers: {
@@ -189,6 +236,9 @@ export default function DraftPostModal({
         body: JSON.stringify({
           postContent: postContent,
           scheduledFor: scheduledDateTime.toISOString(),
+          postAsPage: selectedOrg !== null,
+          organizationId: selectedOrg,
+          organizationName: organizations.find(o => o.organizationId === selectedOrg)?.name,
         }),
       });
 
@@ -418,23 +468,53 @@ After months of hard work, we've finally launched...
 
           {/* Schedule Time (only show if scheduling) */}
           {selectedDate && (
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                Schedule Time
-              </label>
-              <div className="flex items-center gap-2">
-                <Clock size={20} className="text-[#74739E] dark:text-[#9493b8]" />
-                <input
-                  type="time"
-                  value={scheduledTime}
-                  onChange={(e) => setScheduledTime(e.target.value)}
-                  className="px-4 py-2 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-                />
-                <span className="text-sm text-[#74739E] dark:text-[#9493b8]">
-                  {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                </span>
+            <>
+              <div>
+                <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                  Schedule Time
+                </label>
+                <div className="flex items-center gap-2">
+                  <Clock size={20} className="text-[#74739E] dark:text-[#9493b8]" />
+                  <input
+                    type="time"
+                    value={scheduledTime}
+                    onChange={(e) => setScheduledTime(e.target.value)}
+                    className="px-4 py-2 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                  />
+                  <span className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </span>
+                </div>
               </div>
-            </div>
+
+              {/* Organization Selector */}
+              {organizations.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                    <Building2 className="inline mr-2" size={16} />
+                    Post As
+                  </label>
+                  <select
+                    value={selectedOrg || 'personal'}
+                    onChange={(e) => setSelectedOrg(e.target.value === 'personal' ? null : e.target.value)}
+                    className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#252540] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                  >
+                    <option value="personal">👤 Personal Profile</option>
+                    {organizations.map((org) => (
+                      <option key={org.id} value={org.organizationId}>
+                        🏢 {org.name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                    {selectedOrg 
+                      ? `Post will be published to ${organizations.find(o => o.organizationId === selectedOrg)?.name}`
+                      : 'Post will be published to your personal LinkedIn profile'
+                    }
+                  </p>
+                </div>
+              )}
+            </>
           )}
 
           {/* Error Message */}

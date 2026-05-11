@@ -55,13 +55,14 @@ model User {
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
   
-  apiKeys           ApiKey[]
-  posts             Post[]
-  activityLogs      ActivityLog[]
-  blogs             Blog[]
-  paymentProofs     PaymentProof[]
-  reviewedPayments  PaymentProof[] @relation("ReviewedPayments")
-  scheduledPosts    ScheduledPost[]
+  apiKeys               ApiKey[]
+  posts                 Post[]
+  activityLogs          ActivityLog[]
+  blogs                 Blog[]
+  paymentProofs         PaymentProof[]
+  reviewedPayments      PaymentProof[] @relation("ReviewedPayments")
+  scheduledPosts        ScheduledPost[]
+  linkedinOrganizations LinkedInOrganization[]
   
   @@index([subscriptionTier])
   @@index([creditsResetDate])
@@ -166,6 +167,12 @@ model ScheduledPost {
   status          String   @default("pending") // pending, posted, failed
   linkedinPostId  String?  @map("linkedin_post_id")
   errorMessage    String?  @map("error_message") @db.Text
+  
+  // Organization page posting
+  postAsPage      Boolean  @default(false) @map("post_as_page") // true = post as organization, false = post as personal
+  organizationId  String?  @map("organization_id") // LinkedIn organization URN
+  organizationName String? @map("organization_name") // Display name for UI
+  
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
   
@@ -175,6 +182,26 @@ model ScheduledPost {
   @@index([status])
   @@index([scheduledFor])
   @@map("scheduled_posts")
+}
+
+// Store user's LinkedIn organization pages
+model LinkedInOrganization {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  organizationId  String   @map("organization_id") // LinkedIn organization URN
+  name            String   // Organization name
+  vanityName      String?  @map("vanity_name") // LinkedIn vanity name
+  logoUrl         String?  @map("logo_url")
+  role            String?  // User's role in the organization (admin, editor, etc.)
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, organizationId])
+  @@index([userId])
+  @@map("linkedin_organizations")
 }
 
 model PaymentSettings {

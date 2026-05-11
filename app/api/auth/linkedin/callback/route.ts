@@ -126,6 +126,62 @@ export async function GET(req: NextRequest) {
       console.log('[LinkedIn Callback] New user created successfully');
     }
 
+    // Fetch user's LinkedIn organizations (company pages they admin)
+    try {
+      console.log('[LinkedIn Callback] Fetching user organizations...');
+      const orgsResponse = await fetch(
+        'https://api.linkedin.com/v2/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&projection=(elements*(organization~(id,localizedName,vanityName,logoV2(original~:playableStreams))))',
+        {
+          headers: {
+            'Authorization': `Bearer ${tokenData.access_token}`,
+            'LinkedIn-Version': '202304',
+          },
+        }
+      );
+
+      if (orgsResponse.ok) {
+        const orgsData = await orgsResponse.json();
+        console.log('[LinkedIn Callback] Organizations fetched:', orgsData.elements?.length || 0);
+        
+        // Store organizations in database
+        for (const element of orgsData.elements || []) {
+          const org = element['organization~'];
+          const orgUrn = element.organization;
+          
+          if (org && orgUrn) {
+            await prisma.linkedInOrganization.upsert({
+              where: {
+                userId_organizationId: {
+                  userId: user.id,
+                  organizationId: orgUrn,
+                },
+              },
+              create: {
+                userId: user.id,
+                organizationId: orgUrn,
+                name: org.localizedName || 'Unknown Organization',
+                vanityName: org.vanityName,
+                logoUrl: org.logoV2?.['original~']?.elements?.[0]?.identifiers?.[0]?.identifier,
+                role: 'ADMINISTRATOR',
+              },
+              update: {
+                name: org.localizedName || 'Unknown Organization',
+                vanityName: org.vanityName,
+                logoUrl: org.logoV2?.['original~']?.elements?.[0]?.identifiers?.[0]?.identifier,
+                isActive: true,
+              },
+            });
+            console.log('[LinkedIn Callback] Stored organization:', org.localizedName);
+          }
+        }
+      } else {
+        console.log('[LinkedIn Callback] Failed to fetch organizations, status:', orgsResponse.status);
+      }
+    } catch (orgError) {
+      console.error('[LinkedIn Callback] Error fetching organizations:', orgError);
+      // Don't fail the auth flow if org fetching fails
+    }
+
     // Generate JWT token
     const token = generateToken(user.id);
     console.log('[LinkedIn Callback] JWT token generated, length:', token.length);

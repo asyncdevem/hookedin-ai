@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, Clock } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, Clock, Building2 } from 'lucide-react';
 import SchedulePostModal from './SchedulePostModal';
 import ScheduledPostCard from './ScheduledPostCard';
 import DraftPostModal from './DraftPostModal';
@@ -14,11 +14,13 @@ interface ScheduledPost {
   linkedinPostId?: string;
   errorMessage?: string;
   createdAt: string;
+  postAsPage?: boolean;
+  organizationName?: string;
 }
 
 interface CalendarSchedulerProps {
   scheduledPosts: ScheduledPost[];
-  onSchedule: (postContent: string, scheduledFor: Date) => Promise<any>;
+  onSchedule: (postContent: string, scheduledFor: Date, postAsPage?: boolean, organizationId?: string, organizationName?: string) => Promise<any>;
   onUpdate: (id: string, scheduledFor: Date) => Promise<any>;
   onDelete: (id: string) => Promise<void>;
   onRefresh?: () => void;
@@ -123,7 +125,7 @@ export default function CalendarScheduler({
     setShowScheduleModal(true);
   };
 
-  const handleScheduleSubmit = async (scheduledFor: Date) => {
+  const handleScheduleSubmit = async (scheduledFor: Date, postAsPage?: boolean, organizationId?: string, organizationName?: string) => {
     if (editingPost) {
       // Update existing post
       await onUpdate(editingPost.id, scheduledFor);
@@ -229,14 +231,17 @@ export default function CalendarScheduler({
                   return (
                     <button
                       key={index}
-                      onClick={() => handleDateClick(dayInfo.date)}
+                      onClick={() => !isPastDate && handleDateClick(dayInfo.date)}
+                      disabled={isPastDate}
                       className={`
                         relative min-h-[80px] p-2 rounded-lg border transition-all
                         ${!dayInfo.isCurrentMonth ? 'opacity-40' : ''}
-                        ${isSelected 
+                        ${isPastDate ? 'cursor-not-allowed opacity-50 bg-gray-100 dark:bg-gray-800' : ''}
+                        ${isSelected && !isPastDate
                           ? 'border-[#22AEAF] bg-[#22AEAF]/10 dark:bg-[#22AEAF]/20' 
-                          : 'border-[#74739E]/10 hover:border-[#22AEAF]/50 hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e]'
+                          : 'border-[#74739E]/10'
                         }
+                        ${!isPastDate && !isSelected ? 'hover:border-[#22AEAF]/50 hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e]' : ''}
                         ${isTodayDate ? 'ring-2 ring-[#22AEAF] ring-offset-2 dark:ring-offset-[#252540]' : ''}
                       `}
                     >
@@ -246,7 +251,7 @@ export default function CalendarScheduler({
                           ${isTodayDate 
                             ? 'text-[#22AEAF] font-bold' 
                             : isPastDate 
-                              ? 'text-[#74739E]/50 dark:text-[#9493b8]/50'
+                              ? 'text-[#74739E]/30 dark:text-[#9493b8]/30 line-through'
                               : 'text-[#2B2B6F] dark:text-white'
                           }
                         `}>
@@ -256,15 +261,19 @@ export default function CalendarScheduler({
                         {posts.length > 0 && (
                           <div className="flex flex-col gap-1 mt-auto">
                             {posts.slice(0, 2).map(post => (
-                              <div
-                                key={post.id}
-                                className={`
-                                  w-full h-1.5 rounded-full
-                                  ${post.status === 'pending' ? 'bg-yellow-400' : ''}
-                                  ${post.status === 'posted' ? 'bg-green-400' : ''}
-                                  ${post.status === 'failed' ? 'bg-red-400' : ''}
-                                `}
-                              />
+                              <div key={post.id} className="flex items-center gap-1">
+                                <div
+                                  className={`
+                                    flex-1 h-1.5 rounded-full
+                                    ${post.status === 'pending' ? 'bg-yellow-400' : ''}
+                                    ${post.status === 'posted' ? 'bg-green-400' : ''}
+                                    ${post.status === 'failed' ? 'bg-red-400' : ''}
+                                  `}
+                                />
+                                {post.postAsPage && (
+                                  <Building2 size={8} className="text-[#22AEAF] flex-shrink-0" />
+                                )}
+                              </div>
                             ))}
                             {posts.length > 2 && (
                               <span className="text-xs text-[#74739E] dark:text-[#9493b8]">
@@ -326,7 +335,17 @@ export default function CalendarScheduler({
 
           {selectedDate ? (
             <div className="space-y-4">
-              {selectedDatePosts.length === 0 ? (
+              {isPast(selectedDate) && selectedDatePosts.length === 0 ? (
+                <div className="text-center py-8">
+                  <Clock className="mx-auto mb-3 text-red-400" size={32} />
+                  <p className="text-sm text-red-600 dark:text-red-400 mb-2 font-medium">
+                    Cannot schedule posts in the past
+                  </p>
+                  <p className="text-xs text-[#74739E] dark:text-[#9493b8]">
+                    Please select today or a future date to schedule posts
+                  </p>
+                </div>
+              ) : selectedDatePosts.length === 0 ? (
                 <div className="text-center py-8">
                   <Clock className="mx-auto mb-3 text-[#74739E] dark:text-[#9493b8]" size={32} />
                   <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-4">

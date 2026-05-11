@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Clock, CheckCircle, XCircle, Trash2, Edit2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Clock, CheckCircle, XCircle, Trash2, Edit2, ChevronDown, ChevronUp, Building2 } from 'lucide-react';
 
 interface ScheduledPost {
   id: string;
@@ -11,6 +11,8 @@ interface ScheduledPost {
   linkedinPostId?: string;
   errorMessage?: string;
   createdAt: string;
+  postAsPage?: boolean;
+  organizationName?: string;
 }
 
 interface ScheduledPostCardProps {
@@ -105,11 +107,17 @@ export default function ScheduledPostCard({
       ${compact ? 'p-3' : 'p-4'}
     `}>
       <div className="flex items-start justify-between mb-2">
-        <div className="flex items-center gap-2 flex-1">
+        <div className="flex items-center gap-2 flex-1 flex-wrap">
           {getStatusIcon()}
           <span className={`text-xs px-2 py-0.5 rounded-full ${getStatusColor()}`}>
             {getStatusText()}
           </span>
+          {post.postAsPage && post.organizationName && (
+            <div className="flex items-center gap-1 text-xs text-[#22AEAF] bg-[#22AEAF]/10 px-2 py-0.5 rounded-full">
+              <Building2 size={12} />
+              <span>{post.organizationName}</span>
+            </div>
+          )}
           {post.status === 'pending' && relativeTime && (
             <span className="text-xs text-[#74739E] dark:text-[#9493b8]">
               {relativeTime}

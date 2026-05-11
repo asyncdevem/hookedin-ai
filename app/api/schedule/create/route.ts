@@ -54,13 +54,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { postContent, scheduledFor } = await req.json();
+    const { postContent, scheduledFor, postAsPage, organizationId, organizationName } = await req.json();
 
     if (!postContent || !scheduledFor) {
       return NextResponse.json(
         { error: 'Post content and scheduled time are required' },
         { status: 400 }
       );
+    }
+
+    // If posting as organization, verify user has access to that organization
+    if (postAsPage && organizationId) {
+      const org = await prisma.linkedInOrganization.findFirst({
+        where: {
+          userId: user.id,
+          organizationId,
+          isActive: true,
+        },
+      });
+
+      if (!org) {
+        return NextResponse.json(
+          { error: 'You do not have access to this organization' },
+          { status: 403 }
+        );
+      }
     }
 
     // Validate scheduled time
@@ -82,6 +100,9 @@ export async function POST(req: NextRequest) {
         postContent,
         scheduledFor: scheduledDate,
         status: 'pending',
+        postAsPage: postAsPage || false,
+        organizationId: organizationId || null,
+        organizationName: organizationName || null,
       },
     });
 

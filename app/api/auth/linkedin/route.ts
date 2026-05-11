@@ -22,7 +22,9 @@ export async function GET(req: NextRequest) {
   
   // Request OpenID Connect scopes (now available with "Sign In with LinkedIn using OpenID Connect" product)
   // and posting permissions from "Share on LinkedIn" product
-  const scope = 'openid profile email w_member_social';
+  // w_organization_social: Post to organization pages
+  // r_organization_admin: Read organization admin data
+  const scope = 'openid profile email w_member_social w_organization_social r_organization_admin';
   
   const linkedinAuthUrl = `https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=${LINKEDIN_CLIENT_ID}&redirect_uri=${encodeURIComponent(LINKEDIN_REDIRECT_URI)}&scope=${encodeURIComponent(scope)}&state=${state}`;
 
