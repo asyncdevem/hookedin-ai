@@ -1,0 +1,214 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { verifyToken } from '@/lib/auth';
+import { PRICING_PLANS } from '@/config/pricing';
+
+// GET - Get current pricing configuration
+export async function GET(req: NextRequest) {
+  try {
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const token = authHeader.substring(7);
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    // Check if user is admin
+    const admin = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { role: true },
+    });
+
+    if (admin?.role !== 'admin') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    // Get pricing from database
+    const dbPricing = await prisma.pricingConfig.findMany({
+      where: { isActive: true },
+      orderBy: { tier: 'asc' },
+    });
+
+    // If no pricing in database, return default from config
+    if (dbPricing.length === 0) {
+      const defaultPricing = PRICING_PLANS.map(plan => ({
+        tier: plan.id,
+        price: plan.price,
+        credits: plan.credits,
+        isDefault: true,
+      }));
+      return NextResponse.json({ pricing: defaultPricing });
+    }
+
+    // Return database pricing
+    const pricing = dbPricing.map(p => ({
+      id: p.id,
+      tier: p.tier,
+      price: p.price,
+      credits: p.credits,
+      updatedAt: p.updatedAt,
+      isDefault: false,
+    }));
+
+    return NextResponse.json({ pricing });
+  } catch (error) {
+    console.error('Error fetching pricing:', error);
+    return NextResponse.json(
+      { error: 'Failed to fetch pricing' },
+      { status: 500 }
+    );
+  }
+}
+
+// POST - Update pricing configuration
+export async function POST(req: NextRequest) {
+  try {
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const token = authHeader.substring(7);
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    // Check if user is admin
+    const admin = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { role: true },
+    });
+
+    if (admin?.role !== 'admin') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const { pricing } = await req.json();
+
+    if (!pricing || !Array.isArray(pricing)) {
+      return NextResponse.json(
+        { error: 'Invalid pricing data' },
+        { status: 400 }
+      );
+    }
+
+    // Validate pricing data
+    const validTiers = ['free', 'starter', 'pro', 'business'];
+    for (const item of pricing) {
+      if (!validTiers.includes(item.tier)) {
+        return NextResponse.json(
+          { error: `Invalid tier: ${item.tier}` },
+          { status: 400 }
+        );
+      }
+      if (typeof item.price !== 'number' || item.price < 0) {
+        return NextResponse.json(
+          { error: `Invalid price for ${item.tier}` },
+          { status: 400 }
+        );
+      }
+      if (typeof item.credits !== 'number' || item.credits < 0) {
+        return NextResponse.json(
+          { error: `Invalid credits for ${item.tier}` },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Update pricing in database
+    const updates = [];
+    for (const item of pricing) {
+      const update = prisma.pricingConfig.upsert({
+        where: { tier: item.tier },
+        create: {
+          tier: item.tier,
+          price: item.price,
+          credits: item.credits,
+          updatedBy: decoded.userId,
+        },
+        update: {
+          price: item.price,
+          credits: item.credits,
+          updatedBy: decoded.userId,
+        },
+      });
+      updates.push(update);
+    }
+
+    await Promise.all(updates);
+
+    // Log activity
+    await prisma.activityLog.create({
+      data: {
+        userId: decoded.userId,
+        action: 'update_pricing',
+        metadata: JSON.stringify({ pricing }),
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: 'Pricing updated successfully',
+    });
+  } catch (error) {
+    console.error('Error updating pricing:', error);
+    return NextResponse.json(
+      { error: 'Failed to update pricing' },
+      { status: 500 }
+    );
+  }
+}
+
+// DELETE - Reset pricing to defaults
+export async function DELETE(req: NextRequest) {
+  try {
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const token = authHeader.substring(7);
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    // Check if user is admin
+    const admin = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { role: true },
+    });
+
+    if (admin?.role !== 'admin') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    // Delete all custom pricing
+    await prisma.pricingConfig.deleteMany({});
+
+    // Log activity
+    await prisma.activityLog.create({
+      data: {
+        userId: decoded.userId,
+        action: 'reset_pricing',
+        metadata: JSON.stringify({ message: 'Reset to default pricing' }),
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: 'Pricing reset to defaults',
+    });
+  } catch (error) {
+    console.error('Error resetting pricing:', error);
+    return NextResponse.json(
+      { error: 'Failed to reset pricing' },
+      { status: 500 }
+    );
+  }
+}

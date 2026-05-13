@@ -2,9 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { isPaidUser } from '@/lib/subscription';
+import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
+    // Check rate limit
+    const rateLimitResult = await checkRateLimit(req, 'schedule');
+    if (!rateLimitResult.allowed && rateLimitResult.retryAfter) {
+      return createRateLimitResponse(rateLimitResult.retryAfter);
+    }
+
     // Verify authentication
     const authHeader = req.headers.get('authorization');
     if (!authHeader?.startsWith('Bearer ')) {

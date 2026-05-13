@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword, generateToken } from '@/lib/auth';
+import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -10,6 +11,12 @@ const loginSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    // Check rate limit
+    const rateLimitResult = await checkRateLimit(req, 'login');
+    if (!rateLimitResult.allowed && rateLimitResult.retryAfter) {
+      return createRateLimitResponse(rateLimitResult.retryAfter);
+    }
+
     const body = await req.json();
     const { email, password } = loginSchema.parse(body);
 
@@ -44,12 +51,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Check if email is verified
+    if (!user.emailVerified) {
+      return NextResponse.json({
+        error: 'Email not verified',
+        requiresVerification: true,
+        email: user.email,
+      }, { status: 403 });
+    }
+
     await prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
     });
 
     const token = generateToken(user.id);
+
+    // Check if LinkedIn is connected
+    const requiresLinkedIn = !user.linkedinAccessToken;
+    const redirectTo = requiresLinkedIn ? '/connect-linkedin' : 
+                       user.onboardingCompleted ? '/dashboard' : '/onboarding';
 
     return NextResponse.json({
       token,
@@ -65,7 +86,11 @@ export async function POST(req: NextRequest) {
         subscriptionStatus: user.subscriptionStatus,
         isPaid: user.subscriptionTier !== 'free' && user.subscriptionStatus === 'active',
         hasLinkedInAuth: !!user.linkedinAccessToken,
+        emailVerified: user.emailVerified,
+        onboardingCompleted: user.onboardingCompleted,
       },
+      requiresLinkedIn,
+      redirectTo,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {

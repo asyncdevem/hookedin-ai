@@ -25,7 +25,7 @@ function LoginForm() {
       hasToken: !!token, 
       hasUser: !!userStr, 
       error: errorParam,
-      fullUrl: window.location.href 
+      fullUrl: typeof window !== 'undefined' ? window.location.href : ''
     });
 
     if (errorParam) {
@@ -76,6 +76,12 @@ function LoginForm() {
       const data = await res.json();
 
       if (!res.ok) {
+        // Handle email verification required
+        if (data.requiresVerification) {
+          setError('Please verify your email before logging in. Check your inbox for the verification link.');
+          setLoading(false);
+          return;
+        }
         setError(data.error || 'Login failed');
         setLoading(false);
         return;
@@ -83,7 +89,9 @@ function LoginForm() {
 
       localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
-      router.push('/dashboard');
+      
+      // Redirect based on backend recommendation
+      router.push(data.redirectTo || '/dashboard');
     } catch {
       setError('Something went wrong');
       setLoading(false);
@@ -189,7 +197,7 @@ function LoginForm() {
           </div>
 
           <p className="mt-6 text-center text-sm text-[#74739E] dark:text-[#9493b8]">
-            Don't have an account?{' '}
+            Don&apos;t have an account?{' '}
             <Link href="/signup" className="font-medium text-[#22AEAF] hover:text-[#1d9899] transition-colors">
               Sign up
             </Link>

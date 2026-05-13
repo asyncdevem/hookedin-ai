@@ -7,6 +7,8 @@ import { generatePost, GenerationParams } from '@/lib/ai-generator';
 import { formatForLinkedIn } from '@/lib/formatting-engine';
 import { logActivity } from '@/lib/admin-auth';
 import { isPaidUser } from '@/lib/subscription';
+import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
+import { checkCredits, deductCredits, getGenerationCost } from '@/lib/credits';
 
 const generateSchema = z.object({
   topic: z.string().min(1),
@@ -30,6 +32,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // Check rate limit
+  const rateLimitResult = await checkRateLimit(req, 'generate');
+  if (!rateLimitResult.allowed && rateLimitResult.retryAfter) {
+    return createRateLimitResponse(rateLimitResult.retryAfter);
+  }
+
   try {
     const body = await req.json();
     const params = generateSchema.parse(body);
@@ -41,6 +49,7 @@ export async function POST(req: NextRequest) {
         subscriptionTier: true,
         subscriptionStatus: true,
         subscriptionEndsAt: true,
+        creditsRemaining: true,
         niche: true,
         personality: true,
         systemPrompt: true,
@@ -83,6 +92,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Check and deduct credits
+    const operation = params.length === 'long' ? 'longPost' : 'basicPost';
+    const creditCheck = await checkCredits(userId, operation);
+    
+    if (!creditCheck.allowed) {
+      return NextResponse.json(
+        { 
+          error: creditCheck.error,
+          upgradeUrl: '/upgrade',
+          feature: 'generate',
+          creditsNeeded: creditCheck.creditsNeeded,
+          creditsRemaining: creditCheck.creditsRemaining,
+        },
+        { status: 403 }
+      );
+    }
+
     if (!user.apiKeys || user.apiKeys.length === 0) {
       return NextResponse.json(
         { error: 'No API key configured. Please add your Gemini API key in Settings.' },
@@ -118,11 +144,30 @@ export async function POST(req: NextRequest) {
     const rawContent = await generatePost(apiKey, generationParams);
     const formattedContent = formatForLinkedIn(rawContent);
 
-    await logActivity(userId, 'generate_post', { topic: params.topic, postType: params.postType }, req);
+    // Deduct credits after successful generation
+    const deductResult = await deductCredits(userId, operation, {
+      topic: params.topic,
+      postType: params.postType,
+      length: params.length,
+    });
+
+    if (!deductResult.success) {
+      // Log the error but don't fail the request - user already got their content
+      console.error('Failed to deduct credits:', deductResult.error);
+    }
+
+    await logActivity(userId, 'generate_post', { 
+      topic: params.topic, 
+      postType: params.postType,
+      creditsUsed: getGenerationCost(params.length),
+      creditsRemaining: deductResult.creditsRemaining,
+    }, req);
 
     return NextResponse.json({
       rawContent,
       formattedContent,
+      creditsUsed: getGenerationCost(params.length),
+      creditsRemaining: deductResult.creditsRemaining,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {

@@ -35,6 +35,20 @@ model User {
   subscriptionStartDate DateTime? @map("subscription_start_date")
   subscriptionEndDate   DateTime? @map("subscription_end_date")
   
+  // Free trial management
+  trialEndsAt           DateTime? @map("trial_ends_at")
+  trialGrantedBy        String?   @map("trial_granted_by") // Admin user ID who granted trial
+  trialGrantedAt        DateTime? @map("trial_granted_at")
+  usedCouponCode        String?   @map("used_coupon_code") // Track which coupon was used
+
+  // Email verification
+  emailVerified         Boolean   @default(false) @map("email_verified")
+  verificationToken     String?   @unique @map("verification_token")
+  verificationTokenExpiry DateTime? @map("verification_token_expiry")
+
+  // Account setup tracking
+  onboardingCompleted   Boolean   @default(false) @map("onboarding_completed")
+  
   // AI Personalization settings
   personality           String?   // thought_leader, storyteller, educator, etc.
   systemPrompt          String?   @map("system_prompt") @db.Text
@@ -63,6 +77,10 @@ model User {
   reviewedPayments      PaymentProof[] @relation("ReviewedPayments")
   scheduledPosts        ScheduledPost[]
   linkedinOrganizations LinkedInOrganization[]
+  grantedTrials         User[] @relation("TrialGranter")
+  trialGranter          User? @relation("TrialGranter", fields: [trialGrantedBy], references: [id], onDelete: SetNull)
+  usedCoupons           CouponUsage[]
+  createdCoupons        Coupon[] @relation("CouponCreator")
   
   @@index([subscriptionTier])
   @@index([creditsResetDate])
@@ -224,3 +242,58 @@ model PaymentSettings {
   @@map("payment_settings")
 }
 
+// Dynamic pricing configuration
+model PricingConfig {
+  id              String   @id @default(uuid())
+  tier            String   @unique // free, starter, pro, business
+  price           Float    // Monthly price in USD
+  credits         Int      // Credits per month
+  isActive        Boolean  @default(true) @map("is_active")
+  updatedBy       String?  @map("updated_by") // Admin who last updated
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  
+  @@map("pricing_config")
+}
+
+// Coupon codes for bypassing payment (beta access)
+model Coupon {
+  id              String   @id @default(uuid())
+  code            String   @unique // e.g., "BETA2024", "EARLYBIRD"
+  description     String?  @db.Text
+  discountType    String   @default("free_access") // free_access, percentage, fixed_amount
+  discountValue   Float?   // For percentage or fixed amount discounts
+  tier            String   // Which tier this coupon grants: starter, pro, business
+  durationMonths  Int      @default(1) @map("duration_months") // How many months of access
+  maxUses         Int?     @map("max_uses") // null = unlimited
+  usedCount       Int      @default(0) @map("used_count")
+  isActive        Boolean  @default(true) @map("is_active")
+  expiresAt       DateTime? @map("expires_at")
+  createdBy       String   @map("created_by") // Admin user ID
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  
+  creator         User     @relation("CouponCreator", fields: [createdBy], references: [id], onDelete: Cascade)
+  usages          CouponUsage[]
+  
+  @@index([code])
+  @@index([isActive])
+  @@index([expiresAt])
+  @@map("coupons")
+}
+
+// Track coupon usage
+model CouponUsage {
+  id              String   @id @default(uuid())
+  couponId        String   @map("coupon_id")
+  userId          String   @map("user_id")
+  usedAt          DateTime @default(now()) @map("used_at")
+  
+  coupon          Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([couponId, userId]) // User can only use a coupon once
+  @@index([userId])
+  @@index([couponId])
+  @@map("coupon_usages")
+}

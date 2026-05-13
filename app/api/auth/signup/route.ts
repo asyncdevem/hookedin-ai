@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { hashPassword, generateToken } from '@/lib/auth';
+import { hashPassword } from '@/lib/auth';
+import { createVerificationToken, sendVerificationEmail } from '@/lib/verification';
+import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 
 const signupSchema = z.object({
   email: z.string().email(),
@@ -11,6 +13,12 @@ const signupSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    // Check rate limit
+    const rateLimitResult = await checkRateLimit(req, 'signup');
+    if (!rateLimitResult.allowed && rateLimitResult.retryAfter) {
+      return createRateLimitResponse(rateLimitResult.retryAfter);
+    }
+
     const body = await req.json();
     const { email, password, name } = signupSchema.parse(body);
 
@@ -28,18 +36,23 @@ export async function POST(req: NextRequest) {
         email,
         password: hashedPassword,
         name,
+        emailVerified: false,
       },
     });
 
-    const token = generateToken(user.id);
+    // Generate and send verification token
+    const verificationToken = await createVerificationToken(user.id);
+    const emailResult = await sendVerificationEmail(user.email, verificationToken, user.name);
+
+    if (!emailResult.success) {
+      console.error('Failed to send verification email:', emailResult.error);
+      // Don't fail signup if email fails - user can resend
+    }
 
     return NextResponse.json({
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-      },
+      success: true,
+      message: 'Account created! Please check your email to verify your account.',
+      email: user.email,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {

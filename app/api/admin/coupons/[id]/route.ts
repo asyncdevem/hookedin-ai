@@ -1,0 +1,122 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { verifyToken } from '@/lib/auth';
+
+// PATCH - Update coupon (activate/deactivate)
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const token = authHeader.substring(7);
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    // Check if user is admin
+    const admin = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { role: true },
+    });
+
+    if (admin?.role !== 'admin') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const { isActive } = await req.json();
+
+    const coupon = await prisma.coupon.update({
+      where: { id },
+      data: { isActive },
+    });
+
+    // Log activity
+    await prisma.activityLog.create({
+      data: {
+        userId: decoded.userId,
+        action: isActive ? 'activate_coupon' : 'deactivate_coupon',
+        metadata: JSON.stringify({
+          couponId: coupon.id,
+          code: coupon.code,
+        }),
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: `Coupon ${isActive ? 'activated' : 'deactivated'} successfully`,
+      coupon,
+    });
+  } catch (error) {
+    console.error('Error updating coupon:', error);
+    return NextResponse.json(
+      { error: 'Failed to update coupon' },
+      { status: 500 }
+    );
+  }
+}
+
+// DELETE - Delete coupon
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const token = authHeader.substring(7);
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    // Check if user is admin
+    const admin = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { role: true },
+    });
+
+    if (admin?.role !== 'admin') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const coupon = await prisma.coupon.delete({
+      where: { id },
+    });
+
+    // Log activity
+    await prisma.activityLog.create({
+      data: {
+        userId: decoded.userId,
+        action: 'delete_coupon',
+        metadata: JSON.stringify({
+          couponId: coupon.id,
+          code: coupon.code,
+        }),
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: 'Coupon deleted successfully',
+    });
+  } catch (error) {
+    console.error('Error deleting coupon:', error);
+    return NextResponse.json(
+      { error: 'Failed to delete coupon' },
+      { status: 500 }
+    );
+  }
+}

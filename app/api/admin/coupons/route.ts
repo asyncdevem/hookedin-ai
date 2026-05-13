@@ -1,0 +1,171 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { verifyToken } from '@/lib/auth';
+
+// GET - List all coupons
+export async function GET(req: NextRequest) {
+  try {
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const token = authHeader.substring(7);
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    // Check if user is admin
+    const admin = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { role: true },
+    });
+
+    if (admin?.role !== 'admin') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const coupons = await prisma.coupon.findMany({
+      include: {
+        creator: {
+          select: {
+            name: true,
+            email: true,
+          },
+        },
+        usages: {
+          include: {
+            user: {
+              select: {
+                email: true,
+                name: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    return NextResponse.json({ coupons });
+  } catch (error) {
+    console.error('Error fetching coupons:', error);
+    return NextResponse.json(
+      { error: 'Failed to fetch coupons' },
+      { status: 500 }
+    );
+  }
+}
+
+// POST - Create new coupon
+export async function POST(req: NextRequest) {
+  try {
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const token = authHeader.substring(7);
+    const decoded = verifyToken(token);
+    if (!decoded) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+    }
+
+    // Check if user is admin
+    const admin = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { role: true },
+    });
+
+    if (admin?.role !== 'admin') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const {
+      code,
+      description,
+      tier,
+      durationMonths,
+      maxUses,
+      expiresAt,
+    } = await req.json();
+
+    if (!code || !tier || !durationMonths) {
+      return NextResponse.json(
+        { error: 'code, tier, and durationMonths are required' },
+        { status: 400 }
+      );
+    }
+
+    // Validate tier
+    const validTiers = ['starter', 'pro', 'business'];
+    if (!validTiers.includes(tier)) {
+      return NextResponse.json(
+        { error: 'Invalid tier' },
+        { status: 400 }
+      );
+    }
+
+    // Check if code already exists
+    const existing = await prisma.coupon.findUnique({
+      where: { code: code.toUpperCase() },
+    });
+
+    if (existing) {
+      return NextResponse.json(
+        { error: 'Coupon code already exists' },
+        { status: 400 }
+      );
+    }
+
+    // Create coupon
+    const coupon = await prisma.coupon.create({
+      data: {
+        code: code.toUpperCase(),
+        description,
+        tier,
+        durationMonths: parseInt(durationMonths),
+        maxUses: maxUses ? parseInt(maxUses) : null,
+        expiresAt: expiresAt ? new Date(expiresAt) : null,
+        createdBy: decoded.userId,
+      },
+      include: {
+        creator: {
+          select: {
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    // Log activity
+    await prisma.activityLog.create({
+      data: {
+        userId: decoded.userId,
+        action: 'create_coupon',
+        metadata: JSON.stringify({
+          couponId: coupon.id,
+          code: coupon.code,
+          tier,
+          durationMonths,
+        }),
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: 'Coupon created successfully',
+      coupon,
+    });
+  } catch (error) {
+    console.error('Error creating coupon:', error);
+    return NextResponse.json(
+      { error: 'Failed to create coupon' },
+      { status: 500 }
+    );
+  }
+}

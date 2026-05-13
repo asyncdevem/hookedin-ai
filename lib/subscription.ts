@@ -1,6 +1,6 @@
-// Subscription helper functions for freemium model
+// Subscription helper functions for credits-based model
 
-export type SubscriptionTier = 'free' | 'pro' | 'enterprise';
+export type SubscriptionTier = 'free' | 'starter' | 'pro' | 'business';
 export type SubscriptionStatus = 'active' | 'inactive' | 'trial' | 'cancelled';
 
 export interface SubscriptionInfo {
@@ -11,10 +11,13 @@ export interface SubscriptionInfo {
   canAccessGenerate: boolean;
   canSaveDrafts: boolean;
   canSchedulePosts: boolean;
+  canAccessAnalytics: boolean;
+  canAccessAPI: boolean;
 }
 
 /**
  * Check if a user has an active paid subscription
+ * Includes trial users as they have temporary paid access
  */
 export function isPaidUser(
   tier: string,
@@ -24,7 +27,7 @@ export function isPaidUser(
   // Free tier is never paid
   if (tier === 'free') return false;
   
-  // Check if subscription is active
+  // Check if subscription is active or on trial
   if (status !== 'active' && status !== 'trial') return false;
   
   // Check if subscription hasn't expired
@@ -43,14 +46,77 @@ export function getSubscriptionInfo(
 ): SubscriptionInfo {
   const paid = isPaidUser(tier, status, endsAt);
   
+  // Free tier gets limited access
+  if (tier === 'free') {
+    return {
+      tier: 'free',
+      status: status as SubscriptionStatus,
+      endsAt,
+      isPaid: false,
+      canAccessGenerate: true, // 10 one-time credits
+      canSaveDrafts: false, // View only
+      canSchedulePosts: false,
+      canAccessAnalytics: false,
+      canAccessAPI: false,
+    };
+  }
+  
+  // Starter tier
+  if (tier === 'starter') {
+    return {
+      tier: 'starter',
+      status: status as SubscriptionStatus,
+      endsAt,
+      isPaid: paid,
+      canAccessGenerate: paid,
+      canSaveDrafts: paid,
+      canSchedulePosts: paid, // Up to 10 posts/month
+      canAccessAnalytics: false,
+      canAccessAPI: false,
+    };
+  }
+  
+  // Pro tier
+  if (tier === 'pro') {
+    return {
+      tier: 'pro',
+      status: status as SubscriptionStatus,
+      endsAt,
+      isPaid: paid,
+      canAccessGenerate: paid,
+      canSaveDrafts: paid,
+      canSchedulePosts: paid, // Unlimited
+      canAccessAnalytics: paid,
+      canAccessAPI: paid,
+    };
+  }
+  
+  // Business tier
+  if (tier === 'business') {
+    return {
+      tier: 'business',
+      status: status as SubscriptionStatus,
+      endsAt,
+      isPaid: paid,
+      canAccessGenerate: paid,
+      canSaveDrafts: paid,
+      canSchedulePosts: paid, // Unlimited
+      canAccessAnalytics: paid,
+      canAccessAPI: paid,
+    };
+  }
+  
+  // Default to free
   return {
-    tier: tier as SubscriptionTier,
-    status: status as SubscriptionStatus,
-    endsAt,
-    isPaid: paid,
-    canAccessGenerate: paid,
-    canSaveDrafts: paid,
-    canSchedulePosts: paid,
+    tier: 'free',
+    status: 'inactive',
+    endsAt: null,
+    isPaid: false,
+    canAccessGenerate: true,
+    canSaveDrafts: false,
+    canSchedulePosts: false,
+    canAccessAnalytics: false,
+    canAccessAPI: false,
   };
 }
 
@@ -61,10 +127,12 @@ export function getSubscriptionTierName(tier: string): string {
   switch (tier) {
     case 'free':
       return 'Free';
+    case 'starter':
+      return 'Starter';
     case 'pro':
       return 'Pro';
-    case 'enterprise':
-      return 'Enterprise';
+    case 'business':
+      return 'Business';
     default:
       return 'Free';
   }
@@ -74,23 +142,62 @@ export function getSubscriptionTierName(tier: string): string {
  * Check if user can access a feature
  */
 export function canAccessFeature(
-  feature: 'format' | 'generate' | 'schedule' | 'saveDrafts',
+  feature: 'format' | 'generate' | 'schedule' | 'saveDrafts' | 'analytics' | 'api',
   tier: string,
   status: string,
   endsAt: Date | null
 ): boolean {
-  const paid = isPaidUser(tier, status, endsAt);
+  const info = getSubscriptionInfo(tier, status, endsAt);
   
   switch (feature) {
     case 'format':
       return true; // Format is free for everyone
     case 'generate':
-      return paid;
+      return info.canAccessGenerate;
     case 'schedule':
-      return paid;
+      return info.canSchedulePosts;
     case 'saveDrafts':
-      return paid;
+      return info.canSaveDrafts;
+    case 'analytics':
+      return info.canAccessAnalytics;
+    case 'api':
+      return info.canAccessAPI;
     default:
       return false;
+  }
+}
+
+/**
+ * Get scheduling limit for a tier
+ */
+export function getSchedulingLimit(tier: string): number | 'unlimited' {
+  switch (tier) {
+    case 'free':
+      return 0; // No scheduling
+    case 'starter':
+      return 10; // 10 posts per month
+    case 'pro':
+    case 'business':
+      return 'unlimited';
+    default:
+      return 0;
+  }
+}
+
+/**
+ * Get credit rollover limit for a tier
+ */
+export function getCreditRolloverLimit(tier: string): number {
+  switch (tier) {
+    case 'free':
+      return 0;
+    case 'starter':
+      return 50;
+    case 'pro':
+      return 150;
+    case 'business':
+      return 300;
+    default:
+      return 0;
   }
 }

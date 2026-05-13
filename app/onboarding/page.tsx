@@ -1,19 +1,46 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 const NICHES = ['Tech', 'Career', 'Marketing', 'Sales', 'Leadership', 'Entrepreneurship', 'Finance', 'Other'];
 const TONES = ['professional', 'conversational', 'bold', 'storytelling'];
 
-export default function OnboardingPage() {
+function OnboardingContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [step, setStep] = useState(1);
   const [niche, setNiche] = useState('');
   const [tone, setTone] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    // Handle OAuth callback with token in URL (from LinkedIn/GitHub signup)
+    const urlToken = searchParams.get('token');
+    const urlUser = searchParams.get('user');
+    
+    if (urlToken && urlUser) {
+      console.log('[Onboarding] OAuth callback detected, storing tokens...');
+      localStorage.setItem('token', urlToken);
+      localStorage.setItem('user', urlUser);
+      // Clean URL by replacing state without reloading
+      router.replace('/onboarding');
+      setIsLoading(false);
+      return;
+    }
+
+    // Check authentication
+    const token = localStorage.getItem('token');
+    if (!token) {
+      router.push('/login');
+      return;
+    }
+    setIsLoading(false);
+  }, [router, searchParams]);
 
   const handleTestKey = async () => {
     setTesting(true);
@@ -42,15 +69,22 @@ export default function OnboardingPage() {
     const token = localStorage.getItem('token');
     if (!token) return;
 
+    setLoading(true);
+    setError('');
+
     try {
-      await fetch('/api/user/profile', {
+      const res = await fetch('/api/user/profile', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({ niche, defaultTone: tone }),
+        body: JSON.stringify({ niche, defaultTone: tone, onboardingCompleted: true }),
       });
+
+      if (!res.ok) {
+        throw new Error('Failed to save profile');
+      }
 
       await fetch('/api/user/api-key', {
         method: 'POST',
@@ -64,15 +98,56 @@ export default function OnboardingPage() {
       router.push('/dashboard');
     } catch {
       setError('Failed to save settings');
+      setLoading(false);
     }
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4">
+        <div className="text-center">
+          <div className="loader mx-auto mb-4"></div>
+          <p className="text-[#74739E] dark:text-[#9493b8]">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4">
       <div className="w-full max-w-2xl">
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold mb-2 text-[#2B2B6F] dark:text-white">Let's set up your account</h1>
+          <h1 className="text-3xl font-bold mb-2 text-[#2B2B6F] dark:text-white">Let&apos;s set up your account</h1>
           <p className="text-[#74739E] dark:text-[#9493b8]">Step {step} of 3</p>
+        </div>
+
+        {/* Progress Bar */}
+        <div className="flex items-center justify-center mb-8">
+          <div className="flex items-center space-x-2">
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step > 1 ? 'bg-green-500' : 'bg-[#22AEAF]'}`}>
+              {step > 1 ? (
+                <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              ) : (
+                <span className="text-white text-sm font-bold">1</span>
+              )}
+            </div>
+            <div className={`w-16 h-1 ${step > 1 ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}></div>
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step > 2 ? 'bg-green-500' : step === 2 ? 'bg-[#22AEAF]' : 'bg-gray-200 dark:bg-gray-700'}`}>
+              {step > 2 ? (
+                <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              ) : (
+                <span className={`text-sm font-bold ${step === 2 ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`}>2</span>
+              )}
+            </div>
+            <div className={`w-16 h-1 ${step > 2 ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}></div>
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step === 3 ? 'bg-[#22AEAF]' : 'bg-gray-200 dark:bg-gray-700'}`}>
+              <span className={`text-sm font-bold ${step === 3 ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`}>3</span>
+            </div>
+          </div>
         </div>
 
         <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
@@ -181,10 +256,17 @@ export default function OnboardingPage() {
                 </button>
                 <button
                   onClick={handleComplete}
-                  disabled={!apiKey}
-                  className="flex-1 py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg"
+                  disabled={!apiKey || loading}
+                  className="flex-1 py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2"
                 >
-                  Complete Setup
+                  {loading ? (
+                    <>
+                      <div className="loader border-white/30 border-t-white" style={{ width: '16px', height: '16px' }}></div>
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    'Complete Setup'
+                  )}
                 </button>
               </div>
             </div>
@@ -192,5 +274,20 @@ export default function OnboardingPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function OnboardingPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4">
+        <div className="text-center">
+          <div className="loader mx-auto mb-4"></div>
+          <p className="text-[#74739E] dark:text-[#9493b8]">Loading...</p>
+        </div>
+      </div>
+    }>
+      <OnboardingContent />
+    </Suspense>
   );
 }

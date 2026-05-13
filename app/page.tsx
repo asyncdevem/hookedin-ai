@@ -2,8 +2,11 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import Link from 'next/link';
 import { Sparkles, Pen, Layout, Zap, Target, Save, Lock, TrendingUp, Users, Calendar, Shield } from 'lucide-react';
+import { getCurrentPricing } from '@/lib/dynamic-pricing';
 
-export default function Home() {
+export default async function Home() {
+  // Fetch current pricing (dynamic or default)
+  const pricingPlans = await getCurrentPricing();
   return (
     <>
       <Header />
@@ -202,174 +205,80 @@ export default function Home() {
             </div>
 
             <div className="max-w-6xl mx-auto grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {/* Free Plan */}
-              <div className="bg-white dark:bg-[#1a1a2e] p-6 rounded-2xl shadow-lg border-2 border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all">
-                <div className="mb-4">
-                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">Free</h3>
-                  <div className="mt-2">
-                    <span className="text-4xl font-bold text-[#2B2B6F] dark:text-white">$0</span>
-                    <span className="text-[#74739E] dark:text-[#9493b8]">/month</span>
+              {pricingPlans.map((plan) => {
+                const isPopular = plan.popular;
+                const isPro = plan.id === 'pro';
+                
+                return (
+                  <div
+                    key={plan.id}
+                    className={`p-6 rounded-2xl shadow-lg transition-all ${
+                      isPro
+                        ? 'bg-gradient-to-br from-[#2B2B6F] to-[#22AEAF] border-2 border-[#22AEAF] relative transform scale-105'
+                        : 'bg-white dark:bg-[#1a1a2e] border-2 border-[#74739E]/20 hover:border-[#22AEAF]/50'
+                    }`}
+                  >
+                    {isPopular && (
+                      <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
+                        <span className="bg-white text-[#2B2B6F] px-3 py-1 rounded-full text-xs font-bold shadow-lg">
+                          {plan.badge || 'MOST POPULAR'}
+                        </span>
+                      </div>
+                    )}
+                    
+                    <div className="mb-4">
+                      <h3 className={`text-xl font-bold ${isPro ? 'text-white' : 'text-[#2B2B6F] dark:text-white'}`}>
+                        {plan.name}
+                      </h3>
+                      <div className="mt-2">
+                        <span className={`text-4xl font-bold ${isPro ? 'text-white' : 'text-[#2B2B6F] dark:text-white'}`}>
+                          ${plan.price}
+                        </span>
+                        <span className={isPro ? 'text-white/80' : 'text-[#74739E] dark:text-[#9493b8]'}>
+                          /month
+                        </span>
+                      </div>
+                    </div>
+                    
+                    <div className="mb-6">
+                      <div className={`text-sm font-semibold mb-2 ${isPro ? 'text-white' : 'text-[#22AEAF]'}`}>
+                        {plan.credits} {plan.id === 'free' ? 'one-time' : ''} credits{plan.id !== 'free' ? '/month' : ''}
+                      </div>
+                      <p className={`text-sm ${isPro ? 'text-white/80' : 'text-[#74739E] dark:text-[#9493b8]'}`}>
+                        {plan.description}
+                      </p>
+                    </div>
+                    
+                    <ul className="space-y-3 mb-6 text-sm">
+                      {plan.features.slice(0, plan.id === 'free' ? 4 : 5).map((feature, idx) => (
+                        feature.included && (
+                          <li key={idx} className="flex items-start gap-2">
+                            {idx === 0 && <Zap className={`w-4 h-4 flex-shrink-0 mt-0.5 ${isPro ? 'text-white' : 'text-[#22AEAF]'}`} />}
+                            {idx === 1 && (plan.id === 'free' ? <Sparkles className={`w-4 h-4 flex-shrink-0 mt-0.5 ${isPro ? 'text-white' : 'text-[#22AEAF]'}`} /> : <Target className={`w-4 h-4 flex-shrink-0 mt-0.5 ${isPro ? 'text-white' : 'text-[#22AEAF]'}`} />)}
+                            {idx === 2 && (plan.id === 'free' ? <Save className={`w-4 h-4 flex-shrink-0 mt-0.5 ${isPro ? 'text-white' : 'text-[#22AEAF]'}`} /> : <Calendar className={`w-4 h-4 flex-shrink-0 mt-0.5 ${isPro ? 'text-white' : 'text-[#22AEAF]'}`} />)}
+                            {idx === 3 && (plan.id === 'free' ? <Users className={`w-4 h-4 flex-shrink-0 mt-0.5 ${isPro ? 'text-white' : 'text-[#22AEAF]'}`} /> : (isPro ? <Shield className="w-4 h-4 text-white flex-shrink-0 mt-0.5" /> : <TrendingUp className={`w-4 h-4 flex-shrink-0 mt-0.5 ${isPro ? 'text-white' : 'text-[#22AEAF]'}`} />))}
+                            {idx === 4 && (isPro ? <Sparkles className="w-4 h-4 text-white flex-shrink-0 mt-0.5" /> : (plan.id === 'business' ? <TrendingUp className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" /> : <TrendingUp className={`w-4 h-4 flex-shrink-0 mt-0.5 ${isPro ? 'text-white' : 'text-[#22AEAF]'}`} />))}
+                            <span className={isPro ? 'text-white' : 'text-[#74739E] dark:text-[#9493b8]'}>
+                              {feature.value || feature.name}
+                            </span>
+                          </li>
+                        )
+                      ))}
+                    </ul>
+                    
+                    <Link
+                      href="/signup"
+                      className={`block w-full py-2.5 text-center rounded-lg font-medium transition-all text-sm ${
+                        isPro
+                          ? 'bg-white text-[#2B2B6F] hover:bg-white/90'
+                          : 'border-2 border-[#2B2B6F] text-[#2B2B6F] dark:text-white dark:border-white hover:bg-[#2B2B6F] hover:text-white dark:hover:bg-white dark:hover:text-[#2B2B6F]'
+                      }`}
+                    >
+                      {plan.id === 'free' ? 'Get Started' : 'Start Free Trial'}
+                    </Link>
                   </div>
-                </div>
-                <div className="mb-6">
-                  <div className="text-sm font-semibold text-[#22AEAF] mb-2">10 one-time credits</div>
-                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">Perfect for trying out</p>
-                </div>
-                <ul className="space-y-3 mb-6 text-sm">
-                  <li className="flex items-start gap-2">
-                    <Zap className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Unlimited formatting</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Sparkles className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">10 AI generations</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Save className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Draft management</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Users className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Community support</span>
-                  </li>
-                </ul>
-                <Link
-                  href="/signup"
-                  className="block w-full py-2.5 text-center border-2 border-[#2B2B6F] text-[#2B2B6F] dark:text-white dark:border-white rounded-lg font-medium hover:bg-[#2B2B6F] hover:text-white dark:hover:bg-white dark:hover:text-[#2B2B6F] transition-all text-sm"
-                >
-                  Get Started
-                </Link>
-              </div>
-
-              {/* Starter Plan */}
-              <div className="bg-white dark:bg-[#1a1a2e] p-6 rounded-2xl shadow-lg border-2 border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all">
-                <div className="mb-4">
-                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">Starter</h3>
-                  <div className="mt-2">
-                    <span className="text-4xl font-bold text-[#2B2B6F] dark:text-white">$19</span>
-                    <span className="text-[#74739E] dark:text-[#9493b8]">/month</span>
-                  </div>
-                </div>
-                <div className="mb-6">
-                  <div className="text-sm font-semibold text-[#22AEAF] mb-2">100 credits/month</div>
-                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">For individual creators</p>
-                </div>
-                <ul className="space-y-3 mb-6 text-sm">
-                  <li className="flex items-start gap-2">
-                    <Zap className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Everything in Free</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Target className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">All post types</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Calendar className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Schedule 10 posts/month</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <TrendingUp className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Rollover 50 credits</span>
-                  </li>
-                </ul>
-                <Link
-                  href="/signup"
-                  className="block w-full py-2.5 text-center border-2 border-[#2B2B6F] text-[#2B2B6F] dark:text-white dark:border-white rounded-lg font-medium hover:bg-[#2B2B6F] hover:text-white dark:hover:bg-white dark:hover:text-[#2B2B6F] transition-all text-sm"
-                >
-                  Start Free Trial
-                </Link>
-              </div>
-
-              {/* Pro Plan - Most Popular */}
-              <div className="bg-gradient-to-br from-[#2B2B6F] to-[#22AEAF] p-6 rounded-2xl shadow-xl border-2 border-[#22AEAF] relative transform scale-105">
-                <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
-                  <span className="bg-white text-[#2B2B6F] px-3 py-1 rounded-full text-xs font-bold shadow-lg">
-                    MOST POPULAR
-                  </span>
-                </div>
-                <div className="mb-4">
-                  <h3 className="text-xl font-bold text-white">Pro</h3>
-                  <div className="mt-2">
-                    <span className="text-4xl font-bold text-white">$49</span>
-                    <span className="text-white/80">/month</span>
-                  </div>
-                </div>
-                <div className="mb-6">
-                  <div className="text-sm font-semibold text-white mb-2">300 credits/month</div>
-                  <p className="text-sm text-white/80">For active creators</p>
-                </div>
-                <ul className="space-y-3 mb-6 text-sm">
-                  <li className="flex items-start gap-2">
-                    <Zap className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Everything in Starter</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Calendar className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Unlimited scheduling</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <TrendingUp className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Analytics dashboard</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Shield className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Priority support</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Sparkles className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
-                    <span className="text-white">Rollover 150 credits</span>
-                  </li>
-                </ul>
-                <Link
-                  href="/signup"
-                  className="block w-full py-2.5 text-center bg-white text-[#2B2B6F] rounded-lg font-medium hover:bg-white/90 transition-all text-sm"
-                >
-                  Start Free Trial
-                </Link>
-              </div>
-
-              {/* Business Plan */}
-              <div className="bg-white dark:bg-[#1a1a2e] p-6 rounded-2xl shadow-lg border-2 border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all">
-                <div className="mb-4">
-                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">Business</h3>
-                  <div className="mt-2">
-                    <span className="text-4xl font-bold text-[#2B2B6F] dark:text-white">$99</span>
-                    <span className="text-[#74739E] dark:text-[#9493b8]">/month</span>
-                  </div>
-                </div>
-                <div className="mb-6">
-                  <div className="text-sm font-semibold text-[#22AEAF] mb-2">750 credits/month</div>
-                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">For power users</p>
-                </div>
-                <ul className="space-y-3 mb-6 text-sm">
-                  <li className="flex items-start gap-2">
-                    <Zap className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Everything in Pro</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Target className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Bulk generation</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Pen className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Custom templates</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Users className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Dedicated support</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <TrendingUp className="w-4 h-4 text-[#22AEAF] flex-shrink-0 mt-0.5" />
-                    <span className="text-[#74739E] dark:text-[#9493b8]">Rollover 300 credits</span>
-                  </li>
-                </ul>
-                <Link
-                  href="/signup"
-                  className="block w-full py-2.5 text-center border-2 border-[#2B2B6F] text-[#2B2B6F] dark:text-white dark:border-white rounded-lg font-medium hover:bg-[#2B2B6F] hover:text-white dark:hover:bg-white dark:hover:text-[#2B2B6F] transition-all text-sm"
-                >
-                  Start Free Trial
-                </Link>
-              </div>
+                );
+              })}
             </div>
 
             <div className="text-center mt-12 space-y-4">

@@ -37,6 +37,12 @@ function DashboardContent() {
   const [activeTab, setActiveTab] = useState<'drafts' | 'scheduled'>('drafts');
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [editingScheduledPost, setEditingScheduledPost] = useState<ScheduledPost | null>(null);
+  const [linkedInAccount, setLinkedInAccount] = useState<{
+    connected: boolean;
+    name?: string;
+    email?: string;
+    avatar?: string;
+  } | null>(null);
 
   useEffect(() => {
     // First check if we have token in URL (OAuth callback)
@@ -75,6 +81,7 @@ function DashboardContent() {
     }
 
     fetchPosts(token);
+    fetchLinkedInAccount(token);
     if (isPaidUser) {
       fetchScheduledPosts(token);
     }
@@ -91,6 +98,25 @@ function DashboardContent() {
       console.error('Failed to fetch posts');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchLinkedInAccount = async (token: string) => {
+    try {
+      const res = await fetch('/api/user/profile', {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setLinkedInAccount({
+          connected: data.hasLinkedInAuth,
+          name: data.name,
+          email: data.email,
+          avatar: data.avatar,
+        });
+      }
+    } catch {
+      console.error('Failed to fetch LinkedIn account info');
     }
   };
 
@@ -196,6 +222,29 @@ function DashboardContent() {
         <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
           <h1 className="text-2xl font-bold text-[#2B2B6F] dark:text-white">HookedIn</h1>
           <div className="flex gap-4 items-center">
+            {/* LinkedIn Account Badge */}
+            {linkedInAccount?.connected ? (
+              <div className="flex items-center gap-2 px-3 py-1.5 bg-[#0077b5]/10 rounded-full">
+                <svg className="w-4 h-4 text-[#0077b5]" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+                </svg>
+                <span className="text-sm text-[#0077b5] font-medium">
+                  {linkedInAccount.name || 'LinkedIn Connected'}
+                </span>
+              </div>
+            ) : (
+              <Link 
+                href="/connect-linkedin"
+                className="flex items-center gap-2 px-3 py-1.5 bg-amber-100 dark:bg-amber-900/20 rounded-full hover:bg-amber-200 dark:hover:bg-amber-900/30 transition-colors"
+              >
+                <svg className="w-4 h-4 text-amber-600 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <span className="text-sm text-amber-700 dark:text-amber-400 font-medium">
+                  Connect LinkedIn
+                </span>
+              </Link>
+            )}
             {isAdmin && (
               <Link href="/admin" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
                 Admin

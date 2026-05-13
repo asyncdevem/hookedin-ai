@@ -14,6 +14,7 @@ const updateProfileSchema = z.object({
   targetAudience: z.string().optional(),
   writingStyle: z.string().optional(),
   keyTopics: z.string().optional(),
+  onboardingCompleted: z.boolean().optional(),
 });
 
 function getUserIdFromRequest(req: NextRequest): string | null {
@@ -46,6 +47,11 @@ export async function GET(req: NextRequest) {
       targetAudience: true,
       writingStyle: true,
       keyTopics: true,
+      linkedinId: true,
+      linkedinAccessToken: true,
+      emailVerified: true,
+      onboardingCompleted: true,
+      avatar: true,
     },
   });
 
@@ -53,7 +59,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 });
   }
 
-  return NextResponse.json(user);
+  return NextResponse.json({
+    ...user,
+    hasLinkedInAuth: !!user.linkedinAccessToken,
+  });
 }
 
 export async function PUT(req: NextRequest) {
@@ -82,6 +91,7 @@ export async function PUT(req: NextRequest) {
         targetAudience: true,
         writingStyle: true,
         keyTopics: true,
+        onboardingCompleted: true,
       },
     });
 

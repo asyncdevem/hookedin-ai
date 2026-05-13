@@ -14,6 +14,8 @@ function SignupForm() {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [userEmail, setUserEmail] = useState('');
 
   useEffect(() => {
     // Handle OAuth callback with token in URL
@@ -62,13 +64,36 @@ function SignupForm() {
         return;
       }
 
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-      router.push('/onboarding');
+      // Show verification pending screen instead of redirecting
+      setVerificationSent(true);
+      setUserEmail(data.email);
+      setLoading(false);
     } catch {
       setError('Something went wrong');
       setLoading(false);
     }
+  };
+
+  const handleResendVerification = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/resend-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: userEmail }),
+      });
+
+      const data = await res.json();
+
+      if (data.success) {
+        alert('Verification email sent! Please check your inbox.');
+      } else {
+        setError(data.error || 'Failed to resend verification email');
+      }
+    } catch {
+      setError('Failed to resend verification email');
+    }
+    setLoading(false);
   };
 
   const handleGitHubSignup = () => {
@@ -78,6 +103,45 @@ function SignupForm() {
   const handleLinkedInSignup = () => {
     window.location.href = '/api/auth/linkedin?returnTo=/onboarding';
   };
+
+  // Show verification pending screen
+  if (verificationSent) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4 pt-20">
+        <div className="w-full max-w-md">
+          <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg text-center">
+            <div className="w-16 h-16 bg-[#22AEAF]/10 rounded-full flex items-center justify-center mx-auto mb-6">
+              <svg className="w-8 h-8 text-[#22AEAF]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <h1 className="text-2xl font-bold mb-4 text-[#2B2B6F] dark:text-white">Verify your email</h1>
+            <p className="text-[#74739E] dark:text-[#9493b8] mb-4">
+              We&apos;ve sent a verification link to <strong className="text-[#2B2B6F] dark:text-white">{userEmail}</strong>
+            </p>
+            <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-6">
+              Click the link in the email to verify your account. If you don&apos;t see it, check your spam folder.
+            </p>
+            <div className="space-y-3">
+              <button
+                onClick={handleResendVerification}
+                disabled={loading}
+                className="w-full py-3 border border-[#22AEAF] text-[#22AEAF] rounded-lg font-medium hover:bg-[#22AEAF]/10 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              >
+                {loading ? 'Sending...' : 'Resend verification email'}
+              </button>
+              <Link
+                href="/login"
+                className="block w-full py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] transition-all"
+              >
+                Go to login
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4 pt-20">
