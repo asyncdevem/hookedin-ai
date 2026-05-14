@@ -61,7 +61,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { postContent, scheduledFor, postAsPage, organizationId, organizationName } = await req.json();
+    const { 
+      postContent, 
+      scheduledFor, 
+      postAsPage, 
+      organizationId, 
+      organizationName,
+      media,
+    } = await req.json();
 
     if (!postContent || !scheduledFor) {
       return NextResponse.json(
@@ -110,6 +117,12 @@ export async function POST(req: NextRequest) {
         postAsPage: postAsPage || false,
         organizationId: organizationId || null,
         organizationName: organizationName || null,
+        hasMedia: !!media,
+        mediaType: media?.type || null,
+        mediaUrl: media?.url || null,
+        mediaTitle: media?.title || null,
+        mediaDescription: media?.description || null,
+        mediaThumbnail: media?.thumbnail || null,
       },
     });
 

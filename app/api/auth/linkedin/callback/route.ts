@@ -89,12 +89,39 @@ export async function GET(req: NextRequest) {
           { linkedinId: linkedinUser.sub },
         ],
       },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        avatar: true,
+        role: true,
+        linkedinId: true,
+        linkedinAccessToken: true,
+        linkedinRefreshToken: true,
+        linkedinTokenExpiry: true,
+        subscriptionTier: true,
+        subscriptionStatus: true,
+        emailVerified: true,
+        onboardingCompleted: true,
+        lastLoginAt: true,
+        password: true, // Check if user has password (email/password account)
+      },
     });
 
     let isNewUser = false;
+    let accountLinked = false;
 
     if (user) {
       console.log('[LinkedIn Callback] User exists, updating...');
+      console.log('[LinkedIn Callback] User onboarding status:', user.onboardingCompleted);
+      
+      // Check if this is an account linking scenario
+      // User exists with email but no LinkedIn ID (email/password account)
+      if (!user.linkedinId && user.password) {
+        console.log('[LinkedIn Callback] Linking LinkedIn to existing email/password account');
+        accountLinked = true;
+      }
+      
       // Update existing user with LinkedIn info
       // Also mark email as verified (LinkedIn already verified it)
       user = await prisma.user.update({
@@ -109,8 +136,39 @@ export async function GET(req: NextRequest) {
           emailVerified: true, // LinkedIn already verified the email
           lastLoginAt: new Date(),
         },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          avatar: true,
+          role: true,
+          linkedinId: true,
+          linkedinAccessToken: true,
+          linkedinRefreshToken: true,
+          linkedinTokenExpiry: true,
+          subscriptionTier: true,
+          subscriptionStatus: true,
+          emailVerified: true,
+          onboardingCompleted: true,
+          lastLoginAt: true,
+        },
       });
-      console.log('[LinkedIn Callback] User updated successfully');
+      
+      if (accountLinked) {
+        // Log account linking
+        await prisma.activityLog.create({
+          data: {
+            userId: user.id,
+            action: 'linkedin_account_linked',
+            metadata: JSON.stringify({ 
+              email: user.email,
+              linkedinId: linkedinUser.sub 
+            }),
+          },
+        });
+      }
+      
+      console.log('[LinkedIn Callback] User updated successfully, onboarding status:', user.onboardingCompleted);
     } else {
       console.log('[LinkedIn Callback] Creating new user...');
       // Create new user
@@ -126,7 +184,24 @@ export async function GET(req: NextRequest) {
           avatar: linkedinUser.picture,
           // OAuth users don't need password - omit it to use the default null from schema
           emailVerified: true, // LinkedIn already verified the email
+          onboardingCompleted: false, // New users need to complete onboarding
           lastLoginAt: new Date(),
+        },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          avatar: true,
+          role: true,
+          linkedinId: true,
+          linkedinAccessToken: true,
+          linkedinRefreshToken: true,
+          linkedinTokenExpiry: true,
+          subscriptionTier: true,
+          subscriptionStatus: true,
+          emailVerified: true,
+          onboardingCompleted: true,
+          lastLoginAt: true,
         },
       });
       console.log('[LinkedIn Callback] New user created successfully');
@@ -213,11 +288,21 @@ export async function GET(req: NextRequest) {
     // If user hasn't completed onboarding, redirect there
     // If user is new or coming from connect-linkedin page, go to onboarding
     let finalRedirect = returnTo;
+    
+    console.log('[LinkedIn Callback] Determining redirect...');
+    console.log('[LinkedIn Callback] isNewUser:', isNewUser);
+    console.log('[LinkedIn Callback] user.onboardingCompleted:', user.onboardingCompleted);
+    console.log('[LinkedIn Callback] returnTo:', returnTo);
+    
     if (isNewUser || !user.onboardingCompleted) {
       finalRedirect = '/onboarding';
+      console.log('[LinkedIn Callback] Redirecting to onboarding (new user or incomplete onboarding)');
     } else if (returnTo === '/connect-linkedin') {
       // User just connected LinkedIn, redirect to onboarding or dashboard
       finalRedirect = user.onboardingCompleted ? '/dashboard' : '/onboarding';
+      console.log('[LinkedIn Callback] Coming from connect-linkedin, redirecting to:', finalRedirect);
+    } else {
+      console.log('[LinkedIn Callback] Using returnTo:', finalRedirect);
     }
 
     // Redirect with token in URL (will be stored in localStorage by client)

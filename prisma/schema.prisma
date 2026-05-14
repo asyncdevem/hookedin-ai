@@ -45,6 +45,10 @@ model User {
   emailVerified         Boolean   @default(false) @map("email_verified")
   verificationToken     String?   @unique @map("verification_token")
   verificationTokenExpiry DateTime? @map("verification_token_expiry")
+  
+  // Password reset
+  resetToken            String?   @unique @map("reset_token")
+  resetTokenExpiry      DateTime? @map("reset_token_expiry")
 
   // Account setup tracking
   onboardingCompleted   Boolean   @default(false) @map("onboarding_completed")
@@ -107,6 +111,15 @@ model Post {
   formattedContent  String   @map("formatted_content") @db.Text
   postType          String?  @map("post_type")
   tone              String?
+  
+  // Media attachments
+  hasMedia          Boolean  @default(false) @map("has_media")
+  mediaType         String?  @map("media_type") // image, video, document, article
+  mediaUrl          String?  @map("media_url") @db.Text
+  mediaTitle        String?  @map("media_title")
+  mediaDescription  String?  @map("media_description") @db.Text
+  mediaThumbnail    String?  @map("media_thumbnail") @db.Text
+  
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
   
@@ -190,6 +203,14 @@ model ScheduledPost {
   postAsPage      Boolean  @default(false) @map("post_as_page") // true = post as organization, false = post as personal
   organizationId  String?  @map("organization_id") // LinkedIn organization URN
   organizationName String? @map("organization_name") // Display name for UI
+  
+  // Media attachments
+  hasMedia        Boolean  @default(false) @map("has_media")
+  mediaType       String?  @map("media_type") // image, video, document, article
+  mediaUrl        String?  @map("media_url") @db.Text // URL or file path
+  mediaTitle      String?  @map("media_title")
+  mediaDescription String? @map("media_description") @db.Text
+  mediaThumbnail  String?  @map("media_thumbnail") @db.Text // For videos
   
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")

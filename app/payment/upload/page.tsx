@@ -27,6 +27,8 @@ export default function PaymentUploadPage() {
   const [success, setSuccess] = useState(false);
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<string>('starter');
+  const [planPrice, setPlanPrice] = useState<number>(19);
   
   const [amount, setAmount] = useState('19');
   const [currency, setCurrency] = useState('USD');
@@ -43,6 +45,22 @@ export default function PaymentUploadPage() {
       return;
     }
     setIsAuthenticated(true);
+    
+    // Get plan from URL
+    const params = new URLSearchParams(window.location.search);
+    const plan = params.get('plan') || 'starter';
+    setSelectedPlan(plan);
+    
+    // Set amount based on plan
+    const prices: Record<string, number> = {
+      starter: 19,
+      pro: 49,
+      business: 99,
+    };
+    const price = prices[plan] || 19;
+    setPlanPrice(price);
+    setAmount(price.toString());
+    
     fetchPaymentDetails();
   }, [router]);
 
@@ -100,7 +118,7 @@ export default function PaymentUploadPage() {
       formData.append('currency', currency);
       formData.append('paymentMethod', paymentMethod);
       formData.append('transactionId', transactionId);
-      formData.append('notes', notes);
+      formData.append('notes', `Plan: ${selectedPlan}\n${notes}`);
       formData.append('proofImage', proofImage);
 
       const token = localStorage.getItem('token');
@@ -178,6 +196,13 @@ export default function PaymentUploadPage() {
           <p className="text-lg text-[#74739E] dark:text-[#9493b8]">
             Submit your payment proof for manual verification
           </p>
+          {selectedPlan && (
+            <div className="mt-4 inline-block px-6 py-3 bg-gradient-to-r from-[#2B2B6F] to-[#22AEAF] rounded-full">
+              <span className="text-white font-semibold">
+                Selected Plan: {selectedPlan.charAt(0).toUpperCase() + selectedPlan.slice(1)} - ${planPrice}/month
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Payment Instructions */}
@@ -186,7 +211,8 @@ export default function PaymentUploadPage() {
             Payment Instructions
           </h3>
           <div className="space-y-2 text-sm text-blue-800 dark:text-blue-400">
-            <p><strong>Amount:</strong> $19 USD (or equivalent in your currency)</p>
+            <p><strong>Plan:</strong> {selectedPlan.charAt(0).toUpperCase() + selectedPlan.slice(1)}</p>
+            <p><strong>Amount:</strong> ${planPrice} USD (or equivalent in your currency)</p>
             <p><strong>Payment Methods:</strong> Bank Transfer, PayPal, Crypto, UPI, etc.</p>
             <p><strong>What to upload:</strong> Screenshot or photo of payment confirmation</p>
             <p><strong>Processing Time:</strong> Usually within 24 hours</p>

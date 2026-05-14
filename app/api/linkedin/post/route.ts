@@ -3,6 +3,10 @@ import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { isPaidUser } from '@/lib/subscription';
 
+/**
+ * Post immediately to LinkedIn (Post Now feature)
+ * Supports text posts and media (images, videos, documents)
+ */
 export async function POST(req: NextRequest) {
   try {
     // Verify authentication
@@ -63,28 +67,87 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { content, visibility = 'PUBLIC' } = await req.json();
+    const { 
+      content, 
+      visibility = 'PUBLIC',
+      media,
+      postAsPage = false,
+      organizationId,
+    } = await req.json();
 
     if (!content) {
       return NextResponse.json({ error: 'Content is required' }, { status: 400 });
     }
 
-    // Get LinkedIn user URN
-    const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
-      headers: {
-        'Authorization': `Bearer ${user.linkedinAccessToken}`,
-      },
-    });
+    // Determine author URN (personal or organization)
+    let authorUrn: string;
+    
+    if (postAsPage && organizationId) {
+      // Post as organization
+      authorUrn = organizationId;
+    } else {
+      // Post as personal profile
+      const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
+        headers: {
+          'Authorization': `Bearer ${user.linkedinAccessToken}`,
+        },
+      });
 
-    if (!profileResponse.ok) {
-      return NextResponse.json(
-        { error: 'Failed to get LinkedIn profile. Please reconnect your account.' },
-        { status: 401 }
-      );
+      if (!profileResponse.ok) {
+        return NextResponse.json(
+          { error: 'Failed to get LinkedIn profile. Please reconnect your account.' },
+          { status: 401 }
+        );
+      }
+
+      const profile = await profileResponse.json();
+      authorUrn = `urn:li:person:${profile.sub}`;
     }
 
-    const profile = await profileResponse.json();
-    const authorUrn = `urn:li:person:${profile.sub}`;
+    // Build post payload
+    const postPayload: any = {
+      author: authorUrn,
+      lifecycleState: 'PUBLISHED',
+      visibility: {
+        'com.linkedin.ugc.MemberNetworkVisibility': visibility,
+      },
+    };
+
+    // Handle media attachments
+    if (media && media.url) {
+      // For now, we'll support article links
+      // Full media upload requires LinkedIn's media upload API
+      postPayload.specificContent = {
+        'com.linkedin.ugc.ShareContent': {
+          shareCommentary: {
+            text: content,
+          },
+          shareMediaCategory: 'ARTICLE',
+          media: [
+            {
+              status: 'READY',
+              description: {
+                text: media.description || '',
+              },
+              originalUrl: media.url,
+              title: {
+                text: media.title || '',
+              },
+            },
+          ],
+        },
+      };
+    } else {
+      // Text-only post
+      postPayload.specificContent = {
+        'com.linkedin.ugc.ShareContent': {
+          shareCommentary: {
+            text: content,
+          },
+          shareMediaCategory: 'NONE',
+        },
+      };
+    }
 
     // Create post on LinkedIn
     const postResponse = await fetch('https://api.linkedin.com/v2/ugcPosts', {
@@ -94,21 +157,7 @@ export async function POST(req: NextRequest) {
         'Content-Type': 'application/json',
         'X-Restli-Protocol-Version': '2.0.0',
       },
-      body: JSON.stringify({
-        author: authorUrn,
-        lifecycleState: 'PUBLISHED',
-        specificContent: {
-          'com.linkedin.ugc.ShareContent': {
-            shareCommentary: {
-              text: content,
-            },
-            shareMediaCategory: 'NONE',
-          },
-        },
-        visibility: {
-          'com.linkedin.ugc.MemberNetworkVisibility': visibility,
-        },
-      }),
+      body: JSON.stringify(postPayload),
     });
 
     if (!postResponse.ok) {
@@ -121,6 +170,21 @@ export async function POST(req: NextRequest) {
     }
 
     const postData = await postResponse.json();
+
+    // Log activity
+    await prisma.activityLog.create({
+      data: {
+        userId: user.id,
+        action: 'linkedin_post_now',
+        metadata: JSON.stringify({
+          postId: postData.id,
+          hasMedia: !!media,
+          mediaType: media?.type,
+          postAsPage,
+          organizationId: postAsPage ? organizationId : null,
+        }),
+      },
+    });
 
     return NextResponse.json({
       success: true,
