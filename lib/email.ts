@@ -1,6 +1,19 @@
 import { Resend } from 'resend';
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+// Lazy initialization - only create Resend instance when needed
+let resend: Resend | null = null;
+
+function getResendClient(): Resend | null {
+  if (!process.env.RESEND_API_KEY) {
+    return null;
+  }
+  
+  if (!resend) {
+    resend = new Resend(process.env.RESEND_API_KEY);
+  }
+  
+  return resend;
+}
 
 const FROM_EMAIL = process.env.FROM_EMAIL || 'noreply@hookedin.app';
 
@@ -13,8 +26,10 @@ export interface EmailOptions {
 
 export async function sendEmail({ to, subject, html, text }: EmailOptions): Promise<{ success: boolean; error?: string }> {
   try {
+    const resendClient = getResendClient();
+    
     // If no Resend API key, log email for development
-    if (!process.env.RESEND_API_KEY) {
+    if (!resendClient) {
       console.log('📧 Email (DEV MODE - no RESEND_API_KEY):');
       console.log('To:', to);
       console.log('Subject:', subject);
@@ -22,7 +37,7 @@ export async function sendEmail({ to, subject, html, text }: EmailOptions): Prom
       return { success: true };
     }
 
-    const { data, error } = await resend.emails.send({
+    const { data, error } = await resendClient.emails.send({
       from: FROM_EMAIL,
       to,
       subject,
