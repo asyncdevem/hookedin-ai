@@ -34,7 +34,7 @@ function LoginForm() {
         'github_token_failed': 'Failed to get GitHub access token',
         'linkedin_auth_failed': 'LinkedIn authentication failed',
         'linkedin_token_failed': 'Failed to get LinkedIn access token',
-        'no_email': 'No email found in your account',
+        'no_email': 'No email found in your GitHub account. Please make sure your GitHub account has a verified email address and that you grant email access permission.',
         'github_auth_error': 'An error occurred during GitHub authentication',
         'linkedin_auth_error': 'An error occurred during LinkedIn authentication',
       };

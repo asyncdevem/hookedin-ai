@@ -81,18 +81,44 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    const emails = await emailsResponse.json();
+    let emails: any[] = [];
+    let primaryEmail: string | null = null;
+
     console.log('[GitHub Callback] Emails response status:', emailsResponse.status);
-    console.log('[GitHub Callback] Emails data:', {
-      count: Array.isArray(emails) ? emails.length : 0,
-      hasPrimary: Array.isArray(emails) && emails.some((e: any) => e.primary)
-    });
-    
-    const primaryEmail = emails.find((e: any) => e.primary)?.email || githubUser.email;
-    console.log('[GitHub Callback] Primary email:', !!primaryEmail);
+
+    // Check if we got a successful response
+    if (emailsResponse.ok) {
+      const emailsData = await emailsResponse.json();
+      console.log('[GitHub Callback] Emails data type:', typeof emailsData);
+      
+      // Ensure emails is an array
+      if (Array.isArray(emailsData)) {
+        emails = emailsData;
+        console.log('[GitHub Callback] Emails data:', {
+          count: emails.length,
+          hasPrimary: emails.some((e: any) => e.primary)
+        });
+        
+        // Find primary email
+        primaryEmail = emails.find((e: any) => e.primary)?.email || null;
+      } else {
+        console.log('[GitHub Callback] Emails response is not an array:', emailsData);
+      }
+    } else {
+      console.log('[GitHub Callback] Failed to fetch emails - status:', emailsResponse.status);
+      console.log('[GitHub Callback] This usually means the user:email scope is not granted');
+    }
+
+    // Fallback to githubUser.email if available
+    if (!primaryEmail && githubUser.email) {
+      primaryEmail = githubUser.email;
+      console.log('[GitHub Callback] Using email from user profile:', !!primaryEmail);
+    }
+
+    console.log('[GitHub Callback] Final primary email:', !!primaryEmail);
 
     if (!primaryEmail) {
-      console.log('[GitHub Callback] No email found');
+      console.log('[GitHub Callback] No email found - user needs to grant email permission');
       return NextResponse.redirect(new URL('/login?error=no_email', baseUrl));
     }
 
