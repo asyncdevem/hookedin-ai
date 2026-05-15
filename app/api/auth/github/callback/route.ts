@@ -12,11 +12,17 @@ export async function GET(req: NextRequest) {
   const state = searchParams.get('state');
   const baseUrl = new URL(req.url).origin;
 
+  console.log('[GitHub Callback] Starting - code:', !!code, 'state:', !!state, 'baseUrl:', baseUrl);
+  console.log('[GitHub Callback] Full URL:', req.url);
+
   if (!code) {
+    console.log('[GitHub Callback] No code provided, redirecting to login with error');
     return NextResponse.redirect(new URL('/login?error=github_auth_failed', baseUrl));
   }
 
   try {
+    console.log('[GitHub Callback] Exchanging code for access token...');
+    console.log('[GitHub Callback] Using redirect URI:', GITHUB_REDIRECT_URI);
     // Exchange code for access token
     const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
@@ -33,10 +39,19 @@ export async function GET(req: NextRequest) {
     });
 
     const tokenData = await tokenResponse.json();
+    console.log('[GitHub Callback] Token response status:', tokenResponse.status);
+    console.log('[GitHub Callback] Token response:', { 
+      hasAccessToken: !!tokenData.access_token,
+      error: tokenData.error,
+      errorDescription: tokenData.error_description
+    });
 
     if (!tokenData.access_token) {
+      console.log('[GitHub Callback] No access token received, full response:', JSON.stringify(tokenData));
       return NextResponse.redirect(new URL('/login?error=github_token_failed', baseUrl));
     }
+
+    console.log('[GitHub Callback] Fetching user info from GitHub...');
 
     // Get user info from GitHub
     const userResponse = await fetch('https://api.github.com/user', {
@@ -47,6 +62,16 @@ export async function GET(req: NextRequest) {
     });
 
     const githubUser = await userResponse.json();
+    console.log('[GitHub Callback] User response status:', userResponse.status);
+    console.log('[GitHub Callback] GitHub user data:', {
+      hasId: !!githubUser.id,
+      hasEmail: !!githubUser.email,
+      hasName: !!githubUser.name,
+      hasLogin: !!githubUser.login,
+      error: githubUser.error
+    });
+
+    console.log('[GitHub Callback] Fetching user emails...');
 
     // Get user emails
     const emailsResponse = await fetch('https://api.github.com/user/emails', {
@@ -57,11 +82,21 @@ export async function GET(req: NextRequest) {
     });
 
     const emails = await emailsResponse.json();
+    console.log('[GitHub Callback] Emails response status:', emailsResponse.status);
+    console.log('[GitHub Callback] Emails data:', {
+      count: Array.isArray(emails) ? emails.length : 0,
+      hasPrimary: Array.isArray(emails) && emails.some((e: any) => e.primary)
+    });
+    
     const primaryEmail = emails.find((e: any) => e.primary)?.email || githubUser.email;
+    console.log('[GitHub Callback] Primary email:', !!primaryEmail);
 
     if (!primaryEmail) {
+      console.log('[GitHub Callback] No email found');
       return NextResponse.redirect(new URL('/login?error=no_email', baseUrl));
     }
+
+    console.log('[GitHub Callback] Checking if user exists...');
 
     // Check if user exists by email or GitHub ID
     let user = await prisma.user.findFirst({
@@ -92,9 +127,13 @@ export async function GET(req: NextRequest) {
     let accountLinked = false;
 
     if (user) {
+      console.log('[GitHub Callback] User exists, updating...');
+      console.log('[GitHub Callback] User onboarding status:', user.onboardingCompleted);
+      
       // Check if this is an account linking scenario
       // User exists with email but no GitHub ID (email/password account)
       if (!user.githubId && user.password) {
+        console.log('[GitHub Callback] Linking GitHub to existing email/password account');
         accountLinked = true;
       }
 
@@ -126,6 +165,7 @@ export async function GET(req: NextRequest) {
       });
 
       if (accountLinked) {
+        console.log('[GitHub Callback] Logging account linking activity');
         await prisma.activityLog.create({
           data: {
             userId: user.id,
@@ -137,7 +177,10 @@ export async function GET(req: NextRequest) {
           },
         });
       }
+      
+      console.log('[GitHub Callback] User updated successfully, onboarding status:', user.onboardingCompleted);
     } else {
+      console.log('[GitHub Callback] Creating new user...');
       // Create new user
       isNewUser = true;
       user = await prisma.user.create({
@@ -166,14 +209,17 @@ export async function GET(req: NextRequest) {
           password: true,
         },
       });
+      console.log('[GitHub Callback] New user created successfully');
     }
 
     if (!user) {
+      console.log('[GitHub Callback] User creation/update failed');
       return NextResponse.redirect(new URL('/login?error=github_auth_failed', baseUrl));
     }
 
     // Generate JWT token
     const token = generateToken(user.id);
+    console.log('[GitHub Callback] JWT token generated, length:', token.length);
 
     // Parse return URL from state
     let returnTo = '/dashboard';
@@ -181,18 +227,31 @@ export async function GET(req: NextRequest) {
       try {
         const stateData = JSON.parse(Buffer.from(state, 'base64').toString());
         returnTo = stateData.returnTo || '/dashboard';
+        console.log('[GitHub Callback] Parsed state, returnTo:', returnTo);
       } catch (e) {
-        console.error('Error parsing state:', e);
+        console.error('[GitHub Callback] Error parsing state:', e);
+        returnTo = '/dashboard';
       }
+    } else {
+      console.log('[GitHub Callback] No state provided, using default returnTo');
     }
 
     // Determine final redirect based on user state
     let finalRedirect = returnTo;
+    
+    console.log('[GitHub Callback] Determining redirect...');
+    console.log('[GitHub Callback] isNewUser:', isNewUser);
+    console.log('[GitHub Callback] user.onboardingCompleted:', user.onboardingCompleted);
+    console.log('[GitHub Callback] returnTo:', returnTo);
 
     if (isNewUser || !user.onboardingCompleted) {
       finalRedirect = '/onboarding';
+      console.log('[GitHub Callback] Redirecting to onboarding (new user or incomplete onboarding)');
     } else if (returnTo === '/connect-linkedin') {
       finalRedirect = '/dashboard';
+      console.log('[GitHub Callback] Coming from connect-linkedin, redirecting to dashboard');
+    } else {
+      console.log('[GitHub Callback] Using returnTo:', finalRedirect);
     }
 
     // Redirect with token in URL (will be stored in localStorage by client)
@@ -212,9 +271,13 @@ export async function GET(req: NextRequest) {
       onboardingCompleted: user.onboardingCompleted,
     }));
 
+    console.log('[GitHub Callback] Final redirect URL:', redirectUrl.toString());
+    console.log('[GitHub Callback] Redirect URL length:', redirectUrl.toString().length);
+
     return NextResponse.redirect(redirectUrl);
   } catch (error) {
-    console.error('GitHub OAuth error:', error);
+    console.error('[GitHub Callback] Caught error:', error);
+    console.error('[GitHub Callback] Error stack:', error instanceof Error ? error.stack : 'No stack');
     return NextResponse.redirect(new URL('/login?error=github_auth_error', baseUrl));
   }
 }

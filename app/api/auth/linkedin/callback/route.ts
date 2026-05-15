@@ -140,6 +140,7 @@ export async function GET(req: NextRequest) {
           id: true,
           email: true,
           name: true,
+          password: true, // Include password field
           avatar: true,
           role: true,
           linkedinId: true,
@@ -151,7 +152,6 @@ export async function GET(req: NextRequest) {
           emailVerified: true,
           onboardingCompleted: true,
           lastLoginAt: true,
-          password: true,
         },
       });
       
