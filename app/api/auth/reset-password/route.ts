@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 
@@ -8,6 +9,12 @@ import crypto from 'crypto';
  * Reset password using secure token
  */
 export async function POST(req: NextRequest) {
+  // Rate limit: 5 reset attempts per 15 min (brute force protection)
+  const rateLimitResult = await checkRateLimit(req, 'passwordResetComplete');
+  if (!rateLimitResult.allowed && rateLimitResult.retryAfter) {
+    return createRateLimitResponse(rateLimitResult.retryAfter);
+  }
+
   try {
     const { token, password } = await req.json();
 

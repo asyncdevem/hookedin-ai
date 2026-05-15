@@ -151,6 +151,7 @@ export async function GET(req: NextRequest) {
           emailVerified: true,
           onboardingCompleted: true,
           lastLoginAt: true,
+          password: true,
         },
       });
       
@@ -202,6 +203,7 @@ export async function GET(req: NextRequest) {
           emailVerified: true,
           onboardingCompleted: true,
           lastLoginAt: true,
+          password: true,
         },
       });
       console.log('[LinkedIn Callback] New user created successfully');
@@ -263,6 +265,10 @@ export async function GET(req: NextRequest) {
       console.error('[LinkedIn Callback] Error fetching organizations:', orgError);
       console.log('[LinkedIn Callback] Organization fetching failed - user can still use personal posting');
       // Don't fail the auth flow if org fetching fails
+    }
+
+    if (!user) {
+      return NextResponse.redirect(new URL('/login?error=linkedin_auth_failed', baseUrl));
     }
 
     // Generate JWT token

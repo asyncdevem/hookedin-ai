@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sendEmail, getPasswordResetEmailTemplate } from '@/lib/email';
+import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import crypto from 'crypto';
 
 /**
@@ -8,6 +9,12 @@ import crypto from 'crypto';
  * Send password reset email with secure token
  */
 export async function POST(req: NextRequest) {
+  // Rate limit: 3 password reset requests per hour
+  const rateLimitResult = await checkRateLimit(req, 'passwordReset');
+  if (!rateLimitResult.allowed && rateLimitResult.retryAfter) {
+    return createRateLimitResponse(rateLimitResult.retryAfter);
+  }
+
   try {
     const { email } = await req.json();
 

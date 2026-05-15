@@ -9,6 +9,7 @@ export const RATE_LIMITS = {
   verification: { points: 3, duration: 3600 }, // 3 verification emails per hour
   resendVerification: { points: 2, duration: 3600 }, // 2 resends per hour
   passwordReset: { points: 3, duration: 3600 }, // 3 reset requests per hour
+  passwordResetComplete: { points: 5, duration: 900 }, // 5 reset attempts per 15 min (brute force protection)
   
   // API endpoints - moderate limits
   generate: { points: 10, duration: 60 },     // 10 AI generations per minute

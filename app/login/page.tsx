@@ -134,7 +134,7 @@ function LoginForm() {
             />
           </div>
 
-          <div className="mb-6">
+          <div className="mb-4">
             <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">Password</label>
             <input
               type="password"
@@ -144,6 +144,12 @@ function LoginForm() {
               className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] focus:border-transparent transition-all"
               placeholder="Your password"
             />
+          </div>
+
+          <div className="mb-6 text-right">
+            <Link href="/forgot-password" className="text-sm text-[#22AEAF] hover:text-[#1d9899] transition-colors">
+              Forgot password?
+            </Link>
           </div>
 
           <button

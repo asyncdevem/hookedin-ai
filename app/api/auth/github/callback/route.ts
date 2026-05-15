@@ -71,9 +71,33 @@ export async function GET(req: NextRequest) {
           { githubId: String(githubUser.id) },
         ],
       },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        avatar: true,
+        role: true,
+        githubId: true,
+        linkedinId: true,
+        subscriptionTier: true,
+        subscriptionStatus: true,
+        emailVerified: true,
+        onboardingCompleted: true,
+        lastLoginAt: true,
+        password: true,
+      },
     });
 
+    let isNewUser = false;
+    let accountLinked = false;
+
     if (user) {
+      // Check if this is an account linking scenario
+      // User exists with email but no GitHub ID (email/password account)
+      if (!user.githubId && user.password) {
+        accountLinked = true;
+      }
+
       // Update existing user with GitHub info
       user = await prisma.user.update({
         where: { id: user.id },
@@ -81,21 +105,71 @@ export async function GET(req: NextRequest) {
           githubId: String(githubUser.id),
           name: user.name || githubUser.name || githubUser.login,
           avatar: user.avatar || githubUser.avatar_url,
+          emailVerified: true, // GitHub already verified the email
           lastLoginAt: new Date(),
         },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          avatar: true,
+          role: true,
+          githubId: true,
+          linkedinId: true,
+          subscriptionTier: true,
+          subscriptionStatus: true,
+          emailVerified: true,
+          onboardingCompleted: true,
+          lastLoginAt: true,
+          password: true,
+        },
       });
+
+      if (accountLinked) {
+        await prisma.activityLog.create({
+          data: {
+            userId: user.id,
+            action: 'github_account_linked',
+            metadata: JSON.stringify({
+              email: user.email,
+              githubId: String(githubUser.id),
+            }),
+          },
+        });
+      }
     } else {
       // Create new user
+      isNewUser = true;
       user = await prisma.user.create({
         data: {
           email: primaryEmail,
           githubId: String(githubUser.id),
           name: githubUser.name || githubUser.login,
           avatar: githubUser.avatar_url,
-          // OAuth users don't need password - omit it to use the default null from schema
+          emailVerified: true, // GitHub already verified the email
+          onboardingCompleted: false,
           lastLoginAt: new Date(),
         },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          avatar: true,
+          role: true,
+          githubId: true,
+          linkedinId: true,
+          subscriptionTier: true,
+          subscriptionStatus: true,
+          emailVerified: true,
+          onboardingCompleted: true,
+          lastLoginAt: true,
+          password: true,
+        },
       });
+    }
+
+    if (!user) {
+      return NextResponse.redirect(new URL('/login?error=github_auth_failed', baseUrl));
     }
 
     // Generate JWT token
@@ -112,8 +186,17 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // Determine final redirect based on user state
+    let finalRedirect = returnTo;
+
+    if (isNewUser || !user.onboardingCompleted) {
+      finalRedirect = '/onboarding';
+    } else if (returnTo === '/connect-linkedin') {
+      finalRedirect = '/dashboard';
+    }
+
     // Redirect with token in URL (will be stored in localStorage by client)
-    const redirectUrl = new URL(returnTo, baseUrl);
+    const redirectUrl = new URL(finalRedirect, baseUrl);
     redirectUrl.searchParams.set('token', token);
     redirectUrl.searchParams.set('user', JSON.stringify({
       id: user.id,
@@ -124,6 +207,9 @@ export async function GET(req: NextRequest) {
       subscriptionTier: user.subscriptionTier,
       subscriptionStatus: user.subscriptionStatus,
       isPaid: user.subscriptionTier !== 'free' && user.subscriptionStatus === 'active',
+      hasLinkedInAuth: !!user.linkedinId,
+      emailVerified: user.emailVerified,
+      onboardingCompleted: user.onboardingCompleted,
     }));
 
     return NextResponse.redirect(redirectUrl);
