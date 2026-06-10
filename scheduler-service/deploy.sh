@@ -20,7 +20,7 @@ if [ ! -L "prisma" ]; then
 fi
 
 echo "⚙️  Generating Prisma Client..."
-npx prisma generate
+npx prisma generate --schema=../prisma/schema.prisma
 
 echo "🔨 Building TypeScript..."
 npm run build
