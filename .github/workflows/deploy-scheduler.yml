@@ -26,6 +26,7 @@ jobs:
           port: 22
           script: |
             cd /opt/hookedin
+            git config --global --add safe.directory /opt/hookedin
             git pull origin main
             cd scheduler-service
             chmod +x deploy.sh

@@ -26,7 +26,7 @@ echo "🔨 Building TypeScript..."
 npm run build
 
 echo "🔄 Restarting PM2 service..."
-pm2 reload ecosystem.config.js --update-env
+pm2 reload ecosystem.config.cjs --update-env
 
 echo ""
 echo "========================================="
