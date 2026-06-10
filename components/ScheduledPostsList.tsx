@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Calendar, Clock, CheckCircle, XCircle, Trash2, Edit2 } from 'lucide-react';
+import { Calendar, Clock, CheckCircle, XCircle, Trash2, Edit2, Image, Video, FileText, Link } from 'lucide-react';
 
 interface ScheduledPost {
   id: string;
@@ -11,6 +11,10 @@ interface ScheduledPost {
   linkedinPostId?: string;
   errorMessage?: string;
   createdAt: string;
+  hasMedia?: boolean;
+  mediaType?: string;
+  mediaUrl?: string;
+  mediaTitle?: string;
 }
 
 interface ScheduledPostsListProps {
@@ -34,7 +38,6 @@ export default function ScheduledPostsList({
     const diffHours = Math.floor(diffMins / 60);
     const diffDays = Math.floor(diffHours / 24);
 
-    // Format the date and time
     const dateStr = date.toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
@@ -46,7 +49,6 @@ export default function ScheduledPostsList({
       hour12: true,
     });
 
-    // Add relative time
     let relativeTime = '';
     if (diffMs < 0) {
       relativeTime = 'Past due';
@@ -89,6 +91,22 @@ export default function ScheduledPostsList({
     }
   };
 
+  const getMediaIcon = (post: ScheduledPost) => {
+    if (!post.hasMedia || !post.mediaType) return null;
+    switch (post.mediaType) {
+      case 'image':
+        return <Image size={12} className="text-blue-500" />;
+      case 'video':
+        return <Video size={12} className="text-purple-500" />;
+      case 'document':
+        return <FileText size={12} className="text-orange-500" />;
+      case 'article':
+        return <Link size={12} className="text-green-500" />;
+      default:
+        return null;
+    }
+  };
+
   if (scheduledPosts.length === 0) {
     return (
       <div className="text-center py-8 bg-white dark:bg-[#252540] rounded-xl border border-[#74739E]/10">
@@ -118,6 +136,12 @@ export default function ScheduledPostsList({
               <div className="flex-1">
                 <div className="flex items-center gap-2 mb-2">
                   {getStatusBadge(post.status)}
+                  {post.hasMedia && getMediaIcon(post) && (
+                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 dark:bg-gray-800 text-[#74739E] dark:text-[#9493b8] text-xs rounded-full">
+                      {getMediaIcon(post)}
+                      <span>{post.mediaTitle || post.mediaType}</span>
+                    </span>
+                  )}
                   {post.status === 'pending' && relativeTime && (
                     <span className="text-xs text-[#74739E] dark:text-[#9493b8]">
                       {relativeTime}

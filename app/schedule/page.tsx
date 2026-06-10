@@ -14,6 +14,12 @@ interface ScheduledPost {
   linkedinPostId?: string;
   errorMessage?: string;
   createdAt: string;
+  postAsPage?: boolean;
+  organizationName?: string;
+  hasMedia?: boolean;
+  mediaType?: string;
+  mediaUrl?: string;
+  mediaTitle?: string;
 }
 
 export default function SchedulePage() {
@@ -53,7 +59,7 @@ export default function SchedulePage() {
     }
   };
 
-  const handleSchedulePost = async (postContent: string, scheduledFor: Date) => {
+  const handleSchedulePost = async (postContent: string, scheduledFor: Date, postAsPage?: boolean, organizationId?: string, organizationName?: string, media?: any) => {
     const token = localStorage.getItem('token');
     
     try {
@@ -66,6 +72,10 @@ export default function SchedulePage() {
         body: JSON.stringify({
           postContent,
           scheduledFor: scheduledFor.toISOString(),
+          postAsPage,
+          organizationId,
+          organizationName,
+          media: media || undefined,
         }),
       });
 
@@ -75,7 +85,6 @@ export default function SchedulePage() {
         throw new Error(data.error || 'Failed to schedule post');
       }
 
-      // Refresh scheduled posts
       if (token) {
         await fetchScheduledPosts(token);
       }
@@ -107,7 +116,6 @@ export default function SchedulePage() {
 
       const data = await res.json();
       
-      // Update local state
       setScheduledPosts(scheduledPosts.map(p => 
         p.id === id ? data.scheduledPost : p
       ));

@@ -1,7 +1,16 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Calendar, Clock, X, Building2 } from 'lucide-react';
+import { Calendar, Clock, X, Building2, Image } from 'lucide-react';
+import MediaUpload from './MediaUpload';
+
+interface MediaData {
+  type: 'image' | 'video' | 'document' | 'article';
+  url: string;
+  title?: string;
+  description?: string;
+  thumbnail?: string;
+}
 
 interface LinkedInOrganization {
   id: string;
@@ -16,8 +25,9 @@ interface SchedulePostModalProps {
   isOpen: boolean;
   onClose: () => void;
   postContent: string;
-  onSchedule: (scheduledFor: Date, postAsPage?: boolean, organizationId?: string, organizationName?: string) => Promise<void>;
+  onSchedule: (scheduledFor: Date, postAsPage?: boolean, organizationId?: string, organizationName?: string, media?: MediaData | null) => Promise<void>;
   initialDate?: Date;
+  initialMedia?: MediaData | null;
 }
 
 export default function SchedulePostModal({
@@ -26,6 +36,7 @@ export default function SchedulePostModal({
   postContent,
   onSchedule,
   initialDate,
+  initialMedia = null,
 }: SchedulePostModalProps) {
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -33,25 +44,24 @@ export default function SchedulePostModal({
   const [error, setError] = useState('');
   const [organizations, setOrganizations] = useState<LinkedInOrganization[]>([]);
   const [selectedOrg, setSelectedOrg] = useState<string | null>(null);
+  const [media, setMedia] = useState<MediaData | null>(null);
 
   useEffect(() => {
     if (isOpen) {
-      // Use initialDate if provided, otherwise default to 1 hour from now
       const baseDate = initialDate || new Date(Date.now() + 60 * 60 * 1000);
       
-      // Format date as YYYY-MM-DD
       const dateStr = baseDate.toISOString().split('T')[0];
       setDate(dateStr);
       
-      // Format time as HH:MM
       const hours = String(baseDate.getHours()).padStart(2, '0');
       const minutes = String(baseDate.getMinutes()).padStart(2, '0');
       setTime(`${hours}:${minutes}`);
       
       setError('');
+      setMedia(initialMedia);
       fetchOrganizations();
     }
-  }, [isOpen, initialDate]);
+  }, [isOpen, initialDate, initialMedia]);
 
   const fetchOrganizations = async () => {
     try {
@@ -75,17 +85,14 @@ export default function SchedulePostModal({
       return;
     }
 
-    // Combine date and time
     const scheduledDateTime = new Date(`${date}T${time}`);
     const now = new Date();
 
-    // Check if the scheduled time is in the past
     if (scheduledDateTime < now) {
       setError('Cannot schedule posts in the past. Please select a future date and time.');
       return;
     }
 
-    // Require at least 5 minutes in the future
     const minScheduleTime = new Date(now.getTime() + 5 * 60 * 1000);
     if (scheduledDateTime < minScheduleTime) {
       setError('Scheduled time must be at least 5 minutes in the future');
@@ -101,7 +108,8 @@ export default function SchedulePostModal({
         scheduledDateTime, 
         selectedOrg !== null, 
         selectedOrg || undefined,
-        selectedOrgData?.name
+        selectedOrgData?.name,
+        media
       );
       onClose();
     } catch (err) {
@@ -119,9 +127,9 @@ export default function SchedulePostModal({
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-[#252540] rounded-xl shadow-2xl max-w-lg w-full border border-[#74739E]/20">
+      <div className="bg-white dark:bg-[#252540] rounded-xl shadow-2xl max-w-lg w-full border border-[#74739E]/20 max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-[#74739E]/20">
+        <div className="flex items-center justify-between p-6 border-b border-[#74739E]/20 sticky top-0 bg-white dark:bg-[#252540] z-10">
           <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
             Schedule Post
           </h3>
@@ -150,6 +158,15 @@ export default function SchedulePostModal({
                 </p>
               )}
             </div>
+          </div>
+
+          {/* Media Attachment */}
+          <div>
+            <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+              <Image className="inline mr-2" size={16} />
+              Media Attachment (optional)
+            </label>
+            <MediaUpload value={media} onChange={setMedia} compact={false} />
           </div>
 
           {/* Date Picker */}
@@ -226,7 +243,7 @@ export default function SchedulePostModal({
         </div>
 
         {/* Footer */}
-        <div className="flex gap-3 p-6 border-t border-[#74739E]/20">
+        <div className="flex gap-3 p-6 border-t border-[#74739E]/20 sticky bottom-0 bg-white dark:bg-[#252540]">
           <button
             onClick={onClose}
             disabled={scheduling}

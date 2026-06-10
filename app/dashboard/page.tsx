@@ -21,6 +21,10 @@ interface ScheduledPost {
   linkedinPostId?: string;
   errorMessage?: string;
   createdAt: string;
+  hasMedia?: boolean;
+  mediaType?: string;
+  mediaUrl?: string;
+  mediaTitle?: string;
 }
 
 function DashboardContent() {
@@ -45,21 +49,17 @@ function DashboardContent() {
   } | null>(null);
 
   useEffect(() => {
-    // First check if we have token in URL (OAuth callback)
     const urlToken = searchParams.get('token');
     const urlUser = searchParams.get('user');
     
     if (urlToken && urlUser) {
-      // Store OAuth tokens and reload
       console.log('[Dashboard] OAuth callback detected, storing tokens...');
       localStorage.setItem('token', urlToken);
       localStorage.setItem('user', urlUser);
-      // Redirect to clean URL
       router.replace('/dashboard');
       return;
     }
 
-    // Then check localStorage
     const token = localStorage.getItem('token');
     const userStr = localStorage.getItem('user');
     if (!token) {
@@ -74,7 +74,6 @@ function DashboardContent() {
       setSubscriptionTier(user.subscriptionTier || 'free');
     }
 
-    // Check if we should show scheduled tab from URL
     const tab = searchParams?.get('tab');
     if (tab === 'scheduled') {
       setActiveTab('scheduled');
@@ -222,7 +221,6 @@ function DashboardContent() {
         <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
           <h1 className="text-2xl font-bold text-[#2B2B6F] dark:text-white">HookedIn</h1>
           <div className="flex gap-4 items-center">
-            {/* LinkedIn Account Badge */}
             {linkedInAccount?.connected ? (
               <div className="flex items-center gap-2 px-3 py-1.5 bg-[#0077b5]/10 rounded-full">
                 <svg className="w-4 h-4 text-[#0077b5]" fill="currentColor" viewBox="0 0 24 24">
@@ -261,7 +259,6 @@ function DashboardContent() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-6 py-12">
-        {/* Subscription Status Banner */}
         {!isPaidUser && (
           <div className="mb-8 bg-gradient-to-r from-[#22AEAF] to-[#2B2B6F] rounded-xl p-6 text-white shadow-lg">
             <div className="flex items-center justify-between">
@@ -295,7 +292,6 @@ function DashboardContent() {
           </div>
         )}
 
-        {/* Pro Status Badge */}
         {isPaidUser && (
           <div className="mb-8 bg-white dark:bg-[#252540] rounded-xl p-4 shadow-sm border-2 border-[#22AEAF]">
             <div className="flex items-center justify-between">
@@ -342,7 +338,6 @@ function DashboardContent() {
           </div>
         </div>
 
-        {/* Tabs */}
         {isPaidUser && (
           <div className="flex gap-2 mb-6 border-b border-[#74739E]/20">
             <button
@@ -464,7 +459,6 @@ function DashboardContent() {
         )}
       </main>
 
-      {/* Delete Confirmation Modal */}
       {showDeleteModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-[#252540] rounded-xl shadow-2xl max-w-md w-full p-6 border border-[#74739E]/20">
@@ -492,7 +486,6 @@ function DashboardContent() {
         </div>
       )}
 
-      {/* Schedule Modal for Editing */}
       {editingScheduledPost && (
         <SchedulePostModal
           isOpen={showScheduleModal}
@@ -501,7 +494,7 @@ function DashboardContent() {
             setEditingScheduledPost(null);
           }}
           postContent={editingScheduledPost.postContent}
-          onSchedule={handleUpdateScheduledPost}
+          onSchedule={handleUpdateScheduledPost as any}
         />
       )}
     </div>

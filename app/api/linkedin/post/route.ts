@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { isPaidUser } from '@/lib/subscription';
+import { buildLinkedInShareContent } from '@/lib/linkedin-media';
 
 /**
  * Post immediately to LinkedIn (Post Now feature)
- * Supports text posts and media (images, videos, documents)
+ * Supports text posts and media (images, videos, documents, articles)
  */
 export async function POST(req: NextRequest) {
   try {
@@ -104,50 +105,13 @@ export async function POST(req: NextRequest) {
       authorUrn = `urn:li:person:${profile.sub}`;
     }
 
-    // Build post payload
-    const postPayload: any = {
-      author: authorUrn,
-      lifecycleState: 'PUBLISHED',
-      visibility: {
-        'com.linkedin.ugc.MemberNetworkVisibility': visibility,
-      },
-    };
-
-    // Handle media attachments
-    if (media && media.url) {
-      // For now, we'll support article links
-      // Full media upload requires LinkedIn's media upload API
-      postPayload.specificContent = {
-        'com.linkedin.ugc.ShareContent': {
-          shareCommentary: {
-            text: content,
-          },
-          shareMediaCategory: 'ARTICLE',
-          media: [
-            {
-              status: 'READY',
-              description: {
-                text: media.description || '',
-              },
-              originalUrl: media.url,
-              title: {
-                text: media.title || '',
-              },
-            },
-          ],
-        },
-      };
-    } else {
-      // Text-only post
-      postPayload.specificContent = {
-        'com.linkedin.ugc.ShareContent': {
-          shareCommentary: {
-            text: content,
-          },
-          shareMediaCategory: 'NONE',
-        },
-      };
-    }
+    // Build share content with media handling
+    const shareContent = await buildLinkedInShareContent(
+      user.linkedinAccessToken,
+      authorUrn,
+      content,
+      media || null
+    );
 
     // Create post on LinkedIn
     const postResponse = await fetch('https://api.linkedin.com/v2/ugcPosts', {
@@ -157,7 +121,16 @@ export async function POST(req: NextRequest) {
         'Content-Type': 'application/json',
         'X-Restli-Protocol-Version': '2.0.0',
       },
-      body: JSON.stringify(postPayload),
+      body: JSON.stringify({
+        author: authorUrn,
+        lifecycleState: 'PUBLISHED',
+        specificContent: {
+          'com.linkedin.ugc.ShareContent': shareContent,
+        },
+        visibility: {
+          'com.linkedin.ugc.MemberNetworkVisibility': visibility,
+        },
+      }),
     });
 
     if (!postResponse.ok) {

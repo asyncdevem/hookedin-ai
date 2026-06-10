@@ -149,7 +149,8 @@ model User {
 1. `app/api/auth/forgot-password/route.ts` - Created
 2. `app/api/auth/reset-password/route.ts` - Created
 3. `app/api/auth/linkedin/callback/route.ts` - Fixed TypeScript error, added account linking
-4. `app/api/auth/github/callback/route.ts` - Added account linking and enhanced logging
+4. `app/api/auth/github/callback/route.ts` - Added account linking, enhanced logging, fixed email array handling
+5. `app/login/page.tsx` - Improved error messages
 
 ### Database
 1. `prisma/schema.prisma` - Already had resetToken fields
@@ -278,24 +279,22 @@ GITHUB_REDIRECT_URI=...
 
 ## Known Issues
 
-### GitHub Auth Error on Production
-**Status**: Enhanced logging added for debugging
+### ~~GitHub Auth Error on Production~~ ✅ FIXED
+**Status**: ✅ RESOLVED
 
 **Details**:
-- Error: `github_auth_error` on production
-- Added comprehensive console.log statements throughout callback
-- Need to check production logs to identify root cause
-- Possible causes:
-  - Environment variables not set correctly
-  - OAuth app configuration issue
-  - Token exchange failure
-  - User data fetching failure
+- Error: `TypeError: b.find is not a function`
+- Root cause: GitHub emails API returns 403 when user denies email permission
+- Code assumed `emails` would always be an array
+- Fixed by adding type checking and fallback logic
 
-**Next Steps**:
-1. Deploy updated code with enhanced logging
-2. Attempt GitHub login on production
-3. Check Vercel logs for detailed error messages
-4. Fix based on log output
+**Solution**:
+- Added array type checking before calling `.find()`
+- Added fallback to `githubUser.email`
+- Improved error message for users
+- Comprehensive logging for debugging
+
+**Documentation**: See `docs/github-oauth-email-permission-fix.md`
 
 ---
 

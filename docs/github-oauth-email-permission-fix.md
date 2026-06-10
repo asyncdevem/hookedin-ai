@@ -201,8 +201,8 @@ const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${GITH
 
 **OAuth App Settings** (https://github.com/settings/developers)
 - **Application name**: HookedIn
-- **Homepage URL**: https://hookedin-coral.vercel.app
-- **Authorization callback URL**: https://hookedin-coral.vercel.app/api/auth/github/callback
+- **Homepage URL**: https://hookedinai.zeppelinlabs.digital
+- **Authorization callback URL**: https://hookedinai.zeppelinlabs.digital/api/auth/github/callback
 - **Enable Device Flow**: No (not needed)
 
 ### Required Scopes

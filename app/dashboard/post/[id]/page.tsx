@@ -128,7 +128,7 @@ export default function PostDetailPage() {
     }
   };
 
-  const handleSchedule = async (scheduledFor: Date) => {
+  const handleSchedule = async (scheduledFor: Date, _postAsPage?: boolean, _organizationId?: string, _organizationName?: string, media?: any) => {
     if (!post) return;
     
     const token = localStorage.getItem('token');
@@ -142,6 +142,7 @@ export default function PostDetailPage() {
         body: JSON.stringify({
           postContent: post.formattedContent,
           scheduledFor: scheduledFor.toISOString(),
+          media: media || undefined,
         }),
       });
 

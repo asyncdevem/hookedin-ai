@@ -38,6 +38,14 @@ export async function GET(req: NextRequest) {
         errorMessage: true,
         createdAt: true,
         updatedAt: true,
+        postAsPage: true,
+        organizationName: true,
+        hasMedia: true,
+        mediaType: true,
+        mediaUrl: true,
+        mediaTitle: true,
+        mediaDescription: true,
+        mediaThumbnail: true,
       },
     });
 

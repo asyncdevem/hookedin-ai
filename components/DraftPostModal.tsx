@@ -1,8 +1,17 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, Calendar, Save, Clock, Sparkles, Wand2, AlertCircle, Building2 } from 'lucide-react';
+import { X, Calendar, Save, Clock, Sparkles, Wand2, AlertCircle, Building2, Image } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import MediaUpload from './MediaUpload';
+
+interface MediaData {
+  type: 'image' | 'video' | 'document' | 'article';
+  url: string;
+  title?: string;
+  description?: string;
+  thumbnail?: string;
+}
 
 interface LinkedInOrganization {
   id: string;
@@ -38,6 +47,9 @@ export default function DraftPostModal({
   const [organizations, setOrganizations] = useState<LinkedInOrganization[]>([]);
   const [selectedOrg, setSelectedOrg] = useState<string | null>(null);
   
+  // Media
+  const [media, setMedia] = useState<MediaData | null>(null);
+  
   // AI Generation fields
   const [topic, setTopic] = useState('');
   const [postType, setPostType] = useState<'educational' | 'story' | 'opinion' | 'hook-based'>('educational');
@@ -50,6 +62,7 @@ export default function DraftPostModal({
     if (isOpen) {
       fetchUserPreferences();
       fetchOrganizations();
+      setMedia(null);
     }
   }, [isOpen]);
 
@@ -120,7 +133,7 @@ export default function DraftPostModal({
 
       const data = await res.json();
       setPostContent(data.formattedContent);
-      setShowAIGeneration(false); // Collapse AI section after generation
+      setShowAIGeneration(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate post');
     } finally {
@@ -150,6 +163,7 @@ export default function DraftPostModal({
           rawContent: postContent,
           formattedContent: postContent,
           postType: 'draft',
+          ...(media && { media }),
         }),
       });
 
@@ -159,7 +173,6 @@ export default function DraftPostModal({
 
       const data = await res.json();
       
-      // Redirect to the post detail page where they can edit/format it
       router.push(`/dashboard/post/${data.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save draft');
@@ -179,7 +192,6 @@ export default function DraftPostModal({
       return;
     }
 
-    // Check if selected date is in the past
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const selectedDateOnly = new Date(selectedDate);
@@ -196,7 +208,6 @@ export default function DraftPostModal({
     try {
       const token = localStorage.getItem('token');
       
-      // First create the post
       const postRes = await fetch('/api/posts', {
         method: 'POST',
         headers: {
@@ -207,6 +218,7 @@ export default function DraftPostModal({
           rawContent: postContent,
           formattedContent: postContent,
           postType: 'draft',
+          ...(media && { media }),
         }),
       });
 
@@ -216,12 +228,10 @@ export default function DraftPostModal({
 
       const postData = await postRes.json();
 
-      // Then schedule it
       const [hours, minutes] = scheduledTime.split(':');
       const scheduledDateTime = new Date(selectedDate);
       scheduledDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
 
-      // Final check: ensure scheduled time is not in the past
       const now = new Date();
       if (scheduledDateTime < now) {
         throw new Error('Cannot schedule posts in the past. Please select a future time.');
@@ -239,6 +249,7 @@ export default function DraftPostModal({
           postAsPage: selectedOrg !== null,
           organizationId: selectedOrg,
           organizationName: organizations.find(o => o.organizationId === selectedOrg)?.name,
+          media: media || undefined,
         }),
       });
 
@@ -246,7 +257,6 @@ export default function DraftPostModal({
         throw new Error('Failed to schedule post');
       }
 
-      // Close modal and refresh calendar
       onClose();
       if (onRefresh) {
         onRefresh();
@@ -325,7 +335,6 @@ export default function DraftPostModal({
 
             {showAIGeneration && (
               <div className="p-4 space-y-4 bg-[#F8F9FA] dark:bg-[#1a1a2e]">
-                {/* Topic Input */}
                 <div>
                   <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
                     What do you want to write about? *
@@ -339,7 +348,6 @@ export default function DraftPostModal({
                   />
                 </div>
 
-                {/* Post Type */}
                 <div>
                   <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
                     Post Type
@@ -371,7 +379,6 @@ export default function DraftPostModal({
                   </div>
                 </div>
 
-                {/* Tone and Length */}
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
@@ -405,7 +412,6 @@ export default function DraftPostModal({
                   </div>
                 </div>
 
-                {/* Generate Button */}
                 <button
                   onClick={handleGeneratePost}
                   disabled={generating || !topic.trim()}
@@ -464,6 +470,15 @@ After months of hard work, we've finally launched...
                 Recommended: 150-300 characters for best engagement
               </span>
             </div>
+          </div>
+
+          {/* Media Attachment */}
+          <div>
+            <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+              <Image className="inline mr-2" size={16} />
+              Media Attachment (optional)
+            </label>
+            <MediaUpload value={media} onChange={setMedia} compact={false} />
           </div>
 
           {/* Schedule Time (only show if scheduling) */}

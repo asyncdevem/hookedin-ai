@@ -1,4 +1,5 @@
 import { prisma } from './prisma';
+import { buildLinkedInShareContent } from './linkedin-media';
 
 /**
  * Clean up expired pending posts (drafts that were scheduled but never published)
@@ -185,6 +186,25 @@ export async function processScheduledPosts() {
         console.log(`[Scheduler] Posting as personal profile: ${authorUrn}`);
       }
 
+      // Build media data if present
+      const mediaData = scheduledPost.hasMedia && scheduledPost.mediaType && scheduledPost.mediaUrl
+        ? {
+            type: scheduledPost.mediaType as 'image' | 'video' | 'document' | 'article',
+            url: scheduledPost.mediaUrl,
+            title: scheduledPost.mediaTitle || undefined,
+            description: scheduledPost.mediaDescription || undefined,
+            thumbnail: scheduledPost.mediaThumbnail || undefined,
+          }
+        : null;
+
+      // Build share content with media handling
+      const shareContent = await buildLinkedInShareContent(
+        accessToken,
+        authorUrn,
+        scheduledPost.postContent,
+        mediaData
+      );
+
       // Create post on LinkedIn
       const postResponse = await fetch('https://api.linkedin.com/v2/ugcPosts', {
         method: 'POST',
@@ -197,12 +217,7 @@ export async function processScheduledPosts() {
           author: authorUrn,
           lifecycleState: 'PUBLISHED',
           specificContent: {
-            'com.linkedin.ugc.ShareContent': {
-              shareCommentary: {
-                text: scheduledPost.postContent,
-              },
-              shareMediaCategory: 'NONE',
-            },
+            'com.linkedin.ugc.ShareContent': shareContent,
           },
           visibility: {
             'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC',

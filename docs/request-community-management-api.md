@@ -103,12 +103,12 @@ We will NOT:
 
 #### Question: "Link to your privacy policy"
 ```
-https://hookedin-coral.vercel.app/privacy
+https://hookedinai.zeppelinlabs.digital/privacy
 ```
 
 #### Question: "Link to your terms of service"
 ```
-https://hookedin-coral.vercel.app/terms
+https://hookedinai.zeppelinlabs.digital/terms
 ```
 
 ### 5. Submit Application

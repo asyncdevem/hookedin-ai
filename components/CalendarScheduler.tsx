@@ -16,11 +16,15 @@ interface ScheduledPost {
   createdAt: string;
   postAsPage?: boolean;
   organizationName?: string;
+  hasMedia?: boolean;
+  mediaType?: string;
+  mediaUrl?: string;
+  mediaTitle?: string;
 }
 
 interface CalendarSchedulerProps {
   scheduledPosts: ScheduledPost[];
-  onSchedule: (postContent: string, scheduledFor: Date, postAsPage?: boolean, organizationId?: string, organizationName?: string) => Promise<any>;
+  onSchedule: (postContent: string, scheduledFor: Date, postAsPage?: boolean, organizationId?: string, organizationName?: string, media?: any) => Promise<any>;
   onUpdate: (id: string, scheduledFor: Date) => Promise<any>;
   onDelete: (id: string) => Promise<void>;
   onRefresh?: () => void;
@@ -40,7 +44,6 @@ export default function CalendarScheduler({
   const [editingPost, setEditingPost] = useState<ScheduledPost | null>(null);
   const [view, setView] = useState<'month' | 'week' | 'list'>('month');
 
-  // Calendar calculations
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
   const today = new Date();
@@ -54,7 +57,6 @@ export default function CalendarScheduler({
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstDayOfMonth = new Date(year, month, 1).getDay();
 
-  // Get posts for a specific date
   const getPostsForDate = (date: Date) => {
     const dateStr = date.toDateString();
     return scheduledPosts.filter(post => {
@@ -63,11 +65,9 @@ export default function CalendarScheduler({
     });
   };
 
-  // Generate calendar days
   const calendarDays = useMemo(() => {
     const days = [];
     
-    // Previous month days
     const prevMonthDays = new Date(year, month, 0).getDate();
     for (let i = firstDayOfMonth - 1; i >= 0; i--) {
       days.push({
@@ -77,7 +77,6 @@ export default function CalendarScheduler({
       });
     }
     
-    // Current month days
     for (let day = 1; day <= daysInMonth; day++) {
       days.push({
         day,
@@ -86,8 +85,7 @@ export default function CalendarScheduler({
       });
     }
     
-    // Next month days to fill the grid
-    const remainingDays = 42 - days.length; // 6 rows × 7 days
+    const remainingDays = 42 - days.length;
     for (let day = 1; day <= remainingDays; day++) {
       days.push({
         day,
@@ -125,12 +123,10 @@ export default function CalendarScheduler({
     setShowScheduleModal(true);
   };
 
-  const handleScheduleSubmit = async (scheduledFor: Date, postAsPage?: boolean, organizationId?: string, organizationName?: string) => {
+  const handleScheduleSubmit = async (scheduledFor: Date, postAsPage?: boolean, organizationId?: string, organizationName?: string, media?: any) => {
     if (editingPost) {
-      // Update existing post
       await onUpdate(editingPost.id, scheduledFor);
     } else {
-      // This shouldn't happen in calendar view, but handle it
       throw new Error('Please use the post editor to create new posts');
     }
     setShowScheduleModal(false);
@@ -149,10 +145,8 @@ export default function CalendarScheduler({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Calendar Section */}
       <div className="lg:col-span-2">
         <div className="bg-white dark:bg-[#252540] rounded-xl shadow-lg border border-[#74739E]/10">
-          {/* Calendar Header */}
           <div className="p-6 border-b border-[#74739E]/10">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-2xl font-bold text-[#2B2B6F] dark:text-white">
@@ -180,7 +174,6 @@ export default function CalendarScheduler({
               </div>
             </div>
 
-            {/* View Toggle */}
             <div className="flex gap-2">
               <button
                 onClick={() => setView('month')}
@@ -205,10 +198,8 @@ export default function CalendarScheduler({
             </div>
           </div>
 
-          {/* Calendar Grid */}
           {view === 'month' ? (
             <div className="p-6">
-              {/* Day Headers */}
               <div className="grid grid-cols-7 gap-2 mb-2">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
                   <div
@@ -220,7 +211,6 @@ export default function CalendarScheduler({
                 ))}
               </div>
 
-              {/* Calendar Days */}
               <div className="grid grid-cols-7 gap-2">
                 {calendarDays.map((dayInfo, index) => {
                   const posts = getPostsForDate(dayInfo.date);
@@ -289,7 +279,6 @@ export default function CalendarScheduler({
               </div>
             </div>
           ) : (
-            /* List View */
             <div className="p-6 space-y-3 max-h-[600px] overflow-y-auto">
               {scheduledPosts.length === 0 ? (
                 <div className="text-center py-12">
@@ -315,7 +304,6 @@ export default function CalendarScheduler({
         </div>
       </div>
 
-      {/* Sidebar - Selected Date Details */}
       <div className="lg:col-span-1">
         <div className="bg-white dark:bg-[#252540] rounded-xl shadow-lg border border-[#74739E]/10 p-6 sticky top-6">
           <div className="flex items-center justify-between mb-6">
@@ -380,7 +368,6 @@ export default function CalendarScheduler({
                 </div>
               )}
 
-              {/* Quick Stats */}
               <div className="pt-4 border-t border-[#74739E]/10">
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div>
@@ -415,7 +402,6 @@ export default function CalendarScheduler({
         </div>
       </div>
 
-      {/* Schedule Modal */}
       {editingPost && (
         <SchedulePostModal
           isOpen={showScheduleModal}
@@ -429,7 +415,6 @@ export default function CalendarScheduler({
         />
       )}
 
-      {/* Draft Post Modal */}
       <DraftPostModal
         isOpen={showDraftModal}
         onClose={() => setShowDraftModal(false)}

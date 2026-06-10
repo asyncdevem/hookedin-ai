@@ -8,7 +8,6 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    // Verify authentication
     const authHeader = req.headers.get('authorization');
     if (!authHeader?.startsWith('Bearer ')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -20,9 +19,9 @@ export async function PATCH(
       return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
     }
 
-    const { postContent, scheduledFor } = await req.json();
+    const body = await req.json();
+    const { postContent, scheduledFor, media } = body;
 
-    // Check if scheduled post exists and belongs to user
     const existingPost = await prisma.scheduledPost.findUnique({
       where: { id },
       select: { userId: true, status: true },
@@ -36,7 +35,6 @@ export async function PATCH(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    // Don't allow editing already posted or failed posts
     if (existingPost.status !== 'pending') {
       return NextResponse.json(
         { error: 'Cannot edit a post that has already been posted or failed' },
@@ -44,7 +42,6 @@ export async function PATCH(
       );
     }
 
-    // Validate scheduled time if provided
     if (scheduledFor) {
       const scheduledDate = new Date(scheduledFor);
       const now = new Date();
@@ -58,13 +55,31 @@ export async function PATCH(
       }
     }
 
-    // Update scheduled post
+    const updateData: any = {};
+    if (postContent) updateData.postContent = postContent;
+    if (scheduledFor) updateData.scheduledFor = new Date(scheduledFor);
+
+    if (media !== undefined) {
+      if (media === null) {
+        updateData.hasMedia = false;
+        updateData.mediaType = null;
+        updateData.mediaUrl = null;
+        updateData.mediaTitle = null;
+        updateData.mediaDescription = null;
+        updateData.mediaThumbnail = null;
+      } else {
+        updateData.hasMedia = true;
+        updateData.mediaType = media.type || null;
+        updateData.mediaUrl = media.url || null;
+        updateData.mediaTitle = media.title || null;
+        updateData.mediaDescription = media.description || null;
+        updateData.mediaThumbnail = media.thumbnail || null;
+      }
+    }
+
     const updatedPost = await prisma.scheduledPost.update({
       where: { id },
-      data: {
-        ...(postContent && { postContent }),
-        ...(scheduledFor && { scheduledFor: new Date(scheduledFor) }),
-      },
+      data: updateData,
       select: {
         id: true,
         postContent: true,
@@ -72,6 +87,14 @@ export async function PATCH(
         status: true,
         createdAt: true,
         updatedAt: true,
+        postAsPage: true,
+        organizationName: true,
+        hasMedia: true,
+        mediaType: true,
+        mediaUrl: true,
+        mediaTitle: true,
+        mediaDescription: true,
+        mediaThumbnail: true,
       },
     });
 
@@ -95,7 +118,6 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    // Verify authentication
     const authHeader = req.headers.get('authorization');
     if (!authHeader?.startsWith('Bearer ')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -107,7 +129,6 @@ export async function DELETE(
       return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
     }
 
-    // Check if scheduled post exists and belongs to user
     const existingPost = await prisma.scheduledPost.findUnique({
       where: { id },
       select: { userId: true, status: true },
@@ -121,7 +142,6 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    // Delete scheduled post
     await prisma.scheduledPost.delete({
       where: { id },
     });

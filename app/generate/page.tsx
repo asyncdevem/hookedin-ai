@@ -33,7 +33,6 @@ export default function GeneratePage() {
       return;
     }
 
-    // Check subscription status
     const userStr = localStorage.getItem('user');
     if (userStr) {
       try {
@@ -52,13 +51,9 @@ export default function GeneratePage() {
     setIsCheckingAuth(false);
   }, [router]);
 
-  // No need to render markdown - the backend already converts it to Unicode
-  // Just display the formatted content as-is
-
   const handleGenerate = async () => {
     if (!topic.trim()) return;
 
-    // Check if user has paid subscription
     if (!isPaidUser) {
       setShowPaywall(true);
       return;
@@ -100,8 +95,6 @@ export default function GeneratePage() {
   };
 
   const handleCopy = async () => {
-    // The formattedContent already has Unicode formatting from the backend
-    // Just copy it directly
     await navigator.clipboard.writeText(formattedContent);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -137,7 +130,7 @@ export default function GeneratePage() {
     router.push(`/format?topic=${encodeURIComponent(topic)}`);
   };
 
-  const handleSchedule = async (scheduledFor: Date) => {
+  const handleSchedule = async (scheduledFor: Date, _postAsPage?: boolean, _organizationId?: string, _organizationName?: string, media?: any) => {
     if (!formattedContent.trim()) {
       throw new Error('Please generate content before scheduling');
     }
@@ -153,6 +146,7 @@ export default function GeneratePage() {
       body: JSON.stringify({
         postContent: formattedContent,
         scheduledFor: scheduledFor.toISOString(),
+        media: media || undefined,
       }),
     });
 
@@ -166,7 +160,6 @@ export default function GeneratePage() {
       throw new Error(data.error || 'Failed to schedule post');
     }
 
-    // Redirect to dashboard
     router.push('/dashboard?tab=scheduled');
   };
 
@@ -180,7 +173,6 @@ export default function GeneratePage() {
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
-      {/* Paywall Modal */}
       {showPaywall && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#252540] rounded-xl p-8 max-w-lg w-full shadow-2xl">
@@ -205,36 +197,20 @@ export default function GeneratePage() {
               </div>
 
               <div className="space-y-3">
-                <div className="flex items-start gap-3 text-sm">
-                  <span className="text-green-500 text-lg">✓</span>
-                  <span className="text-[#2B2B6F] dark:text-white">
-                    <strong>Unlimited AI Generation</strong> - Create engaging posts instantly
-                  </span>
-                </div>
-                <div className="flex items-start gap-3 text-sm">
-                  <span className="text-green-500 text-lg">✓</span>
-                  <span className="text-[#2B2B6F] dark:text-white">
-                    <strong>Save Unlimited Drafts</strong> - Never lose your work
-                  </span>
-                </div>
-                <div className="flex items-start gap-3 text-sm">
-                  <span className="text-green-500 text-lg">✓</span>
-                  <span className="text-[#2B2B6F] dark:text-white">
-                    <strong>Advanced Formatting</strong> - Stand out with unique styles
-                  </span>
-                </div>
-                <div className="flex items-start gap-3 text-sm">
-                  <span className="text-green-500 text-lg">✓</span>
-                  <span className="text-[#2B2B6F] dark:text-white">
-                    <strong>Priority Support</strong> - Get help when you need it
-                  </span>
-                </div>
-                <div className="flex items-start gap-3 text-sm">
-                  <span className="text-green-500 text-lg">✓</span>
-                  <span className="text-[#2B2B6F] dark:text-white">
-                    <strong>Custom Tone & Style</strong> - Match your brand voice
-                  </span>
-                </div>
+                {[
+                  'Unlimited AI Generation - Create engaging posts instantly',
+                  'Save Unlimited Drafts - Never lose your work',
+                  'Advanced Formatting - Stand out with unique styles',
+                  'Priority Support - Get help when you need it',
+                  'Custom Tone & Style - Match your brand voice',
+                ].map((feature, i) => (
+                  <div key={i} className="flex items-start gap-3 text-sm">
+                    <span className="text-green-500 text-lg">✓</span>
+                    <span className="text-[#2B2B6F] dark:text-white">
+                      <strong>{feature.split(' - ')[0]}</strong> - {feature.split(' - ')[1]}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -410,7 +386,6 @@ export default function GeneratePage() {
                 )}
               </div>
 
-              {/* Schedule Modal */}
               <SchedulePostModal
                 isOpen={showScheduleModal}
                 onClose={() => setShowScheduleModal(false)}

@@ -64,7 +64,7 @@
 - `.github/workflows/scheduler.yml`
 
 **Configuration**:
-- `APP_URL`: https://hookedin-coral.vercel.app
+- `APP_URL`: https://hookedinai.zeppelinlabs.digital
 - `CRON_SECRET`: dove-in-the-garden
 
 ---
@@ -446,7 +446,7 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 
 ### GitHub Secrets Required
 ```
-APP_URL=https://hookedin-coral.vercel.app
+APP_URL=https://hookedinai.zeppelinlabs.digital
 CRON_SECRET=dove-in-the-garden
 ```
 

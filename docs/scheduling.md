@@ -33,7 +33,7 @@ Authorization: Bearer YOUR_CRON_SECRET
 
 **Example with cURL:**
 ```bash
-curl -X POST https://your-domain.com/api/schedule/process \
+curl -X POST https://hookedinai.zeppelinlabs.digital/api/schedule/process \
   -H "Authorization: Bearer your-cron-secret"
 ```
 
@@ -64,7 +64,7 @@ If you want guaranteed execution every minute, set up an external cron service:
 1. Go to https://cron-job.org
 2. Create a free account
 3. Add a new cron job:
-   - URL: `https://your-domain.com/api/schedule/process`
+   - URL: `https://hookedinai.zeppelinlabs.digital/api/schedule/process`
    - Schedule: `* * * * *` (every minute)
    - Request method: POST
    - Headers: `Authorization: Bearer YOUR_CRON_SECRET`
@@ -73,7 +73,7 @@ If you want guaranteed execution every minute, set up an external cron service:
 1. Go to https://uptimerobot.com
 2. Create a monitor:
    - Type: HTTP(s)
-   - URL: `https://your-domain.com/api/schedule/process`
+   - URL: `https://hookedinai.zeppelinlabs.digital/api/schedule/process`
    - Interval: 1 minute
    - Custom HTTP Headers: `Authorization: Bearer YOUR_CRON_SECRET`
 
@@ -139,7 +139,7 @@ Every minute, the scheduler:
 
 ```bash
 # Check last run time
-curl https://your-domain.com/api/schedule/process \
+curl https://hookedinai.zeppelinlabs.digital/api/schedule/process \
   -H "Authorization: Bearer YOUR_CRON_SECRET"
 ```
 
@@ -183,7 +183,7 @@ Check your hosting platform's logs:
 
 3. **Manual Trigger**
    ```bash
-   curl -X POST https://your-domain.com/api/schedule/process \
+   curl -X POST https://hookedinai.zeppelinlabs.digital/api/schedule/process \
      -H "Authorization: Bearer YOUR_CRON_SECRET"
    ```
 

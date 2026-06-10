@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Clock, CheckCircle, XCircle, Trash2, Edit2, ChevronDown, ChevronUp, Building2 } from 'lucide-react';
+import { Clock, CheckCircle, XCircle, Trash2, Edit2, ChevronDown, ChevronUp, Building2, Image, Video, FileText, Link } from 'lucide-react';
 
 interface ScheduledPost {
   id: string;
@@ -13,6 +13,10 @@ interface ScheduledPost {
   createdAt: string;
   postAsPage?: boolean;
   organizationName?: string;
+  hasMedia?: boolean;
+  mediaType?: string;
+  mediaUrl?: string;
+  mediaTitle?: string;
 }
 
 interface ScheduledPostCardProps {
@@ -94,6 +98,22 @@ export default function ScheduledPostCard({
     }
   };
 
+  const getMediaIcon = () => {
+    if (!post.hasMedia || !post.mediaType) return null;
+    switch (post.mediaType) {
+      case 'image':
+        return <Image size={12} className="text-blue-500" />;
+      case 'video':
+        return <Video size={12} className="text-purple-500" />;
+      case 'document':
+        return <FileText size={12} className="text-orange-500" />;
+      case 'article':
+        return <Link size={12} className="text-green-500" />;
+      default:
+        return null;
+    }
+  };
+
   const previewContent = post.postContent.length > (compact ? 80 : 150)
     ? post.postContent.substring(0, compact ? 80 : 150) + '...'
     : post.postContent;
@@ -116,6 +136,12 @@ export default function ScheduledPostCard({
             <div className="flex items-center gap-1 text-xs text-[#22AEAF] bg-[#22AEAF]/10 px-2 py-0.5 rounded-full">
               <Building2 size={12} />
               <span>{post.organizationName}</span>
+            </div>
+          )}
+          {post.hasMedia && getMediaIcon() && (
+            <div className="flex items-center gap-1 text-xs text-[#74739E] dark:text-[#9493b8] bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">
+              {getMediaIcon()}
+              <span>{post.mediaTitle || post.mediaType}</span>
             </div>
           )}
           {post.status === 'pending' && relativeTime && (

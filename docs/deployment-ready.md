@@ -136,7 +136,7 @@ Status: Successfully pushed to origin/main
 
 ### GitHub Secrets (Configured)
 ```
-✅ APP_URL - https://hookedin-coral.vercel.app
+✅ APP_URL - https://hookedinai.zeppelinlabs.digital
 ✅ CRON_SECRET - dove-in-the-garden
 ```
 
@@ -268,7 +268,7 @@ Status: Successfully pushed to origin/main
 
 ### Manual Verification
 After deployment:
-1. Visit https://hookedin-coral.vercel.app
+1. Visit https://hookedinai.zeppelinlabs.digital
 2. Test AI personalization in settings
 3. Create a scheduled post
 4. Wait for GitHub Actions to publish it

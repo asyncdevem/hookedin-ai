@@ -112,8 +112,8 @@ We only access organizations where the user has ADMINISTRATOR role.
 We store organization names and IDs to display in our UI. We never 
 share this data with third parties.
 
-Privacy: https://hookedin-coral.vercel.app/privacy
-Terms: https://hookedin-coral.vercel.app/terms
+Privacy: https://hookedinai.zeppelinlabs.digital/privacy
+Terms: https://hookedinai.zeppelinlabs.digital/terms
 ```
 
 ## Common Issues

@@ -365,7 +365,7 @@ GROUP BY status;
 
 2. **Check API Endpoint:**
    ```bash
-   curl -X POST https://your-domain.com/api/schedule/process \
+   curl -X POST https://hookedinai.zeppelinlabs.digital/api/schedule/process \
      -H "Authorization: Bearer YOUR_CRON_SECRET"
    ```
 
