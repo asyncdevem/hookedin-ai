@@ -14,19 +14,22 @@ echo ""
 echo "📦 Installing dependencies..."
 npm ci
 
-echo "🔗 Setting up Prisma..."
-if [ ! -L "prisma" ]; then
-    ln -sf ../prisma prisma
-fi
+echo "🔗 Setting up Prisma symlink..."
+# Remove existing symlink/directory if it exists
+rm -rf prisma
+# Create symlink to parent prisma directory
+ln -sf ../prisma prisma
 
 echo "⚙️  Generating Prisma Client..."
-npx prisma generate --schema=../prisma/schema.prisma
+# Generate Prisma Client (will use symlinked schema)
+npx prisma generate
 
 echo "🔨 Building TypeScript..."
 npm run build
 
 echo "🔄 Restarting PM2 service..."
-pm2 reload ecosystem.config.cjs --update-env
+# Try to reload, if service doesn't exist, start it
+pm2 reload ecosystem.config.cjs --update-env || pm2 start ecosystem.config.cjs
 
 echo ""
 echo "========================================="
