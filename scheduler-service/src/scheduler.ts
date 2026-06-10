@@ -120,7 +120,7 @@ async function uploadImageToLinkedIn(
     throw new Error(`Failed to register image upload: ${registerResponse.status}`);
   }
 
-  const registerData = await registerResponse.json();
+  const registerData = await registerResponse.json() as any;
   const uploadUrl =
     registerData.value?.uploadMechanism?.[
       'com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest'
@@ -198,7 +198,7 @@ async function refreshLinkedInToken(
       }),
     });
 
-    const tokenData = await tokenResponse.json();
+    const tokenData = await tokenResponse.json() as any;
 
     if (tokenData.access_token) {
       const tokenExpiry = new Date(Date.now() + (tokenData.expires_in * 1000));
@@ -339,7 +339,7 @@ export async function processScheduledPosts(): Promise<{ processed: number; fail
           continue;
         }
 
-        const profile = await profileResponse.json();
+        const profile = await profileResponse.json() as any;
         authorUrn = `urn:li:person:${profile.sub}`;
         logger.debug(`Posting as personal profile: ${authorUrn}`);
       }
@@ -397,7 +397,7 @@ export async function processScheduledPosts(): Promise<{ processed: number; fail
         continue;
       }
 
-      const postData = await postResponse.json();
+      const postData = await postResponse.json() as any;
 
       // Update as posted
       await prisma.scheduledPost.update({
