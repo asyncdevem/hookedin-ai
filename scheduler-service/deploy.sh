@@ -12,7 +12,7 @@ echo ""
 
 # We're already in scheduler-service directory
 echo "📦 Installing dependencies..."
-npm ci --production
+npm ci
 
 echo "🔗 Setting up Prisma..."
 if [ ! -L "prisma" ]; then
