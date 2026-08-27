@@ -1,6 +1,45 @@
 # Changelog
 
-## [Unreleased] - 2026-05-11
+## [Unreleased] - 2026-08-27
+
+### 🗑️ Removed
+
+#### Scheduling System Removal
+- **Removed all scheduling functionality** to simplify the platform and focus on content generation
+- **Deleted ScheduledPost database model** and all related schema
+- **Removed scheduler configuration** files and documentation
+- **Deleted GitHub Actions workflow** for scheduled post processing
+- **Updated pricing tiers** to remove scheduling limits and features
+- **Simplified subscription system** by removing scheduling checks
+- **Updated email templates** to remove scheduling mentions
+- **Rationale**: Focusing on core value proposition - AI-powered content generation and formatting
+
+#### Deleted Files
+- `config/scheduler.config.ts` - Scheduler configuration
+- `docs/scheduler-server-setup.md` - Scheduler setup guide
+- `docs/scheduler-service-migration.md` - Migration documentation
+- `docs/scheduler-typescript-fix.md` - Technical fixes
+- `docs/scheduling-improvements-summary.md` - Feature summary
+- `docs/scheduling.md` - Main scheduling documentation
+- `docs/intelligent-scheduling.md` - Optimization documentation
+- `docs/calendar-ai-generation.md` - Calendar integration
+- `.github/workflows/deploy-scheduler.yml` - GitHub Actions scheduler
+
+#### Modified Files
+- `prisma/schema.prisma` - Removed ScheduledPost model
+- `config/pricing.ts` - Removed scheduling limits from all tiers
+- `lib/subscription.ts` - Removed scheduling functions and checks
+- `lib/email.ts` - Updated LinkedIn connection email template
+- `AGENTS.md` - Removed all scheduling references
+
+### ⚠️ Breaking Changes
+- **Database Migration Required**: Run `prisma migrate` to remove scheduled_posts table
+- **API Changes**: Any code referencing ScheduledPost model will break
+- **Feature Removal**: Users can no longer schedule posts for future dates
+
+---
+
+## [Previous Release] - 2026-05-11
 
 ### ✨ Added
 
@@ -25,26 +64,6 @@
 - **Public Payment Details**: Users can view admin's payment info when uploading proof
 - **Copy-to-Clipboard**: Easy copying of payment details for users
 
-#### Professional Calendar Scheduling
-- **Visual Calendar Interface**: Month and list views at `/schedule`
-- **Color-Coded Status**: Pending (blue), Posted (green), Failed (red)
-- **Draft Creation**: Create drafts directly from calendar dates
-- **Edit & Delete**: Manage scheduled posts with time picker
-- **Quick Stats Sidebar**: Post counts and status overview
-
-#### Database-Driven Scheduler
-- **Platform-Agnostic**: Works on any hosting platform without external dependencies
-- **Opportunistic Scheduling**: Checks on API requests via middleware
-- **Database Coordination**: Uses activity_logs table for timing
-- **Admin Monitoring**: Dashboard at `/admin/scheduler` with stats and manual trigger
-- **Auto-Cleanup**: Removes expired drafts (24 hours after scheduled time)
-
-#### GitHub Actions Scheduler
-- **Free Cron Execution**: Reliable scheduling via GitHub Actions
-- **Intelligent Frequency**: 10 min (business hours), hourly (night hours)
-- **Resource Optimization**: Exits immediately if no posts scheduled (saves 80-90% resources)
-- **Check-First Strategy**: Only processes when posts exist
-
 ### 🔧 Changed
 
 #### AI Generation
@@ -61,7 +80,6 @@
 
 #### New Documentation Files
 - `docs/ai-personalization.md` - Complete AI personalization guide
-- `docs/intelligent-scheduling.md` - Scheduler optimization details
 - `docs/subscription-system.md` - Subscription management guide
 - `docs/implementation-summary.md` - Comprehensive implementation summary
 - `CHANGELOG.md` - This file
@@ -91,12 +109,7 @@
 - `app/payment/upload/page.tsx` - Displays admin payment details
 
 #### Files Created
-- `components/DraftPostModal.tsx` - Draft creation from calendar
-- `components/CalendarScheduler.tsx` - Visual calendar interface
-- `components/ScheduledPostCard.tsx` - Scheduled post display
-- `components/SchedulePostModal.tsx` - Schedule post modal
-- `app/schedule/page.tsx` - Calendar scheduling page
-- `.github/workflows/scheduler.yml` - GitHub Actions scheduler
+- `components/DraftPostModal.tsx` - Draft creation modal
 - Multiple documentation files in `docs/`
 
 ### 🎯 Key Achievements

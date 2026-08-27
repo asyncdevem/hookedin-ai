@@ -15,18 +15,13 @@ This document summarizes all major features implemented in HookedIn, a credits-b
 
 **Features**:
 - Users can post to LinkedIn organization pages they admin
-- Organization selector in scheduling UI
-- Organization indicators on calendar (building icon)
+- Organization selector in posting UI
 - Automatic organization fetching during OAuth
 - Graceful handling when organization access not granted
 
 **Key Files**:
 - `app/api/linkedin/organizations/route.ts` - Fetch user's organizations
-- `lib/scheduler.ts` - Organization posting logic
-- `components/SchedulePostModal.tsx` - Organization selector UI
-- `components/CalendarScheduler.tsx` - Organization indicators
-
-**Documentation**: `docs/linkedin-organization-pages.md`
+- `app/api/linkedin/post/route.ts` - Organization posting logic
 
 **Notes**:
 - Organization scopes are OPTIONAL (requires LinkedIn approval)
@@ -120,8 +115,8 @@ This document summarizes all major features implemented in HookedIn, a credits-b
 | Tier | Price | Credits | Features |
 |------|-------|---------|----------|
 | Free | $0 | 10 (one-time) | Format tool (unlimited), 10 AI generations, draft management |
-| Starter | $19/mo | 100 | Everything in Free + all post types + schedule 10 posts/month + rollover 50 credits |
-| Pro | $49/mo | 300 | Everything in Starter + unlimited scheduling + analytics + API + rollover 150 credits |
+| Starter | $19/mo | 100 | Everything in Free + all post types + rollover 50 credits |
+| Pro | $49/mo | 300 | Everything in Starter + analytics + API + rollover 150 credits |
 | Business | $99/mo | 750 | Everything in Pro + bulk generation + custom templates + dedicated support + rollover 300 credits |
 
 **Credit Consumption**:
@@ -141,42 +136,7 @@ This document summarizes all major features implemented in HookedIn, a credits-b
 
 ---
 
-### 5. Database-Driven Scheduling System
-
-**Status**: Production Ready  
-**Date Completed**: May 10, 2026
-
-**Features**:
-- Opportunistic scheduling (checks on every API request)
-- Database coordination (no external dependencies)
-- Automatic LinkedIn token refresh
-- Calendar interface for scheduling
-- Post status tracking (pending/posted/failed)
-- Manual trigger endpoint for external cron
-
-**How It Works**:
-1. Middleware checks if 1 minute has passed since last run
-2. Uses `activity_logs` table to track last scheduler run
-3. Processes pending posts asynchronously
-4. Refreshes LinkedIn tokens when expired
-
-**Key Files**:
-- `middleware.ts` - Triggers scheduler checks
-- `lib/scheduler-manager.ts` - Timing and coordination
-- `lib/scheduler.ts` - Core post processing
-- `app/api/schedule/process/route.ts` - Manual trigger endpoint
-
-**External Cron (Optional)**:
-- Endpoint: `POST /api/schedule/process`
-- Auth: `Authorization: Bearer CRON_SECRET`
-- Frequency: Every minute
-- Services: cron-job.org, UptimeRobot, GitHub Actions
-
-**Documentation**: `SCHEDULING.md`
-
----
-
-### 6. AI Personalization System
+### 5. AI Personalization System
 
 **Status**: Production Ready  
 **Date Completed**: May 9, 2026
@@ -212,7 +172,6 @@ This document summarizes all major features implemented in HookedIn, a credits-b
 **Core Models**:
 - `User` - User accounts with subscription, credits, trials, personalization
 - `Post` - Generated posts (drafts and history)
-- `ScheduledPost` - Scheduled LinkedIn posts
 - `LinkedInOrganization` - User's organization pages
 - `ApiKey` - Encrypted Gemini API keys
 - `Coupon` - Coupon codes for beta access
@@ -236,14 +195,6 @@ This document summarizes all major features implemented in HookedIn, a credits-b
 - User-provided API keys (encrypted at rest)
 - Personalized prompts based on user profile
 - Multiple post types and tones
-
-### Scheduling System
-
-- Database-driven (no external dependencies)
-- Opportunistic execution (checks on API requests)
-- Optional external cron for guaranteed execution
-- Automatic token refresh
-- Error handling and retry logic
 
 ---
 
@@ -278,11 +229,6 @@ This document summarizes all major features implemented in HookedIn, a credits-b
 - Upload cover images
 - Publish/unpublish posts
 - SEO-friendly slugs
-
-### Scheduler Management
-- View scheduler statistics
-- Manually trigger scheduler runs
-- Monitor post processing status
 
 ### Analytics
 - Platform-wide analytics
@@ -325,9 +271,6 @@ LINKEDIN_CLIENT_SECRET=...
 
 # AI (Platform-level fallback)
 GEMINI_API_KEY=...
-
-# Scheduler (Optional)
-CRON_SECRET=...
 
 # Payment (Future)
 STRIPE_SECRET_KEY=...
@@ -380,7 +323,6 @@ npm start
 ### Phase 4: Advanced Features
 - [ ] Custom AI training on brand voice
 - [ ] Bulk generation tools
-- [ ] Advanced scheduling (best time to post)
 - [ ] A/B testing for posts
 - [ ] Performance analytics (LinkedIn engagement tracking)
 - [ ] Multi-language support
@@ -392,9 +334,7 @@ npm start
 
 ### User Documentation
 - `README.md` - Project overview and setup
-- `SCHEDULING.md` - Scheduling system details
 - `docs/ai-personalization.md` - AI personalization guide
-- `docs/linkedin-organization-pages.md` - Organization posting guide
 - `docs/enabling-organization-access.md` - LinkedIn API access guide
 - `docs/request-community-management-api.md` - API approval process
 
@@ -426,13 +366,11 @@ npm start
 - Most popular post types
 - Average credits per user per month
 - Feature adoption rates
-- Scheduling usage
 - Organization posting usage
 
 ### Technical Metrics
 - API response times
 - Error rates
-- Scheduler success rate
 - Token refresh success rate
 - Database query performance
 
@@ -444,11 +382,6 @@ npm start
 - Organization posting requires "Community Management API" approval
 - Token refresh may fail if user revokes access
 - Rate limits apply (check LinkedIn API docs)
-
-### Scheduling
-- Opportunistic scheduling may have delays (use external cron for guaranteed execution)
-- Timezone handling requires careful testing
-- Failed posts need manual retry
 
 ### Credits System
 - Credit rollover not yet automated (manual admin adjustment)

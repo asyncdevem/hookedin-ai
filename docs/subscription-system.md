@@ -307,26 +307,6 @@ if (user.creditsRemaining < requiredCredits) {
 }
 ```
 
-### Check Scheduling Limits
-
-```typescript
-const plan = getPlanById(user.subscriptionTier);
-
-if (plan.limits.scheduling !== 'unlimited') {
-  const scheduledCount = await prisma.scheduledPost.count({
-    where: {
-      userId,
-      status: 'pending',
-      scheduledFor: { gte: startOfMonth }
-    }
-  });
-
-  if (scheduledCount >= plan.limits.scheduling) {
-    return { error: 'Monthly scheduling limit reached' };
-  }
-}
-```
-
 ## Admin Functions
 
 ### Manually Adjust Credits

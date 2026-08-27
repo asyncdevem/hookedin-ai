@@ -144,15 +144,15 @@ export function getLinkedInConnectEmailTemplate(connectUrl: string, userName?: s
     <div class="content">
       <h2>Connect your LinkedIn account</h2>
       <p>Hi${userName ? ` ${userName}` : ''},</p>
-      <p>Your email has been verified! Now let's connect your LinkedIn account so you can start creating and scheduling posts.</p>
+      <p>Your email has been verified! Now let's connect your LinkedIn account so you can start creating and posting content.</p>
       <div style="text-align: center;">
         <a href="${connectUrl}" class="button">Connect LinkedIn</a>
       </div>
       <p>Connecting your LinkedIn account allows you to:</p>
       <ul>
-        <li>Schedule posts directly to your profile</li>
+        <li>Post directly to your LinkedIn profile</li>
         <li>Post to company pages you manage</li>
-        <li>Track your content performance</li>
+        <li>Generate AI-powered content</li>
       </ul>
     </div>
     <div class="footer">
@@ -166,14 +166,14 @@ export function getLinkedInConnectEmailTemplate(connectUrl: string, userName?: s
   const text = `
 Hi${userName ? ` ${userName}` : ''},
 
-Your email has been verified! Now let's connect your LinkedIn account so you can start creating and scheduling posts.
+Your email has been verified! Now let's connect your LinkedIn account so you can start creating and posting content.
 
 Connect LinkedIn: ${connectUrl}
 
 Connecting your LinkedIn account allows you to:
-- Schedule posts directly to your profile
+- Post directly to your LinkedIn profile
 - Post to company pages you manage
-- Track your content performance
+- Generate AI-powered content
 
 HookedIn - AI-powered LinkedIn content creation
   `;

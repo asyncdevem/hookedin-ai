@@ -18,7 +18,6 @@ export interface PricingPlan {
   }[];
   limits: {
     aiGeneration: number | 'unlimited';
-    scheduling: number | 'unlimited';
     drafts: number | 'unlimited';
     creditRollover: number;
   };
@@ -40,14 +39,12 @@ export const PRICING_PLANS: PricingPlan[] = [
       { name: 'AI Post Generation', included: true, value: '10 one-time credits' },
       { name: 'Basic Post Types', included: true },
       { name: 'Draft Management', included: true, value: 'View only' },
-      { name: 'LinkedIn Scheduling', included: false },
       { name: 'Analytics Dashboard', included: false },
       { name: 'API Access', included: false },
       { name: 'Priority Support', included: false },
     ],
     limits: {
       aiGeneration: 10, // One-time only
-      scheduling: 0,
       drafts: 0,
       creditRollover: 0,
     },
@@ -64,7 +61,6 @@ export const PRICING_PLANS: PricingPlan[] = [
       { name: 'Everything in Free', included: true },
       { name: 'AI Post Generation', included: true, value: '100 credits/month' },
       { name: 'All Post Types & Tones', included: true },
-      { name: 'LinkedIn Scheduling', included: true, value: 'Up to 10 posts/month' },
       { name: 'Draft Management', included: true, value: 'Unlimited' },
       { name: 'Credit Rollover', included: true, value: 'Up to 50 credits' },
       { name: 'Priority Email Support', included: true },
@@ -72,7 +68,6 @@ export const PRICING_PLANS: PricingPlan[] = [
     ],
     limits: {
       aiGeneration: 100,
-      scheduling: 10,
       drafts: 'unlimited',
       creditRollover: 50,
     },
@@ -90,7 +85,6 @@ export const PRICING_PLANS: PricingPlan[] = [
     features: [
       { name: 'Everything in Starter', included: true },
       { name: 'AI Post Generation', included: true, value: '300 credits/month' },
-      { name: 'Unlimited LinkedIn Scheduling', included: true },
       { name: 'Advanced Post Templates', included: true },
       { name: 'Analytics Dashboard', included: true },
       { name: 'API Access', included: true },
@@ -99,7 +93,6 @@ export const PRICING_PLANS: PricingPlan[] = [
     ],
     limits: {
       aiGeneration: 300,
-      scheduling: 'unlimited',
       drafts: 'unlimited',
       creditRollover: 150,
     },
@@ -124,7 +117,6 @@ export const PRICING_PLANS: PricingPlan[] = [
     ],
     limits: {
       aiGeneration: 750,
-      scheduling: 'unlimited',
       drafts: 'unlimited',
       creditRollover: 300,
     },

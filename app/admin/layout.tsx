@@ -62,7 +62,6 @@ export default function AdminLayout({
     { href: '/admin/coupons', label: 'Coupons' },
     { href: '/admin/trials', label: 'Trials' },
     { href: '/admin/credits', label: 'Credits' },
-    { href: '/admin/scheduler', label: 'Scheduler' },
     { href: '/admin/settings', label: 'Settings' },
   ];
 

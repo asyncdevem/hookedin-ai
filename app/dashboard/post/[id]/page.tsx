@@ -3,9 +3,22 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
+import Header from '@/components/Header';
+import Footer from '@/components/Footer';
 import { applyUnicodeFormat } from '@/lib/unicode-formatter';
-import { ThumbsUp, Heart } from 'lucide-react';
-import SchedulePostModal from '@/components/SchedulePostModal';
+import { 
+  ArrowLeft, 
+  Copy, 
+  Check, 
+  Share2, 
+  Type, 
+  Trash2, 
+  Heart, 
+  MessageSquare, 
+  Repeat, 
+  Send,
+  AlertCircle
+} from 'lucide-react';
 
 interface Post {
   id: string;
@@ -20,21 +33,27 @@ export default function PostDetailPage() {
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [isPosting, setIsPosting] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [showScheduleModal, setShowScheduleModal] = useState(false);
-  const [isPaidUser, setIsPaidUser] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [userProfile, setUserProfile] = useState<{ name?: string } | null>(null);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
+    const userStr = localStorage.getItem('user');
     if (!token) {
       router.push('/login');
       return;
     }
 
-    const userStr = localStorage.getItem('user');
     if (userStr) {
-      const user = JSON.parse(userStr);
-      setIsPaidUser(user.isPaid || user.subscriptionTier !== 'free');
+      try {
+        const u = JSON.parse(userStr);
+        setUserProfile({ name: u.name || 'Your Profile' });
+      } catch (e) {
+        console.error(e);
+      }
     }
 
     fetchPost(token);
@@ -62,33 +81,11 @@ export default function PostDetailPage() {
 
   const convertMarkdownToUnicode = (text: string) => {
     let converted = text;
-    
-    // Convert bold: **text** or __text__ to Unicode bold
-    converted = converted.replace(/\*\*(.+?)\*\*/g, (_, content) => {
-      return applyUnicodeFormat(content, 'bold');
-    });
-    converted = converted.replace(/__(.+?)__/g, (_, content) => {
-      return applyUnicodeFormat(content, 'bold');
-    });
-    
-    // Convert italic: *text* or _text_ to Unicode italic
-    converted = converted.replace(/\*(.+?)\*/g, (_, content) => {
-      return applyUnicodeFormat(content, 'italic');
-    });
-    converted = converted.replace(/_(.+?)_/g, (_, content) => {
-      return applyUnicodeFormat(content, 'italic');
-    });
-    
-    // Convert strikethrough: ~~text~~ to Unicode strikethrough
-    converted = converted.replace(/~~(.+?)~~/g, (_, content) => {
-      return applyUnicodeFormat(content, 'strikethrough');
-    });
-    
-    // Remove headers markdown but keep text
-    converted = converted.replace(/^###\s+(.+)$/gm, '$1');
-    converted = converted.replace(/^##\s+(.+)$/gm, '$1');
-    converted = converted.replace(/^#\s+(.+)$/gm, '$1');
-    
+    converted = converted.replace(/\*\*(.+?)\*\*/g, (_, c) => applyUnicodeFormat(c, 'bold'));
+    converted = converted.replace(/__(.+?)__/g, (_, c) => applyUnicodeFormat(c, 'bold'));
+    converted = converted.replace(/\*(.+?)\*/g, (_, c) => applyUnicodeFormat(c, 'italic'));
+    converted = converted.replace(/_(.+?)_/g, (_, c) => applyUnicodeFormat(c, 'italic'));
+    converted = converted.replace(/~~(.+?)~~/g, (_, c) => applyUnicodeFormat(c, 'strikethrough'));
     return converted;
   };
 
@@ -106,10 +103,6 @@ export default function PostDetailPage() {
     router.push('/format');
   };
 
-  const handleDelete = async () => {
-    setShowDeleteModal(true);
-  };
-
   const confirmDelete = async () => {
     const token = localStorage.getItem('token');
     try {
@@ -122,228 +115,195 @@ export default function PostDetailPage() {
         router.push('/dashboard');
       }
     } catch {
-      alert('Failed to delete post');
+      setError('Failed to delete post');
     } finally {
       setShowDeleteModal(false);
     }
   };
 
-  const handleSchedule = async (scheduledFor: Date, _postAsPage?: boolean, _organizationId?: string, _organizationName?: string, media?: any) => {
+  const handlePostToLinkedIn = async () => {
     if (!post) return;
-    
+    setIsPosting(true);
+    setError('');
+    setSuccess('');
     const token = localStorage.getItem('token');
+
     try {
-      const res = await fetch('/api/schedule/create', {
+      const res = await fetch('/api/linkedin/post', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
-          postContent: post.formattedContent,
-          scheduledFor: scheduledFor.toISOString(),
-          media: media || undefined,
+          content: convertMarkdownToUnicode(post.formattedContent),
+          visibility: 'PUBLIC',
         }),
       });
 
       const data = await res.json();
-
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to schedule post');
+        setError(data.error || 'Failed to post to LinkedIn. Check connection in Settings.');
+      } else {
+        setSuccess('🎉 Successfully published to your LinkedIn profile!');
       }
-
-      // Redirect to schedule calendar
-      router.push('/schedule');
-    } catch (error: any) {
-      alert(error.message || 'Failed to schedule post');
+    } catch {
+      setError('Network error while publishing');
+    } finally {
+      setIsPosting(false);
     }
   };
 
-  // Custom LinkedIn SVG Icons
-  const LinkedInLikeIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" width="20" height="20">
-      <path d="M19.46 11l-3.91-3.91a7 7 0 01-1.69-2.74l-.49-1.47A2.76 2.76 0 0010.76 1 2.75 2.75 0 008 3.74v1.12a9.19 9.19 0 00.46 2.85L8.89 9H4.12A2.12 2.12 0 002 11.12a2.16 2.16 0 00.92 1.76A2.11 2.11 0 002 14.62a2.14 2.14 0 001.28 2 2 2 0 00-.28 1 2.12 2.12 0 002 2.12v.14A2.12 2.12 0 007.12 22h7.49a8.08 8.08 0 003.58-.84l.31-.16H21V11zM19 19h-1l-.73.37a6.14 6.14 0 01-2.69.63H7.72a1 1 0 01-1-.72l-.25-.87-.85-.41A1 1 0 015 17l.17-1-.76-.74A1 1 0 014.27 14l.66-1.09-.73-1.1a.49.49 0 01.08-.7.48.48 0 01.34-.11h7.05l-1.31-3.92A7 7 0 0110 4.86V3.75a.77.77 0 01.75-.75.75.75 0 01.71.51L12 5a9 9 0 002.13 3.5l4.5 4.5H19z"></path>
-    </svg>
-  );
-
-  const LinkedInCommentIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" width="20" height="20">
-      <path d="M7 9h10v1H7zm0 4h7v-1H7zm16-2a6.78 6.78 0 01-2.84 5.61L12 22v-4H8A7 7 0 018 4h8a7 7 0 017 7zm-2 0a5 5 0 00-5-5H8a5 5 0 000 10h6v2.28L19 15a4.79 4.79 0 002-4z"></path>
-    </svg>
-  );
-
-  const LinkedInRepostIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" width="20" height="20">
-      <path d="M23 12l-4.61 7H16l4-6H8a3.92 3.92 0 00-4 3.84V17a4 4 0 00.19 1.24L5.12 21H3l-.73-2.22A6.4 6.4 0 012 16.94 6 6 0 018 11h12l-4-6h2.39z"></path>
-    </svg>
-  );
-
-  const LinkedInSendIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" width="20" height="20">
-      <path d="M21 3L0 10l7.66 4.26L16 8l-6.26 8.34L14 24l7-21z"></path>
-    </svg>
-  );
-
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e] flex items-center justify-center">
-        <div className="text-[#74739E] dark:text-[#9493b8]">Loading...</div>
+      <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#0b0f17]">
+        <div className="spinner spinner-lg text-[#0a66c2]" />
       </div>
     );
   }
 
-  if (!post) {
-    return null;
-  }
-
-  const unicodeContent = convertMarkdownToUnicode(post.formattedContent);
+  if (!post) return null;
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
-      <nav className="border-b border-[#74739E]/20 bg-white dark:bg-[#252540] shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          <Link href="/dashboard" className="text-2xl font-bold text-[#2B2B6F] dark:text-white">
-            HookedIn
-          </Link>
-          <Link href="/dashboard" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
+    <>
+      <Header />
+      <main className="min-h-screen bg-white dark:bg-[#0b0f17] pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-4xl mx-auto space-y-5">
+          {/* Back button */}
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white"
+          >
+            <ArrowLeft className="w-4 h-4" />
             Back to Dashboard
           </Link>
-        </div>
-      </nav>
 
-      <main className="max-w-4xl mx-auto px-6 py-12">
-        <div className="text-center mb-8">
-          <h2 className="text-3xl font-bold mb-3 text-[#2B2B6F] dark:text-white">
-            Your LinkedIn Post
-          </h2>
-          <p className="text-[#74739E] dark:text-[#9493b8]">
-            Preview and copy your formatted post
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-[#252540] rounded-xl p-6 shadow-lg border border-[#74739E]/10 mb-6">
-          {/* Mock LinkedIn Post */}
-          <div className="flex items-start gap-3 mb-4">
-            <div className="w-12 h-12 rounded-full overflow-hidden bg-white flex items-center justify-center border border-[#E5E7EB]">
-              <img 
-                src="/assets/logo.svg" 
-                alt="Zeppelin Labs" 
-                className="w-10 h-10 object-contain"
-              />
+          {/* Feedback alerts */}
+          {error && (
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4" />
+              <span>{error}</span>
             </div>
-            <div>
-              <div className="font-semibold text-[#2B2B6F] dark:text-white">Zeppelin Labs</div>
-              <div className="text-xs text-[#74739E] dark:text-[#9493b8]">
-                Build in Public | Scale your LinkedIn presence with AI-driven insights
-              </div>
-              <div className="text-xs text-[#74739E] dark:text-[#9493b8]">
-                {new Date(post.createdAt).toLocaleDateString()} • 🌐
-              </div>
-            </div>
-          </div>
-
-          <div className="mb-4">
-            <div className="text-[#2B2B6F] dark:text-white text-sm leading-relaxed whitespace-pre-wrap">
-              {unicodeContent}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 text-xs text-[#74739E] dark:text-[#9493b8] mb-3 pb-3 border-b border-[#E5E7EB] dark:border-[#374151]">
-            <div className="flex items-center gap-1">
-              <ThumbsUp size={14} className="text-[#0A66C2]" fill="#0A66C2" />
-              <Heart size={14} className="text-[#DF704D]" fill="#DF704D" />
-              <span className="ml-1">57</span>
-            </div>
-            <span className="ml-auto">24 comments • 6 reposts</span>
-          </div>
-
-          <div className="flex gap-1 pt-2 border-t border-[#E5E7EB] dark:border-[#374151]">
-            <button className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium">
-              <LinkedInLikeIcon />
-              <span>Like</span>
-            </button>
-            <button className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium">
-              <LinkedInCommentIcon />
-              <span>Comment</span>
-            </button>
-            <button className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium">
-              <LinkedInRepostIcon />
-              <span>Repost</span>
-            </button>
-            <button className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#374151] rounded transition-all font-medium">
-              <LinkedInSendIcon />
-              <span>Send</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex gap-3">
-          <button
-            onClick={handleFormat}
-            className="flex-1 py-3 bg-[#2B2B6F] text-white rounded-lg hover:bg-[#1f1f52] transition-all shadow-sm hover:shadow-md font-medium"
-          >
-            Format Post
-          </button>
-          {isPaidUser && (
-            <button
-              onClick={() => setShowScheduleModal(true)}
-              className="flex-1 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-sm hover:shadow-md font-medium"
-            >
-              Schedule Post
-            </button>
           )}
-          <button
-            onClick={handleCopy}
-            className="flex-1 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-sm hover:shadow-md font-medium"
-          >
-            {copied ? '✓ Copied!' : 'Copy to LinkedIn'}
-          </button>
-          <button
-            onClick={handleDelete}
-            className="px-6 py-3 border border-red-500 text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-all font-medium"
-          >
-            Delete
-          </button>
+
+          {success && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
+              <Check className="w-4 h-4" />
+              <span>{success}</span>
+            </div>
+          )}
+
+          {/* Main Card View */}
+          <div className="bg-white dark:bg-[#161f30] rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-5">
+            {/* Header info */}
+            <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h1 className="text-lg font-bold text-slate-900 dark:text-white">
+                  {post.title || 'Untitled Post'}
+                </h1>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Saved on {new Date(post.createdAt).toLocaleDateString(undefined, { dateStyle: 'long' })}
+                </p>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/50 text-[#0a66c2]">
+                Draft Post
+              </span>
+            </div>
+
+            {/* LinkedIn Mock Feed Box */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-white dark:bg-[#111827] space-y-4 shadow-xs">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-sm">
+                  {userProfile?.name?.charAt(0) || 'U'}
+                </div>
+                <div>
+                  <div className="font-bold text-xs text-slate-900 dark:text-white">
+                    {userProfile?.name || 'Your Profile'}
+                  </div>
+                  <div className="text-[11px] text-slate-400">Personal LinkedIn Post • 🌐 Public</div>
+                </div>
+              </div>
+
+              <div className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed linkedin-text">
+                {post.formattedContent}
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-around text-xs text-slate-500 dark:text-slate-400">
+                <span className="flex items-center gap-1"><Heart className="w-4 h-4 text-rose-500" /> Like</span>
+                <span className="flex items-center gap-1"><MessageSquare className="w-4 h-4 text-blue-500" /> Comment</span>
+                <span className="flex items-center gap-1"><Repeat className="w-4 h-4 text-emerald-500" /> Repost</span>
+                <span className="flex items-center gap-1"><Send className="w-4 h-4 text-slate-500" /> Send</span>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleCopy}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 transition-colors"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copied ? 'Copied!' : 'Copy Unicode'}</span>
+                </button>
+
+                <button
+                  onClick={handleFormat}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors"
+                >
+                  <Type className="w-3.5 h-3.5 text-[#0a66c2]" />
+                  <span>Open in Formatter</span>
+                </button>
+
+                <button
+                  onClick={() => setShowDeleteModal(true)}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </button>
+              </div>
+
+              <button
+                onClick={handlePostToLinkedIn}
+                disabled={isPosting}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50"
+              >
+                {isPosting ? <div className="spinner spinner-sm text-white" /> : <Share2 className="w-3.5 h-3.5" />}
+                <span>Post to LinkedIn Now</span>
+              </button>
+            </div>
+          </div>
         </div>
       </main>
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-[#252540] rounded-xl shadow-2xl max-w-md w-full p-6 border border-[#74739E]/20">
-            <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white mb-3">
-              HookedIn says
-            </h3>
-            <p className="text-[#74739E] dark:text-[#9493b8] mb-6">
-              Are you sure you want to delete this post?
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-sm w-full space-y-4 shadow-xl">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">Delete Post?</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              This post will be permanently removed from your drafts.
             </p>
-            <div className="flex gap-3 justify-end">
+            <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 onClick={() => setShowDeleteModal(false)}
-                className="px-6 py-2.5 rounded-lg bg-[#E5E7EB] dark:bg-[#374151] text-[#2B2B6F] dark:text-white hover:bg-[#D1D5DB] dark:hover:bg-[#4B5563] transition-all font-medium"
+                className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
               >
                 Cancel
               </button>
               <button
                 onClick={confirmDelete}
-                className="px-6 py-2.5 rounded-lg bg-[#0A66C2] text-white hover:bg-[#004182] transition-all font-medium"
+                className="px-3.5 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg"
               >
-                OK
+                Delete
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Schedule Modal */}
-      {post && (
-        <SchedulePostModal
-          isOpen={showScheduleModal}
-          onClose={() => setShowScheduleModal(false)}
-          postContent={post.formattedContent}
-          onSchedule={handleSchedule}
-        />
-      )}
-    </div>
+      <Footer />
+    </>
   );
 }

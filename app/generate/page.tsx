@@ -3,28 +3,48 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import SchedulePostModal from '@/components/SchedulePostModal';
-import { Calendar } from 'lucide-react';
+import Header from '@/components/Header';
+import Footer from '@/components/Footer';
+import { Sparkles, Copy, Check, Save, Share2, Type, AlertCircle, Zap, ShieldAlert } from 'lucide-react';
 
-const POST_TYPES = ['educational', 'story', 'opinion', 'hook-based'] as const;
-const TONES = ['professional', 'conversational', 'bold', 'storytelling'] as const;
-const LENGTHS = ['short', 'medium', 'long'] as const;
+const POST_TYPES = [
+  { id: 'educational', label: 'Educational', desc: 'Step-by-step guides & frameworks' },
+  { id: 'story', label: 'Storytelling', desc: 'Personal journey & takeaways' },
+  { id: 'opinion', label: 'Thought Leader', desc: 'Bold takes & industry insights' },
+  { id: 'hook-based', label: 'Viral Hook', desc: 'Curiosity-gap formats' },
+] as const;
+
+const TONES = [
+  { id: 'professional', label: 'Professional' },
+  { id: 'conversational', label: 'Conversational' },
+  { id: 'bold', label: 'Direct & Bold' },
+  { id: 'storytelling', label: 'Narrative' },
+] as const;
+
+const LENGTHS = [
+  { id: 'short', label: 'Short (<150 words)', credits: 1 },
+  { id: 'medium', label: 'Medium (150-300 words)', credits: 1 },
+  { id: 'long', label: 'Long Form (300-600 words)', credits: 2 },
+] as const;
 
 export default function GeneratePage() {
   const router = useRouter();
   const [topic, setTopic] = useState('');
-  const [postType, setPostType] = useState<typeof POST_TYPES[number]>('educational');
-  const [tone, setTone] = useState<typeof TONES[number]>('professional');
-  const [length, setLength] = useState<typeof LENGTHS[number]>('medium');
+  const [postType, setPostType] = useState<string>('educational');
+  const [tone, setTone] = useState<string>('professional');
+  const [length, setLength] = useState<string>('medium');
   const [generating, setGenerating] = useState(false);
   const [rawContent, setRawContent] = useState('');
   const [formattedContent, setFormattedContent] = useState('');
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [copied, setCopied] = useState(false);
   const [isPaidUser, setIsPaidUser] = useState(false);
+  const [creditsRemaining, setCreditsRemaining] = useState<number>(0);
   const [showPaywall, setShowPaywall] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [isPostingLinkedIn, setIsPostingLinkedIn] = useState(false);
+  const [userProfile, setUserProfile] = useState<{ name?: string; avatar?: string } | null>(null);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -39,8 +59,13 @@ export default function GeneratePage() {
         const user = JSON.parse(userStr);
         const paid = user.isPaid || user.subscriptionTier !== 'free';
         setIsPaidUser(paid);
-        
-        if (!paid) {
+        setCreditsRemaining(user.creditsRemaining ?? 0);
+        setUserProfile({
+          name: user.name || 'Your Profile',
+          avatar: user.avatar,
+        });
+
+        if (!paid && (user.creditsRemaining ?? 0) <= 0) {
           setShowPaywall(true);
         }
       } catch (e) {
@@ -54,13 +79,14 @@ export default function GeneratePage() {
   const handleGenerate = async () => {
     if (!topic.trim()) return;
 
-    if (!isPaidUser) {
+    if (!isPaidUser && creditsRemaining <= 0) {
       setShowPaywall(true);
       return;
     }
 
     setGenerating(true);
     setError('');
+    setSuccessMessage('');
     const token = localStorage.getItem('token');
 
     try {
@@ -80,15 +106,18 @@ export default function GeneratePage() {
           setShowPaywall(true);
           return;
         }
-        setError(data.error || 'Generation failed');
+        setError(data.error || 'Generation failed. Please try again.');
         setGenerating(false);
         return;
       }
 
       setRawContent(data.rawContent);
       setFormattedContent(data.formattedContent);
+      if (typeof data.creditsRemaining === 'number') {
+        setCreditsRemaining(data.creditsRemaining);
+      }
     } catch {
-      setError('Something went wrong');
+      setError('Something went wrong. Please check your network and try again.');
     } finally {
       setGenerating(false);
     }
@@ -102,9 +131,8 @@ export default function GeneratePage() {
 
   const handleSave = async () => {
     const token = localStorage.getItem('token');
-
     try {
-      await fetch('/api/posts', {
+      const res = await fetch('/api/posts', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -119,300 +147,346 @@ export default function GeneratePage() {
         }),
       });
 
-      router.push('/dashboard');
+      if (res.ok) {
+        setSuccessMessage('Draft saved to dashboard successfully!');
+        setTimeout(() => setSuccessMessage(''), 3000);
+      }
     } catch {
-      setError('Failed to save post');
+      setError('Failed to save draft');
     }
   };
 
-  const handleFormat = () => {
+  const handlePostToLinkedIn = async () => {
+    if (!formattedContent.trim()) return;
+    setIsPostingLinkedIn(true);
+    setError('');
+    setSuccessMessage('');
+    const token = localStorage.getItem('token');
+
+    try {
+      const res = await fetch('/api/linkedin/post', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          content: formattedContent,
+          visibility: 'PUBLIC',
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || 'Failed to post to LinkedIn. Ensure your account is connected.');
+        return;
+      }
+
+      setSuccessMessage('🎉 Successfully published to your LinkedIn profile!');
+    } catch {
+      setError('Network error while communicating with LinkedIn');
+    } finally {
+      setIsPostingLinkedIn(false);
+    }
+  };
+
+  const handleOpenInFormatter = () => {
     localStorage.setItem('formatContent', formattedContent);
     router.push(`/format?topic=${encodeURIComponent(topic)}`);
   };
 
-  const handleSchedule = async (scheduledFor: Date, _postAsPage?: boolean, _organizationId?: string, _organizationName?: string, media?: any) => {
-    if (!formattedContent.trim()) {
-      throw new Error('Please generate content before scheduling');
-    }
-
-    const token = localStorage.getItem('token');
-
-    const response = await fetch('/api/schedule/create', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        postContent: formattedContent,
-        scheduledFor: scheduledFor.toISOString(),
-        media: media || undefined,
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      if (response.status === 403) {
-        setShowPaywall(true);
-        throw new Error('This feature requires a Pro subscription');
-      }
-      throw new Error(data.error || 'Failed to schedule post');
-    }
-
-    router.push('/dashboard?tab=scheduled');
-  };
-
-  const handleScheduleClick = () => {
-    if (!formattedContent.trim()) {
-      setError('Please generate content before scheduling');
-      return;
-    }
-    setShowScheduleModal(true);
-  };
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#0b0f17]">
+        <div className="spinner spinner-lg text-[#0a66c2]"></div>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
-      {showPaywall && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#252540] rounded-xl p-8 max-w-lg w-full shadow-2xl">
-            <div className="text-center mb-6">
-              <div className="w-20 h-20 bg-gradient-to-br from-[#22AEAF] to-[#2B2B6F] rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-4xl">🚀</span>
-              </div>
-              <h3 className="text-3xl font-bold text-[#2B2B6F] dark:text-white mb-3">
-                Unlock AI Generation
-              </h3>
-              <p className="text-[#74739E] dark:text-[#9493b8] text-lg">
-                Upgrade to Pro to access AI-powered LinkedIn post generation and save unlimited drafts.
+    <>
+      <Header />
+      <main className="min-h-screen bg-white dark:bg-[#0b0f17] pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto">
+          {/* Top Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+                <Sparkles className="w-6 h-6 text-[#0a66c2]" />
+                AI Creator Studio
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Prompt Google Gemini AI to draft high-engagement LinkedIn posts formatted for reach.
               </p>
             </div>
 
-            <div className="bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg p-6 mb-6">
-              <div className="text-center mb-4">
-                <div className="text-4xl font-bold text-[#2B2B6F] dark:text-white mb-1">
-                  $19<span className="text-xl text-[#74739E] dark:text-[#9493b8]">/month</span>
-                </div>
-                <div className="text-sm text-[#74739E] dark:text-[#9493b8]">Pro Plan</div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                <span>{creditsRemaining} Credits Remaining</span>
               </div>
+              {!isPaidUser && (
+                <Link
+                  href="/upgrade"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#0a66c2] hover:bg-[#004182] text-white rounded-lg transition-colors"
+                >
+                  Upgrade
+                </Link>
+              )}
+            </div>
+          </div>
 
-              <div className="space-y-3">
-                {[
-                  'Unlimited AI Generation - Create engaging posts instantly',
-                  'Save Unlimited Drafts - Never lose your work',
-                  'Advanced Formatting - Stand out with unique styles',
-                  'Priority Support - Get help when you need it',
-                  'Custom Tone & Style - Match your brand voice',
-                ].map((feature, i) => (
-                  <div key={i} className="flex items-start gap-3 text-sm">
-                    <span className="text-green-500 text-lg">✓</span>
-                    <span className="text-[#2B2B6F] dark:text-white">
-                      <strong>{feature.split(' - ')[0]}</strong> - {feature.split(' - ')[1]}
-                    </span>
+          {/* Feedback Messages */}
+          {error && (
+            <div className="mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {successMessage && (
+            <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
+              <Check className="w-4 h-4 flex-shrink-0" />
+              <span>{successMessage}</span>
+            </div>
+          )}
+
+          {/* Studio Grid */}
+          <div className="grid lg:grid-cols-12 gap-6 items-start">
+            {/* Left Form: Controls */}
+            <div className="lg:col-span-5 space-y-4">
+              <div className="bg-white dark:bg-[#161f30] rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-4">
+                {/* Topic */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                    Topic / Concept Prompt
+                  </label>
+                  <textarea
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    placeholder="e.g. 5 lessons from building a SaaS product to $10k MRR, or why most job seekers fail at networking..."
+                    className="w-full h-28 p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#0a66c2] resize-none"
+                  />
+                </div>
+
+                {/* Style */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                    Post Style
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {POST_TYPES.map((type) => (
+                      <button
+                        key={type.id}
+                        type="button"
+                        onClick={() => setPostType(type.id)}
+                        className={`p-2.5 text-left rounded-lg border text-xs transition-colors ${
+                          postType === type.id
+                            ? 'border-[#0a66c2] bg-blue-50/70 dark:bg-blue-950/60 text-[#0a66c2] font-semibold'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-850'
+                        }`}
+                      >
+                        <div className="font-semibold text-xs">{type.label}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 font-normal truncate mt-0.5">{type.desc}</div>
+                      </button>
+                    ))}
                   </div>
-                ))}
+                </div>
+
+                {/* Tone */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                    Tone of Voice
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {TONES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setTone(t.id)}
+                        className={`px-3 py-1.5 text-center rounded-lg border text-xs font-medium transition-colors ${
+                          tone === t.id
+                            ? 'border-slate-900 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Length */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                    Length
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {LENGTHS.map((l) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => setLength(l.id)}
+                        className={`p-2 text-center rounded-lg border text-xs transition-colors ${
+                          length === l.id
+                            ? 'border-[#0a66c2] bg-blue-50 dark:bg-blue-950/60 text-[#0a66c2] font-semibold'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <div className="font-semibold capitalize text-xs">{l.id}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 font-normal">{l.credits} credit</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Generate Button */}
+                <button
+                  onClick={handleGenerate}
+                  disabled={generating || !topic.trim()}
+                  className="w-full py-3 px-4 rounded-xl font-bold text-xs bg-[#0a66c2] hover:bg-[#004182] text-white shadow-xs disabled:opacity-50 flex items-center justify-center gap-2 transition-colors"
+                >
+                  {generating ? (
+                    <>
+                      <div className="spinner spinner-sm text-white" />
+                      <span>Generating with Gemini AI...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      <span>Generate LinkedIn Post</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
 
-            <div className="flex gap-3">
-              <button
-                onClick={() => router.push('/dashboard')}
-                className="flex-1 px-4 py-3 border border-[#74739E]/30 rounded-lg text-[#2B2B6F] dark:text-white hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] transition-all font-medium"
-              >
-                Back to Dashboard
-              </button>
+            {/* Right Form: Preview */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="bg-white dark:bg-[#161f30] rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs">
+                <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#0a66c2]"></span>
+                    <h2 className="font-bold text-xs uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                      LinkedIn Preview
+                    </h2>
+                  </div>
+                  {formattedContent && (
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {formattedContent.length} chars • ~{formattedContent.split(/\s+/).filter(Boolean).length} words
+                    </div>
+                  )}
+                </div>
+
+                {formattedContent ? (
+                  <div className="space-y-4">
+                    {/* LinkedIn Feed Card */}
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-white dark:bg-[#111827] space-y-3 shadow-xs">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-sm">
+                          {userProfile?.name?.charAt(0) || 'U'}
+                        </div>
+                        <div>
+                          <div className="font-bold text-xs text-slate-900 dark:text-white">
+                            {userProfile?.name || 'Your Profile'}
+                          </div>
+                          <div className="text-[11px] text-slate-400">Personal LinkedIn Post • Now • 🌐 Public</div>
+                        </div>
+                      </div>
+
+                      <div className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed linkedin-text">
+                        {formattedContent}
+                      </div>
+                    </div>
+
+                    {/* Action Bar */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                      <button
+                        onClick={handleCopy}
+                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
+                        <span>{copied ? 'Copied!' : 'Copy'}</span>
+                      </button>
+
+                      <button
+                        onClick={handleOpenInFormatter}
+                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <Type className="w-3.5 h-3.5 text-[#0a66c2]" />
+                        <span>Format</span>
+                      </button>
+
+                      <button
+                        onClick={handleSave}
+                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <Save className="w-3.5 h-3.5 text-purple-600" />
+                        <span>Save Draft</span>
+                      </button>
+
+                      <button
+                        onClick={handlePostToLinkedIn}
+                        disabled={isPostingLinkedIn}
+                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50"
+                      >
+                        {isPostingLinkedIn ? (
+                          <div className="spinner spinner-sm text-white" />
+                        ) : (
+                          <Share2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>Post Now</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="py-16 text-center text-slate-400 dark:text-slate-500 space-y-2">
+                    <Sparkles className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                    <p className="text-xs font-medium text-slate-600 dark:text-slate-400">Ready to create</p>
+                    <p className="text-[11px] max-w-xs mx-auto text-slate-400">
+                      Enter your topic on the left and click generate to preview your post.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {/* Paywall Modal */}
+      {showPaywall && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-xl space-y-4">
+            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center mx-auto">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div className="text-center space-y-1">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Credits Needed</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                You have used your free generation credits. Upgrade to continue generating posts with AI.
+              </p>
+            </div>
+            <div className="space-y-2 pt-2">
               <Link
                 href="/upgrade"
-                className="flex-1 px-4 py-3 bg-gradient-to-r from-[#22AEAF] to-[#2B2B6F] text-white rounded-lg hover:shadow-lg transition-all font-medium text-center"
+                className="w-full py-2.5 text-center block rounded-xl font-bold text-xs bg-[#0a66c2] hover:bg-[#004182] text-white shadow-xs"
               >
-                Upgrade to Pro
+                Upgrade to Pro Plan
               </Link>
-            </div>
-
-            <div className="mt-4 text-center">
-              <Link href="/format" className="text-sm text-[#22AEAF] hover:underline">
-                Try our free formatting tool instead →
-              </Link>
+              <button
+                onClick={() => setShowPaywall(false)}
+                className="w-full py-2 text-center text-xs font-semibold text-slate-500 hover:text-slate-700"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      <nav className="border-b border-[#74739E]/20 bg-white dark:bg-[#252540] shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          <Link href="/dashboard" className="text-2xl font-bold text-[#2B2B6F] dark:text-white">HookedIn</Link>
-          <Link href="/dashboard" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
-            Back to Dashboard
-          </Link>
-        </div>
-      </nav>
-
-      <main className="max-w-7xl mx-auto px-6 py-12">
-        <h2 className="text-3xl font-bold mb-8 text-[#2B2B6F] dark:text-white">Generate LinkedIn Post</h2>
-
-        <div className="grid lg:grid-cols-2 gap-8">
-          <div className="space-y-6">
-            <div>
-              <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">Topic / Idea</label>
-              <textarea
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                placeholder="What do you want to write about?"
-                rows={3}
-                className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] focus:border-transparent transition-all"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">Post Type</label>
-              <div className="grid grid-cols-2 gap-2">
-                {POST_TYPES.map((type) => (
-                  <button
-                    key={type}
-                    onClick={() => setPostType(type)}
-                    className={`p-3 border rounded-lg text-sm capitalize transition-all ${
-                      postType === type
-                        ? 'border-[#22AEAF] bg-[#22AEAF]/10 text-[#2B2B6F] dark:text-white shadow-md'
-                        : 'border-[#74739E]/30 hover:border-[#22AEAF]/50 text-[#2B2B6F] dark:text-white'
-                    }`}
-                  >
-                    {type}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">Tone</label>
-              <div className="grid grid-cols-2 gap-2">
-                {TONES.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setTone(t)}
-                    className={`p-3 border rounded-lg text-sm capitalize transition-all ${
-                      tone === t
-                        ? 'border-[#22AEAF] bg-[#22AEAF]/10 text-[#2B2B6F] dark:text-white shadow-md'
-                        : 'border-[#74739E]/30 hover:border-[#22AEAF]/50 text-[#2B2B6F] dark:text-white'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">Length</label>
-              <div className="grid grid-cols-3 gap-2">
-                {LENGTHS.map((l) => (
-                  <button
-                    key={l}
-                    onClick={() => setLength(l)}
-                    className={`p-3 border rounded-lg text-sm capitalize transition-all ${
-                      length === l
-                        ? 'border-[#22AEAF] bg-[#22AEAF]/10 text-[#2B2B6F] dark:text-white shadow-md'
-                        : 'border-[#74739E]/30 hover:border-[#22AEAF]/50 text-[#2B2B6F] dark:text-white'
-                    }`}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {error && (
-              <div className="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-lg text-sm border border-red-200 dark:border-red-800">
-                {error}
-              </div>
-            )}
-
-            <button
-              onClick={handleGenerate}
-              disabled={!topic.trim() || generating}
-              className="w-full py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
-            >
-              {generating ? (
-                <>
-                  <div className="loader" style={{ width: '20px', height: '20px' }}></div>
-                  <span>Generating...</span>
-                </>
-              ) : (
-                'Generate Post'
-              )}
-            </button>
-          </div>
-
-          <div>
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-6 shadow-lg min-h-[400px] border border-[#74739E]/10 relative">
-              {generating && (
-                <div className="absolute inset-0 bg-white/80 dark:bg-[#252540]/80 backdrop-blur-sm rounded-xl flex items-center justify-center z-10">
-                  <div className="text-center">
-                    <div className="loader mx-auto mb-4"></div>
-                    <p className="text-[#2B2B6F] dark:text-white font-medium">Generating your post...</p>
-                  </div>
-                </div>
-              )}
-              
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="font-semibold text-[#2B2B6F] dark:text-white">Preview</h3>
-                {formattedContent && (
-                  <div className="flex gap-2">
-                    <button
-                      onClick={handleFormat}
-                      className="px-4 py-2 text-sm bg-[#2B2B6F] text-white rounded-lg hover:bg-[#1f1f52] transition-all shadow-sm hover:shadow-md"
-                    >
-                      Format
-                    </button>
-                    <button
-                      onClick={handleCopy}
-                      className="px-4 py-2 text-sm border border-[#74739E]/30 rounded-lg hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white transition-all"
-                    >
-                      {copied ? 'Copied!' : 'Copy'}
-                    </button>
-                    <button
-                      onClick={handleScheduleClick}
-                      className="px-4 py-2 text-sm bg-[#0A66C2] text-white rounded-lg hover:bg-[#004182] transition-all shadow-sm hover:shadow-md flex items-center gap-2"
-                    >
-                      <Calendar size={16} />
-                      Schedule
-                    </button>
-                    <button
-                      onClick={handleSave}
-                      className="px-4 py-2 text-sm bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-sm hover:shadow-md"
-                    >
-                      Save Draft
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <SchedulePostModal
-                isOpen={showScheduleModal}
-                onClose={() => setShowScheduleModal(false)}
-                postContent={formattedContent}
-                onSchedule={handleSchedule}
-              />
-
-              {formattedContent ? (
-                <div className="prose dark:prose-invert max-w-none">
-                  <div 
-                    className="whitespace-pre-wrap text-sm font-sans text-[#2B2B6F] dark:text-white leading-relaxed p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg border border-[#74739E]/20"
-                  >
-                    {formattedContent}
-                  </div>
-                  <div className="mt-4 text-xs text-[#74739E] dark:text-[#9493b8]">
-                    {formattedContent.length} characters
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center text-[#74739E] dark:text-[#9493b8] py-12">
-                  Your generated post will appear here
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </main>
-    </div>
+      <Footer />
+    </>
   );
 }

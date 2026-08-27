@@ -29,21 +29,13 @@ export function proxy(request: NextRequest) {
       });
     }
 
-    // Trigger scheduler check asynchronously (don't block the request)
-    const requestHeaders = new Headers(request.headers);
-    requestHeaders.set('x-check-scheduler', 'true');
-
     // Set CORS headers
     const origin = request.headers.get('origin') || '';
     const isAllowed = allowedOrigins.some(allowed =>
       origin === allowed || origin.endsWith(allowed.replace('https://', '').replace('http://', ''))
     );
 
-    const response = NextResponse.next({
-      request: {
-        headers: requestHeaders,
-      },
-    });
+    const response = NextResponse.next();
 
     response.headers.set('Access-Control-Allow-Origin', isAllowed || process.env.NODE_ENV === 'development' ? origin || '*' : allowedOrigins[0]);
     response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');

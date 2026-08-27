@@ -79,7 +79,6 @@ model User {
   blogs                 Blog[]
   paymentProofs         PaymentProof[]
   reviewedPayments      PaymentProof[] @relation("ReviewedPayments")
-  scheduledPosts        ScheduledPost[]
   linkedinOrganizations LinkedInOrganization[]
   grantedTrials         User[] @relation("TrialGranter")
   trialGranter          User? @relation("TrialGranter", fields: [trialGrantedBy], references: [id], onDelete: SetNull)
@@ -190,40 +189,6 @@ model PaymentProof {
   @@map("payment_proofs")
 }
 
-model ScheduledPost {
-  id              String   @id @default(uuid())
-  userId          String   @map("user_id")
-  postContent     String   @map("post_content") @db.Text
-  scheduledFor    DateTime @map("scheduled_for")
-  status          String   @default("pending") // pending, posted, failed
-  linkedinPostId  String?  @map("linkedin_post_id")
-  errorMessage    String?  @map("error_message") @db.Text
-  
-  // Organization page posting
-  postAsPage      Boolean  @default(false) @map("post_as_page") // true = post as organization, false = post as personal
-  organizationId  String?  @map("organization_id") // LinkedIn organization URN
-  organizationName String? @map("organization_name") // Display name for UI
-  
-  // Media attachments
-  hasMedia        Boolean  @default(false) @map("has_media")
-  mediaType       String?  @map("media_type") // image, video, document, article
-  mediaUrl        String?  @map("media_url") @db.Text // URL or file path
-  mediaTitle      String?  @map("media_title")
-  mediaDescription String? @map("media_description") @db.Text
-  mediaThumbnail  String?  @map("media_thumbnail") @db.Text // For videos
-  
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
-  
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  @@index([userId])
-  @@index([status])
-  @@index([scheduledFor])
-  @@map("scheduled_posts")
-}
-
-// Store user's LinkedIn organization pages
 model LinkedInOrganization {
   id              String   @id @default(uuid())
   userId          String   @map("user_id")

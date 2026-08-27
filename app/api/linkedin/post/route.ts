@@ -72,38 +72,28 @@ export async function POST(req: NextRequest) {
       content, 
       visibility = 'PUBLIC',
       media,
-      postAsPage = false,
-      organizationId,
     } = await req.json();
 
     if (!content) {
       return NextResponse.json({ error: 'Content is required' }, { status: 400 });
     }
 
-    // Determine author URN (personal or organization)
-    let authorUrn: string;
-    
-    if (postAsPage && organizationId) {
-      // Post as organization
-      authorUrn = organizationId;
-    } else {
-      // Post as personal profile
-      const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          'Authorization': `Bearer ${user.linkedinAccessToken}`,
-        },
-      });
+    // Determine author URN (personal member profile)
+    const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
+      headers: {
+        'Authorization': `Bearer ${user.linkedinAccessToken}`,
+      },
+    });
 
-      if (!profileResponse.ok) {
-        return NextResponse.json(
-          { error: 'Failed to get LinkedIn profile. Please reconnect your account.' },
-          { status: 401 }
-        );
-      }
-
-      const profile = await profileResponse.json();
-      authorUrn = `urn:li:person:${profile.sub}`;
+    if (!profileResponse.ok) {
+      return NextResponse.json(
+        { error: 'Failed to get LinkedIn profile. Please reconnect your account.' },
+        { status: 401 }
+      );
     }
+
+    const profile = await profileResponse.json();
+    const authorUrn = `urn:li:person:${profile.sub}`;
 
     // Build share content with media handling
     const shareContent = await buildLinkedInShareContent(
@@ -153,8 +143,6 @@ export async function POST(req: NextRequest) {
           postId: postData.id,
           hasMedia: !!media,
           mediaType: media?.type,
-          postAsPage,
-          organizationId: postAsPage ? organizationId : null,
         }),
       },
     });
