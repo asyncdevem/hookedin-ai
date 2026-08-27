@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Check if user is admin
-    const admin = await prisma.user.findUnique({
+    const admin = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: { role: true },
     });
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Get users with trial info
-    const users = await prisma.user.findMany({
+    const users = await prisma.users.findMany({
       select: {
         id: true,
         email: true,
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if user is admin
-    const admin = await prisma.user.findUnique({
+    const admin = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: { role: true },
     });
@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
     const credits = tierConfig?.credits || 0;
 
     // Grant trial
-    const user = await prisma.user.update({
+    const user = await prisma.users.update({
       where: { id: userId },
       data: {
         subscriptionTier: tier,
@@ -191,7 +191,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     // Check if user is admin
-    const admin = await prisma.user.findUnique({
+    const admin = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: { role: true },
     });
@@ -211,7 +211,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     // Revoke trial - reset to free tier
-    const user = await prisma.user.update({
+    const user = await prisma.users.update({
       where: { id: userId },
       data: {
         subscriptionTier: 'free',

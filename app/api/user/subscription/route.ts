@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { id: userId },
       select: {
         id: true,
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
     if (stripeCustomerId) updateData.stripeCustomerId = stripeCustomerId;
     if (stripeSubscriptionId) updateData.stripeSubscriptionId = stripeSubscriptionId;
 
-    const user = await prisma.user.update({
+    const user = await prisma.users.update({
       where: { id: userId },
       data: updateData,
     });
@@ -136,7 +136,7 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { id: userId },
       select: {
         subscriptionTier: true,
@@ -166,7 +166,7 @@ export async function DELETE(req: NextRequest) {
     // Set subscription end date to the next reset date (end of current billing period)
     const subscriptionEndDate = user.creditsResetDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-    await prisma.user.update({
+    await prisma.users.update({
       where: { id: userId },
       data: {
         subscriptionStatus: 'canceled',

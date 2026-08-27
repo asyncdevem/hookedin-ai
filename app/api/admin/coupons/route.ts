@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Check if user is admin
-    const admin = await prisma.user.findUnique({
+    const admin = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: { role: true },
     });
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if user is admin
-    const admin = await prisma.user.findUnique({
+    const admin = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: { role: true },
     });

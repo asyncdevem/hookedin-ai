@@ -18,7 +18,7 @@ export async function createVerificationToken(userId: string): Promise<string> {
   const token = generateVerificationToken();
   const expiry = getVerificationExpiryDate();
 
-  await prisma.user.update({
+  await prisma.users.update({
     where: { id: userId },
     data: {
       verificationToken: token,
@@ -54,7 +54,7 @@ export async function verifyEmailToken(token: string): Promise<{
   alreadyVerified?: boolean;
 }> {
   try {
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { verificationToken: token },
     });
 
@@ -73,7 +73,7 @@ export async function verifyEmailToken(token: string): Promise<{
     }
 
     // Mark email as verified and clear token
-    await prisma.user.update({
+    await prisma.users.update({
       where: { id: user.id },
       data: {
         emailVerified: true,
@@ -95,7 +95,7 @@ export async function resendVerificationEmail(email: string): Promise<{
   message?: string;
 }> {
   try {
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { email },
     });
 
@@ -112,7 +112,7 @@ export async function resendVerificationEmail(email: string): Promise<{
     const token = generateVerificationToken();
     const expiry = getVerificationExpiryDate();
 
-    await prisma.user.update({
+    await prisma.users.update({
       where: { id: user.id },
       data: {
         verificationToken: token,

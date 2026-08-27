@@ -27,15 +27,15 @@ export async function GET(req: NextRequest) {
     publishedBlogs,
     recentActivity,
   ] = await Promise.all([
-    prisma.user.count(),
-    prisma.user.count({ where: { isActive: true } }),
+    prisma.users.count(),
+    prisma.users.count({ where: { isActive: true } }),
     prisma.post.count(),
     prisma.post.count({ where: { createdAt: { gte: today } } }),
     prisma.post.count({ where: { createdAt: { gte: weekAgo } } }),
     prisma.post.count({ where: { createdAt: { gte: monthAgo } } }),
-    prisma.user.count({ where: { createdAt: { gte: today } } }),
-    prisma.user.count({ where: { createdAt: { gte: weekAgo } } }),
-    prisma.user.count({ where: { createdAt: { gte: monthAgo } } }),
+    prisma.users.count({ where: { createdAt: { gte: today } } }),
+    prisma.users.count({ where: { createdAt: { gte: weekAgo } } }),
+    prisma.users.count({ where: { createdAt: { gte: monthAgo } } }),
     prisma.blog.count(),
     prisma.blog.count({ where: { published: true } }),
     prisma.activityLog.findMany({
@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
     ORDER BY date DESC
   `;
 
-  const topUsers = await prisma.user.findMany({
+  const topUsers = await prisma.users.findMany({
     take: 10,
     select: {
       id: true,

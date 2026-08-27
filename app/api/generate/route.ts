@@ -42,26 +42,26 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const params = generateSchema.parse(body);
 
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { id: userId },
       select: {
         id: true,
-        subscriptionTier: true,
-        subscriptionStatus: true,
-        subscriptionEndsAt: true,
-        creditsRemaining: true,
+        subscription_tier: true,
+        subscription_status: true,
+        subscription_ends_at: true,
+        credits_remaining: true,
         niche: true,
         personality: true,
-        systemPrompt: true,
+        system_prompt: true,
         bio: true,
         expertise: true,
-        targetAudience: true,
-        writingStyle: true,
-        keyTopics: true,
-        apiKeys: {
+        target_audience: true,
+        writing_style: true,
+        key_topics: true,
+        api_keys: {
           select: {
             id: true,
-            encryptedKey: true,
+            encrypted_key: true,
           },
         },
       },
@@ -76,9 +76,9 @@ export async function POST(req: NextRequest) {
 
     // Check if user has paid subscription
     const hasPaidSubscription = isPaidUser(
-      user.subscriptionTier,
-      user.subscriptionStatus,
-      user.subscriptionEndsAt
+      user.subscription_tier,
+      user.subscription_status,
+      user.subscription_ends_at
     );
 
     if (!hasPaidSubscription) {
@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!user.apiKeys || user.apiKeys.length === 0) {
+    if (!user.api_keys || user.api_keys.length === 0) {
       return NextResponse.json(
         { error: 'No API key configured. Please add your Gemini API key in Settings.' },
         { status: 400 }
@@ -118,7 +118,7 @@ export async function POST(req: NextRequest) {
 
     let apiKey: string;
     try {
-      apiKey = decrypt(user.apiKeys[0].encryptedKey);
+      apiKey = decrypt(user.api_keys[0].encrypted_key);
     } catch (decryptError) {
       console.error('Decryption error:', decryptError);
       return NextResponse.json(
@@ -132,12 +132,12 @@ export async function POST(req: NextRequest) {
       niche: user.niche || undefined,
       personalization: {
         personality: user.personality || undefined,
-        systemPrompt: user.systemPrompt || undefined,
+        systemPrompt: user.system_prompt || undefined,
         bio: user.bio || undefined,
         expertise: user.expertise || undefined,
-        targetAudience: user.targetAudience || undefined,
-        writingStyle: user.writingStyle || undefined,
-        keyTopics: user.keyTopics || undefined,
+        targetAudience: user.target_audience || undefined,
+        writingStyle: user.writing_style || undefined,
+        keyTopics: user.key_topics || undefined,
       },
     };
 

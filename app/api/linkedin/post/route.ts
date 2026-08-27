@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Get user with LinkedIn credentials
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: {
         id: true,

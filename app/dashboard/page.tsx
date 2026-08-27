@@ -18,7 +18,8 @@ import {
   Layers, 
   ShieldCheck, 
   Search,
-  CheckCircle2
+  CheckCircle2,
+  Calendar
 } from 'lucide-react';
 
 interface Post {
@@ -227,6 +228,14 @@ function DashboardContent() {
 
             <div className="flex items-center gap-2">
               <Link
+                href="/schedule"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                <Calendar className="w-3.5 h-3.5 text-purple-600" />
+                <span>Schedule</span>
+              </Link>
+
+              <Link
                 href="/format"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors"
               >
@@ -403,18 +412,28 @@ function DashboardContent() {
                         </button>
                       </div>
 
-                      <button
-                        onClick={() => handlePostToLinkedIn(post)}
-                        disabled={publishingId === post.id}
-                        className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50"
-                      >
-                        {publishingId === post.id ? (
-                          <div className="spinner spinner-sm text-white" />
-                        ) : (
-                          <Share2 className="w-3 h-3" />
-                        )}
-                        <span>Post Now</span>
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handlePostToLinkedIn(post)}
+                          disabled={publishingId === post.id}
+                          className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50"
+                        >
+                          {publishingId === post.id ? (
+                            <div className="spinner spinner-sm text-white" />
+                          ) : (
+                            <Share2 className="w-3 h-3" />
+                          )}
+                          <span>Post Now</span>
+                        </button>
+
+                        <Link
+                          href={`/schedule?content=${encodeURIComponent(post.formattedContent)}&title=${encodeURIComponent(post.title || '')}`}
+                          className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/30 text-purple-600 text-xs font-bold transition-colors"
+                        >
+                          <Calendar className="w-3 h-3" />
+                          <span>Schedule</span>
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 ))}

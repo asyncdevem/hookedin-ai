@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
     const { userId, amount, reason } = addCreditsSchema.parse(body);
 
     // Verify user exists
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { id: userId },
       select: { id: true, email: true },
     });
@@ -97,7 +97,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Get user's current credits
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { id: userId },
       select: {
         id: true,

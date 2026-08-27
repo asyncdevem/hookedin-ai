@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
       try {
         const decoded = verifyToken(token);
         if (decoded) {
-          const user = await prisma.user.findUnique({
+          const user = await prisma.users.findUnique({
             where: { id: decoded.userId },
             select: { name: true }
           });

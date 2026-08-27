@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   let csv = '';
 
   if (type === 'users') {
-    const users = await prisma.user.findMany({
+    const users = await prisma.users.findMany({
       select: {
         email: true,
         name: true,

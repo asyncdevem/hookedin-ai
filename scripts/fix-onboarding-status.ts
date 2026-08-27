@@ -48,7 +48,7 @@ async function main() {
   console.log('🔍 Checking users with incomplete onboarding status...\n');
 
   // Find users who likely completed onboarding but flag is not set
-  const usersToFix = await prisma.user.findMany({
+  const usersToFix = await prisma.users.findMany({
     where: {
       onboardingCompleted: false, // Only check false, not null
       AND: [
@@ -90,7 +90,7 @@ async function main() {
   });
 
   // Update users
-  const result = await prisma.user.updateMany({
+  const result = await prisma.users.updateMany({
     where: {
       id: {
         in: usersToFix.map(u => u.id),

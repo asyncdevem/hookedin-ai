@@ -125,7 +125,7 @@ export async function GET(req: NextRequest) {
     console.log('[GitHub Callback] Checking if user exists...');
 
     // Check if user exists by email or GitHub ID
-    let user = await prisma.user.findFirst({
+    let user = await prisma.users.findFirst({
       where: {
         OR: [
           { email: primaryEmail },
@@ -164,7 +164,7 @@ export async function GET(req: NextRequest) {
       }
 
       // Update existing user with GitHub info
-      user = await prisma.user.update({
+      user = await prisma.users.update({
         where: { id: user.id },
         data: {
           githubId: String(githubUser.id),
@@ -209,7 +209,7 @@ export async function GET(req: NextRequest) {
       console.log('[GitHub Callback] Creating new user...');
       // Create new user
       isNewUser = true;
-      user = await prisma.user.create({
+      user = await prisma.users.create({
         data: {
           email: primaryEmail,
           githubId: String(githubUser.id),

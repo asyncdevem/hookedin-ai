@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     const data = createPostSchema.parse(body);
 
     // Check user subscription for saving drafts
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { id: userId },
       select: {
         subscriptionTier: true,

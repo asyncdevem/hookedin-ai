@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import ScheduleModal from '@/components/ScheduleModal';
 import { formatSelection, FormatStyle, applyUnicodeFormat } from '@/lib/unicode-formatter';
 import { 
   Bold, 
@@ -22,7 +23,8 @@ import {
   Check,
   Save,
   Share2,
-  AlertCircle
+  AlertCircle,
+  Calendar
 } from 'lucide-react';
 
 function FormatPageContent() {
@@ -41,6 +43,7 @@ function FormatPageContent() {
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [userProfile, setUserProfile] = useState<{ name?: string; avatar?: string } | null>(null);
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -302,14 +305,25 @@ function FormatPageContent() {
               </button>
 
               {isAuthenticated && (
-                <button
-                  onClick={handleSave}
-                  disabled={!content.trim()}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50"
-                >
-                  <Save className="w-4 h-4 text-purple-600" />
-                  <span>Save Draft</span>
-                </button>
+                <>
+                  <button
+                    onClick={handleSave}
+                    disabled={!content.trim()}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4 text-purple-600" />
+                    <span>Save Draft</span>
+                  </button>
+
+                  <button
+                    onClick={() => setIsScheduleModalOpen(true)}
+                    disabled={!content.trim()}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/30 text-purple-600 text-xs font-bold transition-colors disabled:opacity-50"
+                  >
+                    <Calendar className="w-4 h-4" />
+                    <span>Schedule</span>
+                  </button>
+                </>
               )}
 
               <button
@@ -540,6 +554,18 @@ function FormatPageContent() {
           </div>
         </div>
       </main>
+
+      {/* Schedule Modal */}
+      <ScheduleModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => setIsScheduleModalOpen(false)}
+        onSuccess={() => {
+          setSuccessMessage('✅ Post scheduled successfully!');
+          setIsScheduleModalOpen(false);
+        }}
+        initialContent={content}
+      />
+
       <Footer />
     </>
   );

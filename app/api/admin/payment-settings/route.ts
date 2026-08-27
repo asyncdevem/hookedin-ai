@@ -12,7 +12,7 @@ function getUserIdFromRequest(req: NextRequest): string | null {
 }
 
 async function isAdmin(userId: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({
+  const user = await prisma.users.findUnique({
     where: { id: userId },
     select: { role: true },
   });

@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Allow ngrok domain for development
+  experimental: {
+    allowedDevOrigins: ['repeated-harmless-snugness.ngrok-free.dev'],
+  },
+
   async headers() {
     return [
       {

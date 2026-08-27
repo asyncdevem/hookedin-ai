@@ -10,6 +10,7 @@ export interface SubscriptionInfo {
   isPaid: boolean;
   canAccessGenerate: boolean;
   canSaveDrafts: boolean;
+  canSchedulePosts: boolean;
   canAccessAnalytics: boolean;
   canAccessAPI: boolean;
 }
@@ -54,6 +55,7 @@ export function getSubscriptionInfo(
       isPaid: false,
       canAccessGenerate: true, // 10 one-time credits
       canSaveDrafts: false, // View only
+      canSchedulePosts: false, // No scheduling
       canAccessAnalytics: false,
       canAccessAPI: false,
     };
@@ -68,6 +70,7 @@ export function getSubscriptionInfo(
       isPaid: paid,
       canAccessGenerate: paid,
       canSaveDrafts: paid,
+      canSchedulePosts: paid, // Up to 10 posts per month
       canAccessAnalytics: false,
       canAccessAPI: false,
     };
@@ -82,6 +85,7 @@ export function getSubscriptionInfo(
       isPaid: paid,
       canAccessGenerate: paid,
       canSaveDrafts: paid,
+      canSchedulePosts: paid, // Unlimited scheduling
       canAccessAnalytics: paid,
       canAccessAPI: paid,
     };
@@ -96,6 +100,7 @@ export function getSubscriptionInfo(
       isPaid: paid,
       canAccessGenerate: paid,
       canSaveDrafts: paid,
+      canSchedulePosts: paid, // Unlimited scheduling
       canAccessAnalytics: paid,
       canAccessAPI: paid,
     };
@@ -109,6 +114,7 @@ export function getSubscriptionInfo(
     isPaid: false,
     canAccessGenerate: true,
     canSaveDrafts: false,
+    canSchedulePosts: false,
     canAccessAnalytics: false,
     canAccessAPI: false,
   };
@@ -136,7 +142,7 @@ export function getSubscriptionTierName(tier: string): string {
  * Check if user can access a feature
  */
 export function canAccessFeature(
-  feature: 'format' | 'generate' | 'saveDrafts' | 'analytics' | 'api',
+  feature: 'format' | 'generate' | 'schedule' | 'saveDrafts' | 'analytics' | 'api',
   tier: string,
   status: string,
   endsAt: Date | null
@@ -148,6 +154,8 @@ export function canAccessFeature(
       return true; // Format is free for everyone
     case 'generate':
       return info.canAccessGenerate;
+    case 'schedule':
+      return info.canSchedulePosts;
     case 'saveDrafts':
       return info.canSaveDrafts;
     case 'analytics':
@@ -156,6 +164,23 @@ export function canAccessFeature(
       return info.canAccessAPI;
     default:
       return false;
+  }
+}
+
+/**
+ * Get scheduling limit for a tier
+ */
+export function getSchedulingLimit(tier: string): number | 'unlimited' {
+  switch (tier) {
+    case 'free':
+      return 0; // No scheduling
+    case 'starter':
+      return 10; // 10 posts per month
+    case 'pro':
+    case 'business':
+      return 'unlimited';
+    default:
+      return 0;
   }
 }
 

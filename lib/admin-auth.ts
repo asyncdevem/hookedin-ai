@@ -10,7 +10,7 @@ export async function verifyAdmin(req: NextRequest): Promise<string | null> {
   const payload = verifyToken(token);
   if (!payload?.userId) return null;
 
-  const user = await prisma.user.findUnique({
+  const user = await prisma.users.findUnique({
     where: { id: payload.userId },
     select: { id: true, role: true, isActive: true },
   });

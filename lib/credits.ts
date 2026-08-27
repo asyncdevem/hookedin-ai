@@ -39,7 +39,7 @@ export async function checkCredits(
   userId: string,
   operation: keyof typeof CREDIT_COSTS
 ): Promise<CreditCheckResult> {
-  const user = await prisma.user.findUnique({
+  const user = await prisma.users.findUnique({
     where: { id: userId },
     select: {
       creditsRemaining: true,

@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
     subscriptionEndDate.setMonth(subscriptionEndDate.getMonth() + coupon.durationMonths);
 
     // Apply coupon - grant access
-    const user = await prisma.user.update({
+    const user = await prisma.users.update({
       where: { id: decoded.userId },
       data: {
         subscriptionTier: coupon.tier,

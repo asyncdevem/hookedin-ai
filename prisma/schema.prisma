@@ -1,9 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -12,274 +6,259 @@ datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id                    String    @id @default(uuid())
-  email                 String    @unique
-  password              String?
-  name                  String?
-  niche                 String?
-  defaultTone           String?   @map("default_tone")
-  role                  String    @default("user")
-  isActive              Boolean   @default(true) @map("is_active")
-  lastLoginAt           DateTime? @map("last_login_at")
-  subscriptionTier      String    @default("free") @map("subscription_tier")
-  subscriptionStatus    String    @default("inactive") @map("subscription_status")
-  subscriptionEndsAt    DateTime? @map("subscription_ends_at")
-  stripeCustomerId      String?   @map("stripe_customer_id")
-  stripeSubscriptionId  String?   @map("stripe_subscription_id")
-  
-  // Credits system
-  creditsRemaining      Int?      @default(0) @map("credits_remaining")
-  creditsTotal          Int?      @default(0) @map("credits_total")
-  creditsResetDate      DateTime? @map("credits_reset_date")
-  subscriptionStartDate DateTime? @map("subscription_start_date")
-  subscriptionEndDate   DateTime? @map("subscription_end_date")
-  
-  // Free trial management
-  trialEndsAt           DateTime? @map("trial_ends_at")
-  trialGrantedBy        String?   @map("trial_granted_by") // Admin user ID who granted trial
-  trialGrantedAt        DateTime? @map("trial_granted_at")
-  usedCouponCode        String?   @map("used_coupon_code") // Track which coupon was used
+model activity_logs {
+  id         String   @id
+  user_id    String
+  action     String
+  metadata   String?
+  ip_address String?
+  user_agent String?
+  created_at DateTime @default(now())
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
-  // Email verification
-  emailVerified         Boolean   @default(false) @map("email_verified")
-  verificationToken     String?   @unique @map("verification_token")
-  verificationTokenExpiry DateTime? @map("verification_token_expiry")
-  
-  // Password reset
-  resetToken            String?   @unique @map("reset_token")
-  resetTokenExpiry      DateTime? @map("reset_token_expiry")
-
-  // Account setup tracking
-  onboardingCompleted   Boolean   @default(false) @map("onboarding_completed")
-  
-  // AI Personalization settings
-  personality           String?   // thought_leader, storyteller, educator, etc.
-  systemPrompt          String?   @map("system_prompt") @db.Text
-  bio                   String?   @db.Text
-  expertise             String?   // Comma-separated areas of expertise
-  targetAudience        String?   @map("target_audience")
-  writingStyle          String?   @map("writing_style") @db.Text
-  keyTopics             String?   @map("key_topics") @db.Text
-  
-  // OAuth fields
-  githubId              String?   @unique @map("github_id")
-  linkedinId            String?   @unique @map("linkedin_id")
-  linkedinAccessToken   String?   @map("linkedin_access_token")
-  linkedinRefreshToken  String?   @map("linkedin_refresh_token")
-  linkedinTokenExpiry   DateTime? @map("linkedin_token_expiry")
-  avatar                String?
-  
-  createdAt             DateTime  @default(now()) @map("created_at")
-  updatedAt             DateTime  @updatedAt @map("updated_at")
-  
-  apiKeys               ApiKey[]
-  posts                 Post[]
-  activityLogs          ActivityLog[]
-  blogs                 Blog[]
-  paymentProofs         PaymentProof[]
-  reviewedPayments      PaymentProof[] @relation("ReviewedPayments")
-  linkedinOrganizations LinkedInOrganization[]
-  grantedTrials         User[] @relation("TrialGranter")
-  trialGranter          User? @relation("TrialGranter", fields: [trialGrantedBy], references: [id], onDelete: SetNull)
-  usedCoupons           CouponUsage[]
-  createdCoupons        Coupon[] @relation("CouponCreator")
-  
-  @@index([subscriptionTier])
-  @@index([creditsResetDate])
-  @@map("users")
-}
-
-model ApiKey {
-  id            String   @id @default(uuid())
-  userId        String   @map("user_id")
-  provider      String   @default("gemini")
-  encryptedKey  String   @map("encrypted_key")
-  createdAt     DateTime @default(now()) @map("created_at")
-  
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  @@map("api_keys")
-}
-
-model Post {
-  id                String   @id @default(uuid())
-  userId            String   @map("user_id")
-  title             String?
-  rawContent        String   @map("raw_content") @db.Text
-  formattedContent  String   @map("formatted_content") @db.Text
-  postType          String?  @map("post_type")
-  tone              String?
-  
-  // Media attachments
-  hasMedia          Boolean  @default(false) @map("has_media")
-  mediaType         String?  @map("media_type") // image, video, document, article
-  mediaUrl          String?  @map("media_url") @db.Text
-  mediaTitle        String?  @map("media_title")
-  mediaDescription  String?  @map("media_description") @db.Text
-  mediaThumbnail    String?  @map("media_thumbnail") @db.Text
-  
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
-  
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  @@map("posts")
-}
-
-model ActivityLog {
-  id          String   @id @default(uuid())
-  userId      String   @map("user_id")
-  action      String
-  metadata    String?  @db.Text
-  ipAddress   String?  @map("ip_address")
-  userAgent   String?  @map("user_agent")
-  createdAt   DateTime @default(now()) @map("created_at")
-  
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  @@index([userId])
   @@index([action])
-  @@index([createdAt])
-  @@map("activity_logs")
+  @@index([created_at])
+  @@index([user_id])
 }
 
-model Blog {
-  id          String   @id @default(uuid())
+model api_keys {
+  id            String   @id
+  user_id       String
+  provider      String   @default("gemini")
+  encrypted_key String
+  created_at    DateTime @default(now())
+  users         users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model blogs {
+  id          String   @id
   title       String
   slug        String   @unique
-  excerpt     String   @db.Text
-  content     String   @db.Text
-  coverImage  Bytes?   @map("cover_image")
-  imageType   String?  @map("image_type")
-  authorId    String   @map("author_id")
+  excerpt     String
+  content     String
+  cover_image Bytes?
+  image_type  String?
+  author_id   String
   published   Boolean  @default(false)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  
-  author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  
-  @@index([slug])
+  created_at  DateTime @default(now())
+  updated_at  DateTime
+  users       users    @relation(fields: [author_id], references: [id], onDelete: Cascade)
+
   @@index([published])
-  @@map("blogs")
+  @@index([slug])
 }
 
-model PaymentProof {
-  id                String   @id @default(uuid())
-  userId            String   @map("user_id")
-  amount            Float
-  currency          String   @default("USD")
-  paymentMethod     String   @map("payment_method")
-  transactionId     String?  @map("transaction_id")
-  proofImage        Bytes    @map("proof_image")
-  imageType         String   @map("image_type")
-  notes             String?  @db.Text
-  status            String   @default("pending") // pending, approved, rejected
-  adminComment      String?  @map("admin_comment") @db.Text
-  reviewedBy        String?  @map("reviewed_by")
-  reviewedAt        DateTime? @map("reviewed_at")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
-  
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  reviewer          User?    @relation("ReviewedPayments", fields: [reviewedBy], references: [id], onDelete: SetNull)
-  
-  @@index([userId])
+model coupon_usages {
+  id        String   @id
+  coupon_id String
+  user_id   String
+  used_at   DateTime @default(now())
+  coupons   coupons  @relation(fields: [coupon_id], references: [id], onDelete: Cascade)
+  users     users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([coupon_id, user_id])
+  @@index([coupon_id])
+  @@index([user_id])
+}
+
+model coupons {
+  id              String          @id
+  code            String          @unique
+  description     String?
+  discountType    String          @default("free_access")
+  discountValue   Float?
+  tier            String
+  duration_months Int             @default(1)
+  max_uses        Int?
+  used_count      Int             @default(0)
+  is_active       Boolean         @default(true)
+  expires_at      DateTime?
+  created_by      String
+  created_at      DateTime        @default(now())
+  updated_at      DateTime
+  coupon_usages   coupon_usages[]
+  users           users           @relation(fields: [created_by], references: [id], onDelete: Cascade)
+
+  @@index([code])
+  @@index([expires_at])
+  @@index([is_active])
+}
+
+model linkedin_organizations {
+  id              String   @id
+  user_id         String
+  organization_id String
+  name            String
+  vanity_name     String?
+  logo_url        String?
+  role            String?
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime
+  users           users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, organization_id])
+  @@index([user_id])
+}
+
+model payment_proofs {
+  id                                      String    @id
+  user_id                                 String
+  amount                                  Float
+  currency                                String    @default("USD")
+  payment_method                          String
+  transaction_id                          String?
+  proof_image                             Bytes
+  image_type                              String
+  notes                                   String?
+  status                                  String    @default("pending")
+  admin_comment                           String?
+  reviewed_by                             String?
+  reviewed_at                             DateTime?
+  created_at                              DateTime  @default(now())
+  updated_at                              DateTime
+  users_payment_proofs_reviewed_byTousers users?    @relation("payment_proofs_reviewed_byTousers", fields: [reviewed_by], references: [id])
+  users_payment_proofs_user_idTousers     users     @relation("payment_proofs_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade)
+
   @@index([status])
-  @@map("payment_proofs")
+  @@index([user_id])
 }
 
-model LinkedInOrganization {
-  id              String   @id @default(uuid())
-  userId          String   @map("user_id")
-  organizationId  String   @map("organization_id") // LinkedIn organization URN
-  name            String   // Organization name
-  vanityName      String?  @map("vanity_name") // LinkedIn vanity name
-  logoUrl         String?  @map("logo_url")
-  role            String?  // User's role in the organization (admin, editor, etc.)
-  isActive        Boolean  @default(true) @map("is_active")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
-  
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  @@unique([userId, organizationId])
-  @@index([userId])
-  @@map("linkedin_organizations")
-}
-
-model PaymentSettings {
-  id                  String   @id @default(uuid())
-  bankName            String   @map("bank_name")
-  accountHolderName   String   @map("account_holder_name")
+model payment_settings {
+  id                  String   @id
+  bank_name           String
+  account_holder_name String
   iban                String?
-  swiftBic            String?  @map("swift_bic")
-  accountNumber       String?  @map("account_number")
-  routingNumber       String?  @map("routing_number")
+  swift_bic           String?
+  account_number      String?
+  routing_number      String?
   country             String
   currency            String   @default("USD")
-  paypalEmail         String?  @map("paypal_email")
-  upiId               String?  @map("upi_id")
-  additionalInfo      String?  @map("additional_info") @db.Text
-  isActive            Boolean  @default(true) @map("is_active")
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
-  
-  @@map("payment_settings")
+  paypal_email        String?
+  upi_id              String?
+  additional_info     String?
+  is_active           Boolean  @default(true)
+  created_at          DateTime @default(now())
+  updated_at          DateTime
 }
 
-// Dynamic pricing configuration
-model PricingConfig {
-  id              String   @id @default(uuid())
-  tier            String   @unique // free, starter, pro, business
-  price           Float    // Monthly price in USD
-  credits         Int      // Credits per month
-  isActive        Boolean  @default(true) @map("is_active")
-  updatedBy       String?  @map("updated_by") // Admin who last updated
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
-  
-  @@map("pricing_config")
+model posts {
+  id                String   @id
+  user_id           String
+  title             String?
+  raw_content       String
+  formatted_content String
+  post_type         String?
+  tone              String?
+  created_at        DateTime @default(now())
+  updated_at        DateTime
+  has_media         Boolean  @default(false)
+  media_description String?
+  media_thumbnail   String?
+  media_title       String?
+  media_type        String?
+  media_url         String?
+  users             users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
 }
 
-// Coupon codes for bypassing payment (beta access)
-model Coupon {
-  id              String   @id @default(uuid())
-  code            String   @unique // e.g., "BETA2024", "EARLYBIRD"
-  description     String?  @db.Text
-  discountType    String   @default("free_access") // free_access, percentage, fixed_amount
-  discountValue   Float?   // For percentage or fixed amount discounts
-  tier            String   // Which tier this coupon grants: starter, pro, business
-  durationMonths  Int      @default(1) @map("duration_months") // How many months of access
-  maxUses         Int?     @map("max_uses") // null = unlimited
-  usedCount       Int      @default(0) @map("used_count")
-  isActive        Boolean  @default(true) @map("is_active")
-  expiresAt       DateTime? @map("expires_at")
-  createdBy       String   @map("created_by") // Admin user ID
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
-  
-  creator         User     @relation("CouponCreator", fields: [createdBy], references: [id], onDelete: Cascade)
-  usages          CouponUsage[]
-  
-  @@index([code])
-  @@index([isActive])
-  @@index([expiresAt])
-  @@map("coupons")
+model pricing_config {
+  id         String   @id
+  tier       String   @unique
+  price      Float
+  credits    Int
+  is_active  Boolean  @default(true)
+  updated_by String?
+  created_at DateTime @default(now())
+  updated_at DateTime
 }
 
-// Track coupon usage
-model CouponUsage {
-  id              String   @id @default(uuid())
-  couponId        String   @map("coupon_id")
-  userId          String   @map("user_id")
-  usedAt          DateTime @default(now()) @map("used_at")
-  
-  coupon          Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  @@unique([couponId, userId]) // User can only use a coupon once
-  @@index([userId])
-  @@index([couponId])
-  @@map("coupon_usages")
+model scheduled_posts {
+  id                 String   @id
+  user_id            String
+  post_content       String
+  scheduled_for      DateTime
+  status             String   @default("pending")
+  linkedin_post_id   String?
+  error_message      String?
+  created_at         DateTime @default(now())
+  updated_at         DateTime
+  organization_id    String?
+  organization_name  String?
+  post_as_page       Boolean  @default(false)
+  has_media          Boolean  @default(false)
+  media_description  String?
+  media_thumbnail    String?
+  media_title        String?
+  media_type         String?
+  media_url          String?
+  qstash_message_id  String?  @unique
+  qstash_schedule_id String?
+  users              users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([qstash_message_id])
+  @@index([scheduled_for])
+  @@index([status])
+  @@index([user_id])
+}
+
+model users {
+  id                                               String                   @id
+  email                                            String                   @unique
+  password                                         String?
+  name                                             String?
+  niche                                            String?
+  default_tone                                     String?
+  role                                             String                   @default("user")
+  is_active                                        Boolean                  @default(true)
+  last_login_at                                    DateTime?
+  created_at                                       DateTime                 @default(now())
+  updated_at                                       DateTime
+  github_id                                        String?                  @unique
+  linkedin_id                                      String?                  @unique
+  linkedin_access_token                            String?
+  linkedin_refresh_token                           String?
+  linkedin_token_expiry                            DateTime?
+  avatar                                           String?
+  subscription_tier                                String                   @default("free")
+  subscription_status                              String                   @default("inactive")
+  subscription_ends_at                             DateTime?
+  stripe_customer_id                               String?
+  stripe_subscription_id                           String?
+  bio                                              String?
+  credits_remaining                                Int?                     @default(0)
+  credits_reset_date                               DateTime?
+  credits_total                                    Int?                     @default(0)
+  expertise                                        String?
+  key_topics                                       String?
+  personality                                      String?
+  subscription_end_date                            DateTime?
+  subscription_start_date                          DateTime?
+  system_prompt                                    String?
+  target_audience                                  String?
+  writing_style                                    String?
+  trial_ends_at                                    DateTime?
+  trial_granted_at                                 DateTime?
+  trial_granted_by                                 String?
+  used_coupon_code                                 String?
+  email_verified                                   Boolean                  @default(false)
+  verification_token                               String?                  @unique
+  verification_token_expiry                        DateTime?
+  onboarding_completed                             Boolean                  @default(false)
+  reset_token                                      String?                  @unique
+  reset_token_expiry                               DateTime?
+  activity_logs                                    activity_logs[]
+  api_keys                                         api_keys[]
+  blogs                                            blogs[]
+  coupon_usages                                    coupon_usages[]
+  coupons                                          coupons[]
+  linkedin_organizations                           linkedin_organizations[]
+  payment_proofs_payment_proofs_reviewed_byTousers payment_proofs[]         @relation("payment_proofs_reviewed_byTousers")
+  payment_proofs_payment_proofs_user_idTousers     payment_proofs[]         @relation("payment_proofs_user_idTousers")
+  posts                                            posts[]
+  scheduled_posts                                  scheduled_posts[]
+  users                                            users?                   @relation("usersTousers", fields: [trial_granted_by], references: [id])
+  other_users                                      users[]                  @relation("usersTousers")
+
+  @@index([credits_reset_date])
+  @@index([subscription_tier])
 }

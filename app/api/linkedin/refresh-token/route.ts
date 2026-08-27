@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Get user with LinkedIn credentials
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: {
         id: true,
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
     const tokenExpiry = new Date(Date.now() + (tokenData.expires_in * 1000));
 
     // Update user with new tokens
-    await prisma.user.update({
+    await prisma.users.update({
       where: { id: user.id },
       data: {
         linkedinAccessToken: tokenData.access_token,

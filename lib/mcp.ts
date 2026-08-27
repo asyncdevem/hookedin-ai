@@ -129,7 +129,7 @@ export async function handleMCPToolCall(
         let personalization: any = undefined;
 
         if (userId) {
-          const user = await prisma.user.findUnique({
+          const user = await prisma.users.findUnique({
             where: { id: userId },
             select: {
               id: true,
@@ -300,7 +300,7 @@ export async function handleMCPToolCall(
           };
         }
 
-        const user = await prisma.user.findUnique({
+        const user = await prisma.users.findUnique({
           where: { id: userId },
           select: {
             id: true,

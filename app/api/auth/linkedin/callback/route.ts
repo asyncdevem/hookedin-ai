@@ -82,7 +82,7 @@ export async function GET(req: NextRequest) {
 
     console.log('[LinkedIn Callback] Checking if user exists...');
     // Check if user exists by email or LinkedIn ID
-    let user = await prisma.user.findFirst({
+    let user = await prisma.users.findFirst({
       where: {
         OR: [
           { email: linkedinUser.email },
@@ -124,7 +124,7 @@ export async function GET(req: NextRequest) {
       
       // Update existing user with LinkedIn info
       // Also mark email as verified (LinkedIn already verified it)
-      user = await prisma.user.update({
+      user = await prisma.users.update({
         where: { id: user.id },
         data: {
           linkedinId: linkedinUser.sub,
@@ -174,7 +174,7 @@ export async function GET(req: NextRequest) {
       console.log('[LinkedIn Callback] Creating new user...');
       // Create new user
       isNewUser = true;
-      user = await prisma.user.create({
+      user = await prisma.users.create({
         data: {
           email: linkedinUser.email,
           linkedinId: linkedinUser.sub,

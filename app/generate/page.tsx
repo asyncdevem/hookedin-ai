@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
-import { Sparkles, Copy, Check, Save, Share2, Type, AlertCircle, Zap, ShieldAlert } from 'lucide-react';
+import ScheduleModal from '@/components/ScheduleModal';
+import { Sparkles, Copy, Check, Save, Share2, Type, AlertCircle, Zap, ShieldAlert, Calendar } from 'lucide-react';
 
 const POST_TYPES = [
   { id: 'educational', label: 'Educational', desc: 'Step-by-step guides & frameworks' },
@@ -45,6 +46,7 @@ export default function GeneratePage() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isPostingLinkedIn, setIsPostingLinkedIn] = useState(false);
   const [userProfile, setUserProfile] = useState<{ name?: string; avatar?: string } | null>(null);
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -401,7 +403,7 @@ export default function GeneratePage() {
                     </div>
 
                     {/* Action Bar */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
                       <button
                         onClick={handleCopy}
                         className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
@@ -424,6 +426,14 @@ export default function GeneratePage() {
                       >
                         <Save className="w-3.5 h-3.5 text-purple-600" />
                         <span>Save Draft</span>
+                      </button>
+
+                      <button
+                        onClick={() => setIsScheduleModalOpen(true)}
+                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/30 text-purple-600 text-xs font-bold transition-colors"
+                      >
+                        <Calendar className="w-3.5 h-3.5" />
+                        <span>Schedule</span>
                       </button>
 
                       <button
@@ -454,6 +464,17 @@ export default function GeneratePage() {
           </div>
         </div>
       </main>
+
+      {/* Schedule Modal */}
+      <ScheduleModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => setIsScheduleModalOpen(false)}
+        onSuccess={() => {
+          setSuccessMessage('✅ Post scheduled successfully!');
+          setIsScheduleModalOpen(false);
+        }}
+        initialContent={formattedContent}
+      />
 
       {/* Paywall Modal */}
       {showPaywall && (
