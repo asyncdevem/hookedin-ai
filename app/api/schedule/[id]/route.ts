@@ -43,13 +43,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Only allow deleting pending or failed posts
-    if (post.status !== 'pending' && post.status !== 'failed') {
-      return NextResponse.json(
-        { error: 'Can only delete pending or failed posts' },
-        { status: 400 }
-      );
-    }
+    // Allow deleting any scheduled post (pending, failed, or posted)
+    // Note: Deleting a posted post only removes it from our database,
+    // the LinkedIn post itself will remain on LinkedIn
 
     // If there's a QStash message ID, we can't cancel it (messages are fire-and-forget)
     // But we delete from our database which prevents the webhook from processing it

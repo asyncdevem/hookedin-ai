@@ -20,9 +20,9 @@ export async function GET(req: NextRequest) {
   const activities = await prisma.activity_logs.findMany({
     where,
     take: limit,
-    orderBy: { createdAt: 'desc' },
+    orderBy: { created_at: 'desc' },
     include: {
-      user: {
+      users: {
         select: {
           email: true,
           name: true,

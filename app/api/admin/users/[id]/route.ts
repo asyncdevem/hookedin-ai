@@ -35,9 +35,9 @@ export async function GET(
         select: {
           id: true,
           title: true,
-          createdAt: true,
+          created_at: true,
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { created_at: 'desc' },
         take: 10,
       },
       apiKeys: {
@@ -51,9 +51,9 @@ export async function GET(
         select: {
           id: true,
           action: true,
-          createdAt: true,
+          created_at: true,
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { created_at: 'desc' },
         take: 20,
       },
     },

@@ -7,6 +7,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import DraftPostModal from '@/components/DraftPostModal';
 import ScheduleModal from '@/components/ScheduleModal';
+import DeletePostModal from '@/components/DeletePostModal';
 import { 
   Sparkles, 
   Type, 
@@ -55,6 +56,10 @@ function DashboardContent() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [deletingScheduledId, setDeletingScheduledId] = useState<string | null>(null);
+  
+  // Delete modal state for scheduled posts
+  const [showScheduledDeleteModal, setShowScheduledDeleteModal] = useState(false);
+  const [postToDeleteScheduled, setPostToDeleteScheduled] = useState<Post | null>(null);
   
   // Draft modal
   const [isDraftModalOpen, setIsDraftModalOpen] = useState(false);
@@ -177,22 +182,32 @@ function DashboardContent() {
     }
   };
 
-  const handleDeleteScheduledPost = async (postId: string) => {
-    if (!confirm('Are you sure you want to delete this scheduled post?')) {
+  const handleDeleteScheduledPost = async (post: Post) => {
+    // If post is posted, show the delete modal with options
+    if (post.status === 'posted') {
+      setPostToDeleteScheduled(post);
+      setShowScheduledDeleteModal(true);
       return;
     }
 
-    setDeletingScheduledId(postId);
+    // For pending/failed posts, use simple confirmation
+    const confirmMessage = 'Are you sure you want to delete this scheduled post?';
+    
+    if (!confirm(confirmMessage)) {
+      return;
+    }
+
+    setDeletingScheduledId(post.id);
     const token = localStorage.getItem('token');
     
     try {
-      const res = await fetch(`/api/schedule/${postId}`, {
+      const res = await fetch(`/api/schedule/${post.id}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` },
       });
 
       if (res.ok) {
-        setPosts(posts.filter((p) => p.id !== postId));
+        setPosts(posts.filter((p) => p.id !== post.id));
         showToast('Scheduled post deleted successfully');
       } else {
         const data = await res.json();
@@ -200,6 +215,77 @@ function DashboardContent() {
       }
     } catch {
       showToast('Failed to delete scheduled post');
+    } finally {
+      setDeletingScheduledId(null);
+    }
+  };
+
+  const handleDeletePostedPost = async (deleteFrom: 'hookedin' | 'linkedin' | 'both') => {
+    if (!postToDeleteScheduled) return;
+
+    const token = localStorage.getItem('token');
+    setDeletingScheduledId(postToDeleteScheduled.id);
+
+    try {
+      // Delete from LinkedIn
+      if (deleteFrom === 'linkedin' || deleteFrom === 'both') {
+        if (postToDeleteScheduled.linkedinPostId) {
+          const linkedinRes = await fetch('/api/linkedin/delete', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              linkedinPostId: postToDeleteScheduled.linkedinPostId,
+            }),
+          });
+
+          const linkedinData = await linkedinRes.json();
+          
+          if (!linkedinRes.ok && !linkedinData.warning) {
+            showToast(linkedinData.error || 'Failed to delete from LinkedIn');
+            setDeletingScheduledId(null);
+            return;
+          }
+
+          if (linkedinData.warning) {
+            showToast('⚠️ Post already deleted from LinkedIn');
+          }
+        }
+      }
+
+      // Delete from HookedIn database
+      if (deleteFrom === 'hookedin' || deleteFrom === 'both') {
+        const res = await fetch(`/api/schedule/${postToDeleteScheduled.id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+
+        if (res.ok) {
+          setPosts(posts.filter((p) => p.id !== postToDeleteScheduled.id));
+        } else {
+          const data = await res.json();
+          showToast(data.error || 'Failed to delete from HookedIn');
+          setDeletingScheduledId(null);
+          return;
+        }
+      }
+
+      // Success message
+      if (deleteFrom === 'both') {
+        showToast('✅ Post deleted from both LinkedIn and HookedIn');
+      } else if (deleteFrom === 'linkedin') {
+        showToast('✅ Post deleted from LinkedIn');
+      } else {
+        showToast('✅ Record removed from HookedIn');
+      }
+
+      setShowScheduledDeleteModal(false);
+      setPostToDeleteScheduled(null);
+    } catch (error) {
+      console.error('Delete error:', error);
+      showToast('Failed to delete post');
     } finally {
       setDeletingScheduledId(null);
     }
@@ -526,7 +612,7 @@ function DashboardContent() {
                               <span>Edit</span>
                             </button>
                             <button
-                              onClick={() => handleDeleteScheduledPost(post.id)}
+                              onClick={() => handleDeleteScheduledPost(post)}
                               disabled={deletingScheduledId === post.id}
                               className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 text-xs font-bold transition-colors disabled:opacity-50"
                             >
@@ -539,16 +625,33 @@ function DashboardContent() {
                             </button>
                           </>
                         )}
-                        {post.source === 'scheduled' && post.status === 'posted' && post.linkedinPostId && (
-                          <a
-                            href={`https://www.linkedin.com/feed/update/${post.linkedinPostId}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors"
-                          >
-                            <Share2 className="w-3 h-3" />
-                            <span>View on LinkedIn</span>
-                          </a>
+                        {post.source === 'scheduled' && post.status === 'posted' && (
+                          <>
+                            {post.linkedinPostId && (
+                              <a
+                                href={`https://www.linkedin.com/feed/update/${post.linkedinPostId}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors"
+                              >
+                                <Share2 className="w-3 h-3" />
+                                <span>View on LinkedIn</span>
+                              </a>
+                            )}
+                            <button
+                              onClick={() => handleDeleteScheduledPost(post)}
+                              disabled={deletingScheduledId === post.id}
+                              className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 text-xs font-bold transition-colors disabled:opacity-50"
+                              title="Delete options"
+                            >
+                              {deletingScheduledId === post.id ? (
+                                <div className="w-3 h-3 border-2 border-rose-600 border-t-transparent rounded-full animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3 h-3" />
+                              )}
+                              <span>Delete</span>
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
@@ -614,6 +717,20 @@ function DashboardContent() {
         initialContent={editingScheduledPost?.content}
         editingPostId={editingScheduledPost?.id}
       />
+
+      {/* Delete Post Modal */}
+      {showScheduledDeleteModal && postToDeleteScheduled && (
+        <DeletePostModal
+          isOpen={showScheduledDeleteModal}
+          onClose={() => {
+            setShowScheduledDeleteModal(false);
+            setPostToDeleteScheduled(null);
+          }}
+          onDelete={handleDeletePostedPost}
+          postContent={postToDeleteScheduled.formattedContent}
+          linkedinPostId={postToDeleteScheduled.linkedinPostId}
+        />
+      )}
 
       <Footer />
     </>

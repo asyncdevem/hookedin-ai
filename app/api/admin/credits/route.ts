@@ -125,7 +125,7 @@ export async function GET(req: NextRequest) {
           in: ['credit_deducted', 'credit_added', 'credits_reset'],
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { created_at: 'desc' },
       take: 50,
     });
 

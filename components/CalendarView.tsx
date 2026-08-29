@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, Clock, Building2, User, X, Plus, Trash2, Edit3 } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Clock, Building2, User, X, Plus, Trash2, Edit3, ExternalLink } from 'lucide-react';
+import DeletePostModal from './DeletePostModal';
 
 interface ScheduledPost {
   id: string;
@@ -33,6 +34,10 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
   const [selectedDayPosts, setSelectedDayPosts] = useState<ScheduledPost[]>([]);
   const [popoverPosition, setPopoverPosition] = useState({ top: 0, left: 0 });
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  
+  // Delete modal state
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [postToDelete, setPostToDelete] = useState<ScheduledPost | null>(null);
 
   // Debug popover state
   useEffect(() => {
@@ -99,18 +104,26 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
   };
 
   // Delete handler
-  const handleDeletePost = async (postId: string, e: React.MouseEvent) => {
+  const handleDeletePost = async (post: ScheduledPost, e: React.MouseEvent) => {
     e.stopPropagation();
     
+    // If post is posted, show the delete modal with options
+    if (post.status === 'posted') {
+      setPostToDelete(post);
+      setShowDeleteModal(true);
+      return;
+    }
+
+    // For pending/failed posts, use simple confirmation
     if (!confirm('Are you sure you want to delete this scheduled post?')) {
       return;
     }
 
-    setDeletingId(postId);
+    setDeletingId(post.id);
     
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`/api/schedule/${postId}`, {
+      const response = await fetch(`/api/schedule/${post.id}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -121,13 +134,13 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
         // Refresh posts list
         await fetchScheduledPosts();
         // Update popover posts
-        setSelectedDayPosts(prev => prev.filter(p => p.id !== postId));
+        setSelectedDayPosts(prev => prev.filter(p => p.id !== post.id));
         // If no posts left, close popover
         if (selectedDayPosts.length <= 1) {
           setShowDayPopover(false);
         }
         if (onDeletePost) {
-          onDeletePost(postId);
+          onDeletePost(post.id);
         }
       } else {
         const data = await response.json();
@@ -135,6 +148,74 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
       }
     } catch (error) {
       console.error('Error deleting post:', error);
+      alert('Failed to delete post');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleDeletePostedPost = async (deleteFrom: 'hookedin' | 'linkedin' | 'both') => {
+    if (!postToDelete) return;
+
+    const token = localStorage.getItem('token');
+    setDeletingId(postToDelete.id);
+
+    try {
+      // Delete from LinkedIn
+      if (deleteFrom === 'linkedin' || deleteFrom === 'both') {
+        if (postToDelete.linkedinPostId) {
+          const linkedinRes = await fetch('/api/linkedin/delete', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              linkedinPostId: postToDelete.linkedinPostId,
+            }),
+          });
+
+          const linkedinData = await linkedinRes.json();
+          
+          if (!linkedinRes.ok && !linkedinData.warning) {
+            alert(linkedinData.error || 'Failed to delete from LinkedIn');
+            setDeletingId(null);
+            return;
+          }
+        }
+      }
+
+      // Delete from HookedIn database
+      if (deleteFrom === 'hookedin' || deleteFrom === 'both') {
+        const res = await fetch(`/api/schedule/${postToDelete.id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+
+        if (res.ok) {
+          // Refresh posts list
+          await fetchScheduledPosts();
+          // Update popover posts
+          setSelectedDayPosts(prev => prev.filter(p => p.id !== postToDelete.id));
+          // If no posts left, close popover
+          if (selectedDayPosts.length <= 1) {
+            setShowDayPopover(false);
+          }
+          if (onDeletePost) {
+            onDeletePost(postToDelete.id);
+          }
+        } else {
+          const data = await res.json();
+          alert(data.error || 'Failed to delete from HookedIn');
+          setDeletingId(null);
+          return;
+        }
+      }
+
+      setShowDeleteModal(false);
+      setPostToDelete(null);
+    } catch (error) {
+      console.error('Delete error:', error);
       alert('Failed to delete post');
     } finally {
       setDeletingId(null);
@@ -556,7 +637,7 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
                           📷 Has media
                         </span>
                       )}
-                      {post.status === 'pending' && (
+                      {(post.status === 'pending' || post.status === 'failed') && (
                         <div className="flex items-center gap-1 ml-auto">
                           <button
                             onClick={(e) => {
@@ -572,10 +653,38 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
                             <Edit3 size={14} />
                           </button>
                           <button
-                            onClick={(e) => handleDeletePost(post.id, e)}
+                            onClick={(e) => handleDeletePost(post, e)}
                             disabled={deletingId === post.id}
                             className="p-1.5 hover:bg-red-100 dark:hover:bg-red-900/30 rounded text-red-600 dark:text-red-400 transition-colors disabled:opacity-50"
                             title="Delete"
+                          >
+                            {deletingId === post.id ? (
+                              <div className="w-3.5 h-3.5 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
+                            ) : (
+                              <Trash2 size={14} />
+                            )}
+                          </button>
+                        </div>
+                      )}
+                      {post.status === 'posted' && (
+                        <div className="flex items-center gap-1 ml-auto">
+                          {post.linkedinPostId && (
+                            <a
+                              href={`https://www.linkedin.com/feed/update/${post.linkedinPostId}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="p-1.5 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded text-blue-600 dark:text-blue-400 transition-colors"
+                              title="View on LinkedIn"
+                            >
+                              <ExternalLink size={14} />
+                            </a>
+                          )}
+                          <button
+                            onClick={(e) => handleDeletePost(post, e)}
+                            disabled={deletingId === post.id}
+                            className="p-1.5 hover:bg-red-100 dark:hover:bg-red-900/30 rounded text-red-600 dark:text-red-400 transition-colors disabled:opacity-50"
+                            title="Delete from database (LinkedIn post will remain)"
                           >
                             {deletingId === post.id ? (
                               <div className="w-3.5 h-3.5 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
@@ -608,6 +717,20 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
             </div>
           </div>
         </>
+      )}
+
+      {/* Delete Post Modal */}
+      {showDeleteModal && postToDelete && (
+        <DeletePostModal
+          isOpen={showDeleteModal}
+          onClose={() => {
+            setShowDeleteModal(false);
+            setPostToDelete(null);
+          }}
+          onDelete={handleDeletePostedPost}
+          postContent={postToDelete.postContent}
+          linkedinPostId={postToDelete.linkedinPostId}
+        />
       )}
     </div>
   );

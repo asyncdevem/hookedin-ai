@@ -40,9 +40,9 @@ export async function GET(req: NextRequest) {
     prisma.blog.count({ where: { published: true } }),
     prisma.activity_logs.findMany({
       take: 50,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { created_at: 'desc' },
       include: {
-        user: {
+        users: {
           select: {
             email: true,
             name: true,
