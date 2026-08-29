@@ -38,3 +38,4 @@ export async function GET(req: NextRequest) {
   console.log('[LinkedIn OAuth] Redirecting to LinkedIn:', linkedinAuthUrl.substring(0, 100) + '...');
   return NextResponse.redirect(linkedinAuthUrl);
 }
+

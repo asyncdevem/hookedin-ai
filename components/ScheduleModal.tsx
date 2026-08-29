@@ -16,6 +16,7 @@ interface ScheduleModalProps {
   onSuccess?: () => void;
   initialDate?: Date;
   initialContent?: string;
+  editingPostId?: string;
 }
 
 type CreationMode = 'write' | 'ai';
@@ -26,6 +27,7 @@ export default function ScheduleModal({
   onSuccess,
   initialDate,
   initialContent = '',
+  editingPostId,
 }: ScheduleModalProps) {
   const [mode, setMode] = useState<CreationMode>('write');
   const [title, setTitle] = useState('');
@@ -182,8 +184,46 @@ export default function ScheduleModal({
       setLoading(true);
       const token = localStorage.getItem('token');
 
-      const response = await fetch('/api/schedule/create', {
-        method: 'POST',
+      // Upload media file if present
+      let mediaUrl = '';
+      let uploadedMediaType = '';
+
+      if (mediaFile) {
+        setError('Uploading media...');
+        
+        const formData = new FormData();
+        formData.append('file', mediaFile);
+
+        const uploadResponse = await fetch('/api/media/upload', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+          body: formData,
+        });
+
+        if (!uploadResponse.ok) {
+          const uploadError = await uploadResponse.json();
+          setError(uploadError.error || 'Failed to upload media');
+          setLoading(false);
+          return;
+        }
+
+        const uploadData = await uploadResponse.json();
+        mediaUrl = uploadData.url;
+        uploadedMediaType = uploadData.type;
+        setError(''); // Clear upload message
+      }
+
+      // If editing, use PATCH endpoint, otherwise use POST
+      const url = editingPostId 
+        ? `/api/schedule/${editingPostId}`
+        : '/api/schedule/create';
+      
+      const method = editingPostId ? 'PATCH' : 'POST';
+
+      const response = await fetch(url, {
+        method,
         headers: { 
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
@@ -191,9 +231,12 @@ export default function ScheduleModal({
         body: JSON.stringify({
           postContent,
           scheduledFor: scheduledFor.toISOString(),
-          // Media fields (for future use)
+          // Media fields
           hasMedia: !!mediaFile,
-          mediaType: mediaFile?.type,
+          mediaType: uploadedMediaType || mediaFile?.type,
+          mediaUrl: mediaUrl,
+          mediaTitle: mediaFile?.name,
+          mediaDescription: '', // Can be enhanced with a description field
         }),
       });
 
@@ -203,7 +246,7 @@ export default function ScheduleModal({
         if (data.upgradeRequired) {
           setError('Scheduling is not available on your plan. Please upgrade to access this feature.');
         } else {
-          setError(data.error || 'Failed to schedule post');
+          setError(data.error || `Failed to ${editingPostId ? 'update' : 'schedule'} post`);
         }
         return;
       }
@@ -214,7 +257,7 @@ export default function ScheduleModal({
       }
       handleClose();
     } catch (error: any) {
-      setError(error.message || 'Failed to schedule post');
+      setError(error.message || `Failed to ${editingPostId ? 'update' : 'schedule'} post`);
     } finally {
       setLoading(false);
     }
@@ -259,7 +302,7 @@ export default function ScheduleModal({
         <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-gray-700 sticky top-0 bg-white dark:bg-[#1a1838] z-10">
           <div>
             <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-              Post Studio
+              {editingPostId ? 'Edit Scheduled Post' : 'Post Studio'}
             </h2>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
               Personal Profile
@@ -556,12 +599,16 @@ export default function ScheduleModal({
               {loading ? (
                 <>
                   <Loader2 size={18} className="animate-spin" />
-                  Scheduling...
+                  {error === 'Uploading media...' 
+                    ? 'Uploading media...' 
+                    : editingPostId 
+                      ? 'Updating...' 
+                      : 'Scheduling...'}
                 </>
               ) : (
                 <>
                   <Calendar size={18} />
-                  Schedule Post
+                  {editingPostId ? 'Update Post' : 'Schedule Post'}
                 </>
               )}
             </button>

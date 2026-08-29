@@ -12,10 +12,10 @@ function getUserIdFromRequest(req: NextRequest): string | null {
   return payload?.userId || null;
 }
 
-// GET - Get single scheduled post
-export async function GET(
+// DELETE - Cancel/delete a scheduled post
+export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const userId = getUserIdFromRequest(req);
   if (!userId) {
@@ -23,39 +23,59 @@ export async function GET(
   }
 
   try {
-    const { id } = params;
+    const { id: postId } = await params;
 
-    const scheduledPost = await prisma.scheduled_posts.findFirst({
-      where: {
-        id,
-        userId,
+    // Check if post exists and belongs to user
+    const post = await prisma.scheduled_posts.findUnique({
+      where: { id: postId },
+      select: {
+        user_id: true,
+        status: true,
+        qstash_message_id: true,
       },
     });
 
-    if (!scheduledPost) {
+    if (!post) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
+
+    if (post.user_id !== userId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    // Only allow deleting pending or failed posts
+    if (post.status !== 'pending' && post.status !== 'failed') {
       return NextResponse.json(
-        { error: 'Scheduled post not found' },
-        { status: 404 }
+        { error: 'Can only delete pending or failed posts' },
+        { status: 400 }
       );
     }
 
-    return NextResponse.json({
-      success: true,
-      scheduledPost,
+    // If there's a QStash message ID, we can't cancel it (messages are fire-and-forget)
+    // But we delete from our database which prevents the webhook from processing it
+    if (post.qstash_message_id) {
+      console.log(`[Schedule] Cannot cancel QStash message ${post.qstash_message_id}, but removing from database will prevent processing`);
+    }
+
+    // Delete the scheduled post
+    await prisma.scheduled_posts.delete({
+      where: { id: postId },
     });
-  } catch (error: any) {
-    console.error('[Schedule Get] Error:', error);
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting scheduled post:', error);
     return NextResponse.json(
-      { error: error.message || 'Internal server error' },
+      { error: 'Failed to delete scheduled post' },
       { status: 500 }
     );
   }
 }
 
-// PATCH - Update scheduled post
+// PATCH - Update a scheduled post
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const userId = getUserIdFromRequest(req);
   if (!userId) {
@@ -63,194 +83,154 @@ export async function PATCH(
   }
 
   try {
-    const { id } = params;
+    const { id: postId } = await params;
+    const body = await req.json();
+    const { 
+      postContent, 
+      scheduledFor,
+      hasMedia,
+      mediaType,
+      mediaUrl,
+      mediaTitle,
+      mediaDescription,
+    } = body;
 
-    // Check if post exists and belongs to user
-    const existingPost = await prisma.scheduled_posts.findFirst({
-      where: {
-        id,
-        userId,
-      },
-    });
-
-    if (!existingPost) {
+    if (!postContent && !scheduledFor && hasMedia === undefined) {
       return NextResponse.json(
-        { error: 'Scheduled post not found' },
-        { status: 404 }
-      );
-    }
-
-    // Can only update pending posts
-    if (existingPost.status !== 'pending') {
-      return NextResponse.json(
-        { error: 'Can only update pending posts' },
+        { error: 'No fields to update' },
         { status: 400 }
       );
     }
 
-    const body = await req.json();
-    const { postContent, scheduledFor, postAsPage, organizationId, organizationName } = body;
+    // Validate media: if hasMedia is true, mediaUrl must be present
+    if (hasMedia && !mediaUrl) {
+      return NextResponse.json(
+        { error: 'Media URL is required when hasMedia is true' },
+        { status: 400 }
+      );
+    }
 
-    // If changing scheduled time, we need to cancel old QStash message and create new one
-    let qstashMessageId = existingPost.qstashMessageId;
+    // Check if post exists and belongs to user
+    const post = await prisma.scheduled_posts.findUnique({
+      where: { id: postId },
+      select: {
+        user_id: true,
+        status: true,
+        qstash_message_id: true,
+      },
+    });
 
-    if (scheduledFor && scheduledFor !== existingPost.scheduledFor.toISOString()) {
-      const newScheduledDate = new Date(scheduledFor);
+    if (!post) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
 
-      if (newScheduledDate <= new Date()) {
-        return NextResponse.json(
-          { error: 'Scheduled time must be in the future' },
-          { status: 400 }
-        );
-      }
+    if (post.user_id !== userId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
-      // Cancel old QStash message if exists
-      if (existingPost.qstashMessageId) {
-        try {
-          const qstash = new Client({
-            token: process.env.QSTASH_TOKEN!,
+    // Only allow editing pending or failed posts
+    if (post.status !== 'pending' && post.status !== 'failed') {
+      return NextResponse.json(
+        { error: 'Can only edit pending or failed posts' },
+        { status: 400 }
+      );
+    }
+
+    // If scheduledFor is being changed, we need to delete the old message and create a new one
+    // Note: QStash messages with notBefore cannot be cancelled, so we rely on DB status check in webhook
+    let newQStashMessageId = post.qstash_message_id;
+    
+    if (scheduledFor) {
+      try {
+        const qstashToken = process.env.QSTASH_TOKEN;
+        const webhookUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/webhooks/qstash`;
+        
+        if (qstashToken) {
+          // Initialize QStash client
+          const qstash = new Client({ token: qstashToken });
+
+          // Create new scheduled message
+          const scheduleDate = new Date(scheduledFor);
+          const notBefore = Math.floor(scheduleDate.getTime() / 1000);
+
+          const qstashResponse = await qstash.publishJSON({
+            url: webhookUrl,
+            body: { scheduledPostId: postId },
+            notBefore,
+            retries: 3,
           });
 
-          await qstash.messages.delete(existingPost.qstashMessageId);
-          console.log(`[Schedule Update] Cancelled old QStash message: ${existingPost.qstashMessageId}`);
-        } catch (error) {
-          console.error('[Schedule Update] Failed to cancel old QStash message:', error);
+          newQStashMessageId = qstashResponse.messageId;
+          console.log(`[Schedule] Created new QStash message: ${newQStashMessageId}`);
         }
+      } catch (error) {
+        console.error('Failed to reschedule in QStash:', error);
+        // Continue with DB update even if QStash fails
       }
-
-      // Schedule new QStash message
-      const qstash = new Client({
-        token: process.env.QSTASH_TOKEN!,
-      });
-
-      const webhookUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/webhooks/qstash`;
-
-      const qstashResponse = await qstash.publishJSON({
-        url: webhookUrl,
-        body: {
-          scheduledPostId: id,
-        },
-        notBefore: Math.floor(newScheduledDate.getTime() / 1000),
-        retries: 3,
-      });
-
-      qstashMessageId = qstashResponse.messageId;
     }
 
     // Update the post
+    const updateData: any = {
+      updated_at: new Date(),
+    };
+
+    if (postContent) {
+      updateData.post_content = postContent;
+    }
+
+    if (scheduledFor) {
+      updateData.scheduled_for = new Date(scheduledFor);
+      updateData.qstash_message_id = newQStashMessageId;
+    }
+
+    // Update media fields
+    if (hasMedia !== undefined) {
+      updateData.has_media = hasMedia;
+    }
+    if (mediaType !== undefined) {
+      updateData.media_type = mediaType;
+    }
+    if (mediaUrl !== undefined) {
+      updateData.media_url = mediaUrl;
+    }
+    if (mediaTitle !== undefined) {
+      updateData.media_title = mediaTitle;
+    }
+    if (mediaDescription !== undefined) {
+      updateData.media_description = mediaDescription;
+    }
+
+    // If updating a failed post, reset status to pending and clear error
+    if (post.status === 'failed') {
+      updateData.status = 'pending';
+      updateData.error_message = null;
+    }
+
     const updatedPost = await prisma.scheduled_posts.update({
-      where: { id },
-      data: {
-        postContent: postContent || existingPost.postContent,
-        scheduledFor: scheduledFor ? new Date(scheduledFor) : existingPost.scheduledFor,
-        postAsPage: postAsPage !== undefined ? postAsPage : existingPost.postAsPage,
-        organizationId: organizationId !== undefined ? organizationId : existingPost.organizationId,
-        organizationName: organizationName !== undefined ? organizationName : existingPost.organizationName,
-        qstashMessageId,
-      },
+      where: { id: postId },
+      data: updateData,
     });
 
-    // Log activity
-    await prisma.activityLog.create({
-      data: {
-        userId,
-        action: 'scheduled_post_updated',
-        metadata: JSON.stringify({
-          scheduledPostId: id,
-          changes: body,
-        }),
-      },
-    });
-
+    // Transform to camelCase
     return NextResponse.json({
-      success: true,
-      scheduledPost: updatedPost,
+      id: updatedPost.id,
+      userId: updatedPost.user_id,
+      postContent: updatedPost.post_content,
+      scheduledFor: updatedPost.scheduled_for,
+      status: updatedPost.status,
+      linkedinPostId: updatedPost.linkedin_post_id,
+      errorMessage: updatedPost.error_message,
+      createdAt: updatedPost.created_at,
+      updatedAt: updatedPost.updated_at,
+      postAsPage: updatedPost.post_as_page,
+      organizationId: updatedPost.organization_id,
+      organizationName: updatedPost.organization_name,
+      hasMedia: updatedPost.has_media,
     });
-  } catch (error: any) {
-    console.error('[Schedule Update] Error:', error);
+  } catch (error) {
+    console.error('Error updating scheduled post:', error);
     return NextResponse.json(
-      { error: error.message || 'Internal server error' },
-      { status: 500 }
-    );
-  }
-}
-
-// DELETE - Delete/Cancel scheduled post
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  const userId = getUserIdFromRequest(req);
-  if (!userId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  try {
-    const { id } = params;
-
-    // Check if post exists and belongs to user
-    const existingPost = await prisma.scheduled_posts.findFirst({
-      where: {
-        id,
-        userId,
-      },
-    });
-
-    if (!existingPost) {
-      return NextResponse.json(
-        { error: 'Scheduled post not found' },
-        { status: 404 }
-      );
-    }
-
-    // Can only delete pending posts
-    if (existingPost.status !== 'pending') {
-      return NextResponse.json(
-        { error: 'Can only delete pending posts' },
-        { status: 400 }
-      );
-    }
-
-    // Cancel QStash message if exists
-    if (existingPost.qstashMessageId) {
-      try {
-        const qstash = new Client({
-          token: process.env.QSTASH_TOKEN!,
-        });
-
-        await qstash.messages.delete(existingPost.qstashMessageId);
-        console.log(`[Schedule Delete] Cancelled QStash message: ${existingPost.qstashMessageId}`);
-      } catch (error) {
-        console.error('[Schedule Delete] Failed to cancel QStash message:', error);
-        // Continue with deletion even if QStash cancellation fails
-      }
-    }
-
-    // Delete the post from database
-    await prisma.scheduled_posts.delete({
-      where: { id },
-    });
-
-    // Log activity
-    await prisma.activityLog.create({
-      data: {
-        userId,
-        action: 'scheduled_post_deleted',
-        metadata: JSON.stringify({
-          scheduledPostId: id,
-          scheduledFor: existingPost.scheduledFor,
-        }),
-      },
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: 'Scheduled post deleted successfully',
-    });
-  } catch (error: any) {
-    console.error('[Schedule Delete] Error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Internal server error' },
+      { error: 'Failed to update scheduled post' },
       { status: 500 }
     );
   }

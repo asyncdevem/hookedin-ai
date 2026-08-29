@@ -56,3 +56,4 @@ export async function hasCustomPricing(): Promise<boolean> {
     return false;
   }
 }
+

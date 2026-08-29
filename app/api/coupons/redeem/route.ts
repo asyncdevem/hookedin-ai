@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
     });
 
     // Log activity
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
         userId: decoded.userId,
         action: 'redeem_coupon',
@@ -154,3 +154,4 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+

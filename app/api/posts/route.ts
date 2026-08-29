@@ -36,9 +36,9 @@ export async function POST(req: NextRequest) {
     const user = await prisma.users.findUnique({
       where: { id: userId },
       select: {
-        subscriptionTier: true,
-        subscriptionStatus: true,
-        subscriptionEndsAt: true,
+        subscription_tier: true,
+        subscription_status: true,
+        subscription_ends_at: true,
       },
     });
 
@@ -47,9 +47,9 @@ export async function POST(req: NextRequest) {
     }
 
     const hasPaidSubscription = isPaidUser(
-      user.subscriptionTier,
-      user.subscriptionStatus,
-      user.subscriptionEndsAt
+      user.subscription_tier,
+      user.subscription_status,
+      user.subscription_ends_at
     );
 
     if (!hasPaidSubscription) {
@@ -63,10 +63,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const post = await prisma.post.create({
+    const post = await prisma.posts.create({
       data: {
+        id: crypto.randomUUID(),
         ...data,
-        userId,
+        user_id: userId,
       },
     });
 
@@ -87,11 +88,72 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const posts = await prisma.post.findMany({
-    where: { userId },
-    orderBy: { createdAt: 'desc' },
-    take: 20,
-  });
+  // Fetch both draft posts and ALL scheduled posts (not just archived)
+  const [draftPosts, scheduledPosts] = await Promise.all([
+    prisma.posts.findMany({
+      where: { user_id: userId },
+      orderBy: { created_at: 'desc' },
+      take: 20,
+    }),
+    prisma.scheduled_posts.findMany({
+      where: {
+        user_id: userId,
+        // Show ALL scheduled posts: pending, posted, and failed
+      },
+      orderBy: { updated_at: 'desc' },
+      take: 20,
+    }),
+  ]);
 
-  return NextResponse.json(posts);
+  // Transform draft posts to camelCase
+  const transformedDraftPosts = draftPosts.map((post) => ({
+    id: post.id,
+    userId: post.user_id,
+    title: post.title,
+    rawContent: post.raw_content,
+    formattedContent: post.formatted_content,
+    postType: post.post_type,
+    tone: post.tone,
+    createdAt: post.created_at,
+    updatedAt: post.updated_at,
+    hasMedia: post.has_media,
+    mediaDescription: post.media_description,
+    mediaThumbnail: post.media_thumbnail,
+    mediaTitle: post.media_title,
+    mediaType: post.media_type,
+    mediaUrl: post.media_url,
+    source: 'draft' as const,
+  }));
+
+  // Transform scheduled posts to match the same format
+  const transformedScheduledPosts = scheduledPosts.map((post) => ({
+    id: post.id,
+    userId: post.user_id,
+    title: undefined, // scheduled posts don't have titles
+    rawContent: post.post_content,
+    formattedContent: post.post_content,
+    postType: undefined,
+    tone: undefined,
+    createdAt: post.created_at,
+    updatedAt: post.updated_at,
+    hasMedia: post.has_media,
+    mediaDescription: post.media_description,
+    mediaThumbnail: post.media_thumbnail,
+    mediaTitle: post.media_title,
+    mediaType: post.media_type,
+    mediaUrl: post.media_url,
+    source: 'scheduled' as const,
+    status: post.status,
+    scheduledFor: post.scheduled_for,
+    linkedinPostId: post.linkedin_post_id,
+    errorMessage: post.error_message,
+  }));
+
+  // Combine and sort by date
+  const allPosts = [...transformedDraftPosts, ...transformedScheduledPosts].sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+  );
+
+  return NextResponse.json(allPosts);
 }
+

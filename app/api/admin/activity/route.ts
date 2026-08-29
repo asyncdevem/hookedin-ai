@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   if (userId) where.userId = userId;
   if (action) where.action = action;
 
-  const activities = await prisma.activityLog.findMany({
+  const activities = await prisma.activity_logs.findMany({
     where,
     take: limit,
     orderBy: { createdAt: 'desc' },
@@ -33,3 +33,4 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(activities);
 }
+

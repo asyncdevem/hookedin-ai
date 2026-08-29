@@ -175,7 +175,7 @@ export async function DELETE(req: NextRequest) {
     });
 
     // Log the cancellation
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
         userId,
         action: 'subscription_canceled',
@@ -196,3 +196,4 @@ export async function DELETE(req: NextRequest) {
     );
   }
 }
+

@@ -27,7 +27,7 @@ export async function logActivity(
   req?: NextRequest
 ) {
   try {
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
         userId,
         action,
@@ -40,3 +40,4 @@ export async function logActivity(
     console.error('Failed to log activity:', error);
   }
 }
+

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import DraftPostModal from '@/components/DraftPostModal';
+import ScheduleModal from '@/components/ScheduleModal';
 import { 
   Sparkles, 
   Type, 
@@ -19,7 +20,8 @@ import {
   ShieldCheck, 
   Search,
   CheckCircle2,
-  Calendar
+  Calendar,
+  Edit3
 } from 'lucide-react';
 
 interface Post {
@@ -31,6 +33,11 @@ interface Post {
   tone?: string;
   hasMedia?: boolean;
   createdAt: string;
+  source?: 'draft' | 'scheduled';
+  status?: string;
+  scheduledFor?: string;
+  linkedinPostId?: string;
+  errorMessage?: string;
 }
 
 function DashboardContent() {
@@ -47,10 +54,15 @@ function DashboardContent() {
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [deletingScheduledId, setDeletingScheduledId] = useState<string | null>(null);
   
   // Draft modal
   const [isDraftModalOpen, setIsDraftModalOpen] = useState(false);
   const [editingDraft, setEditingDraft] = useState<{ title?: string; content?: string } | null>(null);
+
+  // Schedule modal for editing scheduled posts
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [editingScheduledPost, setEditingScheduledPost] = useState<{ id: string; content: string; scheduledFor: Date } | null>(null);
 
   const [linkedInAccount, setLinkedInAccount] = useState<{
     connected: boolean;
@@ -162,6 +174,34 @@ function DashboardContent() {
     } finally {
       setShowDeleteModal(false);
       setPostToDelete(null);
+    }
+  };
+
+  const handleDeleteScheduledPost = async (postId: string) => {
+    if (!confirm('Are you sure you want to delete this scheduled post?')) {
+      return;
+    }
+
+    setDeletingScheduledId(postId);
+    const token = localStorage.getItem('token');
+    
+    try {
+      const res = await fetch(`/api/schedule/${postId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (res.ok) {
+        setPosts(posts.filter((p) => p.id !== postId));
+        showToast('Scheduled post deleted successfully');
+      } else {
+        const data = await res.json();
+        showToast(data.error || 'Failed to delete scheduled post');
+      }
+    } catch {
+      showToast('Failed to delete scheduled post');
+    } finally {
+      setDeletingScheduledId(null);
     }
   };
 
@@ -375,13 +415,43 @@ function DashboardContent() {
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <h3 className="font-bold text-xs text-slate-900 dark:text-white truncate">
-                          {post.title || 'Untitled Post'}
-                        </h3>
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <h3 className="font-bold text-xs text-slate-900 dark:text-white truncate">
+                            {post.title || (post.source === 'scheduled' ? 'Scheduled Post' : 'Untitled Post')}
+                          </h3>
+                          {post.source === 'scheduled' && post.status && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold flex-shrink-0 ${
+                                post.status === 'posted'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600'
+                                  : post.status === 'failed'
+                                  ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-600'
+                                  : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600'
+                              }`}
+                            >
+                              {post.status === 'posted' ? '✓ Posted' : post.status === 'failed' ? '✗ Failed' : 'Pending'}
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[10px] text-slate-400 flex-shrink-0">
                           {new Date(post.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                         </span>
                       </div>
+                      {post.source === 'scheduled' && post.scheduledFor && (
+                        <p className="text-[10px] text-slate-400 mb-1">
+                          Scheduled: {new Date(post.scheduledFor).toLocaleString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      )}
+                      {post.errorMessage && (
+                        <p className="text-[10px] text-rose-600 dark:text-rose-400 mb-1 line-clamp-1">
+                          Error: {post.errorMessage}
+                        </p>
+                      )}
                       <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-3 whitespace-pre-wrap leading-relaxed">
                         {post.formattedContent}
                       </p>
@@ -403,36 +473,83 @@ function DashboardContent() {
                         >
                           <Type className="w-3.5 h-3.5 text-[#0a66c2]" />
                         </Link>
-                        <button
-                          onClick={() => handleDelete(post.id)}
-                          className="p-1.5 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-400 hover:text-rose-600 text-xs transition-colors"
-                          title="Delete Draft"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {post.source !== 'scheduled' && (
+                          <button
+                            onClick={() => handleDelete(post.id)}
+                            className="p-1.5 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-400 hover:text-rose-600 text-xs transition-colors"
+                            title="Delete Draft"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => handlePostToLinkedIn(post)}
-                          disabled={publishingId === post.id}
-                          className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50"
-                        >
-                          {publishingId === post.id ? (
-                            <div className="spinner spinner-sm text-white" />
-                          ) : (
-                            <Share2 className="w-3 h-3" />
-                          )}
-                          <span>Post Now</span>
-                        </button>
+                        {post.source !== 'scheduled' && (
+                          <>
+                            <button
+                              onClick={() => handlePostToLinkedIn(post)}
+                              disabled={publishingId === post.id}
+                              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50"
+                            >
+                              {publishingId === post.id ? (
+                                <div className="spinner spinner-sm text-white" />
+                              ) : (
+                                <Share2 className="w-3 h-3" />
+                              )}
+                              <span>Post Now</span>
+                            </button>
 
-                        <Link
-                          href={`/schedule?content=${encodeURIComponent(post.formattedContent)}&title=${encodeURIComponent(post.title || '')}`}
-                          className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/30 text-purple-600 text-xs font-bold transition-colors"
-                        >
-                          <Calendar className="w-3 h-3" />
-                          <span>Schedule</span>
-                        </Link>
+                            <Link
+                              href={`/schedule?content=${encodeURIComponent(post.formattedContent)}&title=${encodeURIComponent(post.title || '')}`}
+                              className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/30 text-purple-600 text-xs font-bold transition-colors"
+                            >
+                              <Calendar className="w-3 h-3" />
+                              <span>Schedule</span>
+                            </Link>
+                          </>
+                        )}
+                        {post.source === 'scheduled' && (post.status === 'pending' || post.status === 'failed') && (
+                          <>
+                            <button
+                              onClick={() => {
+                                setEditingScheduledPost({
+                                  id: post.id,
+                                  content: post.formattedContent,
+                                  scheduledFor: new Date(post.scheduledFor!),
+                                });
+                                setIsScheduleModalOpen(true);
+                              }}
+                              className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-600 text-xs font-bold transition-colors"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              onClick={() => handleDeleteScheduledPost(post.id)}
+                              disabled={deletingScheduledId === post.id}
+                              className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 text-xs font-bold transition-colors disabled:opacity-50"
+                            >
+                              {deletingScheduledId === post.id ? (
+                                <div className="w-3 h-3 border-2 border-rose-600 border-t-transparent rounded-full animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3 h-3" />
+                              )}
+                              <span>Delete</span>
+                            </button>
+                          </>
+                        )}
+                        {post.source === 'scheduled' && post.status === 'posted' && post.linkedinPostId && (
+                          <a
+                            href={`https://www.linkedin.com/feed/update/${post.linkedinPostId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors"
+                          >
+                            <Share2 className="w-3 h-3" />
+                            <span>View on LinkedIn</span>
+                          </a>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -479,6 +596,23 @@ function DashboardContent() {
           const token = localStorage.getItem('token');
           if (token) fetchPosts(token);
         }}
+      />
+
+      {/* Schedule Modal for editing scheduled posts */}
+      <ScheduleModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => {
+          setIsScheduleModalOpen(false);
+          setEditingScheduledPost(null);
+        }}
+        onSuccess={() => {
+          const token = localStorage.getItem('token');
+          if (token) fetchPosts(token);
+          setEditingScheduledPost(null);
+        }}
+        initialDate={editingScheduledPost?.scheduledFor}
+        initialContent={editingScheduledPost?.content}
+        editingPostId={editingScheduledPost?.id}
       />
 
       <Footer />

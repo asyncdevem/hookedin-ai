@@ -42,8 +42,8 @@ export async function checkCredits(
   const user = await prisma.users.findUnique({
     where: { id: userId },
     select: {
-      creditsRemaining: true,
-      subscriptionTier: true,
+      credits_remaining: true,
+      subscription_tier: true,
     },
   });
 
@@ -57,7 +57,7 @@ export async function checkCredits(
   }
 
   const creditsNeeded = CREDIT_COSTS[operation];
-  const creditsRemaining = user.creditsRemaining || 0;
+  const creditsRemaining = user.credits_remaining || 0;
 
   if (creditsRemaining < creditsNeeded) {
     return {
@@ -89,46 +89,46 @@ export async function deductCredits(
     // Use transaction to ensure atomicity
     const result = await prisma.$transaction(async (tx) => {
       // Get current credits
-      const user = await tx.user.findUnique({
+      const user = await tx.users.findUnique({
         where: { id: userId },
-        select: { creditsRemaining: true },
+        select: { credits_remaining: true },
       });
 
       if (!user) {
         throw new Error('User not found');
       }
 
-      const currentCredits = user.creditsRemaining || 0;
+      const currentCredits = user.credits_remaining || 0;
 
       if (currentCredits < creditsNeeded) {
         throw new Error(`Insufficient credits. Need ${creditsNeeded}, have ${currentCredits}.`);
       }
 
       // Deduct credits
-      const updated = await tx.user.update({
+      const updated = await tx.users.update({
         where: { id: userId },
         data: {
-          creditsRemaining: currentCredits - creditsNeeded,
+          credits_remaining: currentCredits - creditsNeeded,
         },
-        select: { creditsRemaining: true },
+        select: { credits_remaining: true },
       });
 
       // Log credit usage
-      await tx.activityLog.create({
+      await tx.activity_logs.create({
         data: {
           id: generateId(),
-          userId,
+          user_id: userId,
           action: 'credit_deducted',
           metadata: JSON.stringify({
             operation,
             creditsDeducted: creditsNeeded,
-            creditsRemaining: updated.creditsRemaining,
+            creditsRemaining: updated.credits_remaining,
             ...metadata,
           }),
         },
       });
 
-      return updated.creditsRemaining || 0;
+      return updated.credits_remaining || 0;
     });
 
     return {
@@ -155,41 +155,41 @@ export async function addCredits(
 ): Promise<{ success: boolean; creditsRemaining: number; error?: string }> {
   try {
     const result = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({
+      const user = await tx.users.findUnique({
         where: { id: userId },
-        select: { creditsRemaining: true },
+        select: { credits_remaining: true },
       });
 
       if (!user) {
         throw new Error('User not found');
       }
 
-      const currentCredits = user.creditsRemaining || 0;
+      const currentCredits = user.credits_remaining || 0;
 
-      const updated = await tx.user.update({
+      const updated = await tx.users.update({
         where: { id: userId },
         data: {
-          creditsRemaining: currentCredits + amount,
+          credits_remaining: currentCredits + amount,
         },
-        select: { creditsRemaining: true },
+        select: { credits_remaining: true },
       });
 
       // Log credit addition
-      await tx.activityLog.create({
+      await tx.activity_logs.create({
         data: {
           id: generateId(),
-          userId,
+          user_id: userId,
           action: 'credit_added',
           metadata: JSON.stringify({
             amount,
             reason,
             adminId,
-            creditsRemaining: updated.creditsRemaining,
+            creditsRemaining: updated.credits_remaining,
           }),
         },
       });
 
-      return updated.creditsRemaining || 0;
+      return updated.credits_remaining || 0;
     });
 
     return {
@@ -211,11 +211,11 @@ export async function addCredits(
 export async function resetMonthlyCredits(userId: string): Promise<{ success: boolean; error?: string }> {
   try {
     await prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({
+      const user = await tx.users.findUnique({
         where: { id: userId },
         select: {
-          subscriptionTier: true,
-          creditsRemaining: true,
+          subscription_tier: true,
+          credits_remaining: true,
         },
       });
 
@@ -223,31 +223,31 @@ export async function resetMonthlyCredits(userId: string): Promise<{ success: bo
         throw new Error('User not found');
       }
 
-      const tier = user.subscriptionTier as keyof typeof MONTHLY_CREDITS;
+      const tier = user.subscription_tier as keyof typeof MONTHLY_CREDITS;
       const monthlyAllocation = MONTHLY_CREDITS[tier] || 0;
       const rolloverLimit = ROLLOVER_LIMITS[tier] || 0;
 
       // Calculate rollover (unused credits up to limit)
-      const currentCredits = user.creditsRemaining || 0;
+      const currentCredits = user.credits_remaining || 0;
       const rolloverAmount = Math.min(currentCredits, rolloverLimit);
 
       // New total = monthly allocation + rollover
       const newCredits = monthlyAllocation + rolloverAmount;
 
-      await tx.user.update({
+      await tx.users.update({
         where: { id: userId },
         data: {
-          creditsRemaining: newCredits,
-          creditsTotal: monthlyAllocation,
-          creditsResetDate: new Date(),
+          credits_remaining: newCredits,
+          credits_total: monthlyAllocation,
+          credits_reset_date: new Date(),
         },
       });
 
       // Log reset
-      await tx.activityLog.create({
+      await tx.activity_logs.create({
         data: {
           id: generateId(),
-          userId,
+          user_id: userId,
           action: 'credits_reset',
           metadata: JSON.stringify({
             monthlyAllocation,
@@ -287,3 +287,4 @@ export function getGenerationCost(length: 'short' | 'medium' | 'long'): number {
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
 }
+

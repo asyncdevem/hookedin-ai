@@ -192,3 +192,4 @@ export function formatPrice(price: number): string {
 export function formatCredits(credits: number): string {
   return `${credits} credits`;
 }
+

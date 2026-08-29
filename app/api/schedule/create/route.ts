@@ -25,10 +25,10 @@ export async function POST(req: NextRequest) {
       where: { id: userId },
       select: {
         id: true,
-        subscriptionTier: true,
-        subscriptionStatus: true,
-        subscriptionEndsAt: true,
-        linkedinAccessToken: true,
+        subscription_tier: true,
+        subscription_status: true,
+        subscription_ends_at: true,
+        linkedin_access_token: true,
       },
     });
 
@@ -39,9 +39,9 @@ export async function POST(req: NextRequest) {
     // Check if user has scheduling access
     const hasSchedulingAccess = canAccessFeature(
       'schedule',
-      user.subscriptionTier,
-      user.subscriptionStatus,
-      user.subscriptionEndsAt
+      user.subscription_tier,
+      user.subscription_status,
+      user.subscription_ends_at
     );
 
     if (!hasSchedulingAccess) {
@@ -77,6 +77,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Validate media: if hasMedia is true, mediaUrl must be present
+    if (hasMedia && !mediaUrl) {
+      return NextResponse.json(
+        { error: 'Media URL is required when hasMedia is true' },
+        { status: 400 }
+      );
+    }
+
     // Validate scheduled time is in the future
     const scheduledDate = new Date(scheduledFor);
     if (scheduledDate <= new Date()) {
@@ -87,7 +95,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if user has LinkedIn connected
-    if (!user.linkedinAccessToken) {
+    if (!user.linkedin_access_token) {
       return NextResponse.json(
         { error: 'LinkedIn account not connected' },
         { status: 400 }
@@ -96,11 +104,11 @@ export async function POST(req: NextRequest) {
 
     // If posting as organization, verify user has access
     if (postAsPage && organizationId) {
-      const hasOrgAccess = await prisma.linkedInOrganization.findFirst({
+      const hasOrgAccess = await prisma.linkedin_organizations.findFirst({
         where: {
-          userId,
-          organizationId,
-          isActive: true,
+          user_id: userId,
+          organization_id: organizationId,
+          is_active: true,
         },
       });
 
@@ -115,6 +123,7 @@ export async function POST(req: NextRequest) {
     // Create scheduled post in database
     const scheduledPost = await prisma.scheduled_posts.create({
       data: {
+        id: crypto.randomUUID(), // Generate UUID for id
         user_id: userId,
         post_content: postContent,
         scheduled_for: scheduledDate,
@@ -141,7 +150,8 @@ export async function POST(req: NextRequest) {
     const webhookUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/webhooks/qstash`;
 
     try {
-      // Schedule the post with QStash
+      // Schedule the post with QStash using publishJSON with notBefore
+      // This creates a one-time message that will be delivered at the scheduled time
       const qstashResponse = await qstash.publishJSON({
         url: webhookUrl,
         body: {
@@ -160,9 +170,10 @@ export async function POST(req: NextRequest) {
       });
 
       // Log activity
-      await prisma.activityLog.create({
+      await prisma.activity_logs.create({
         data: {
-          userId,
+          id: crypto.randomUUID(), // Generate UUID for id
+          user_id: userId,
           action: 'scheduled_post_created',
           metadata: JSON.stringify({
             scheduledPostId: scheduledPost.id,
@@ -181,7 +192,7 @@ export async function POST(req: NextRequest) {
         success: true,
         scheduledPost: {
           id: scheduledPost.id,
-          scheduledFor: scheduledPost.scheduledFor,
+          scheduledFor: scheduledPost.scheduled_for,
           status: scheduledPost.status,
           qstashMessageId: qstashResponse.messageId,
         },
@@ -210,3 +221,4 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+

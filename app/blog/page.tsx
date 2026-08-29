@@ -7,17 +7,17 @@ import { prisma } from '@/lib/prisma';
 export const dynamic = 'force-dynamic';
 
 async function getPublishedBlogs() {
-  const blogs = await prisma.blog.findMany({
+  const blogs = await prisma.blogs.findMany({
     where: { published: true },
-    orderBy: { createdAt: 'desc' },
+    orderBy: { created_at: 'desc' },
     select: {
       id: true,
       title: true,
       slug: true,
       excerpt: true,
-      imageType: true,
-      createdAt: true,
-      author: {
+      image_type: true,
+      created_at: true,
+      users: {
         select: {
           name: true,
           email: true,
@@ -61,7 +61,7 @@ export default async function BlogPage() {
                     href={`/blog/${blog.slug}`}
                     className="group bg-[#F8F9FA] dark:bg-[#252540] rounded-2xl overflow-hidden border border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all hover:shadow-xl hover:-translate-y-1"
                   >
-                    {blog.imageType && (
+                    {blog.image_type && (
                       <div className="aspect-video overflow-hidden">
                         <img
                           src={`/api/blogs/${blog.slug}/image`}
@@ -80,11 +80,11 @@ export default async function BlogPage() {
                       <div className="flex items-center gap-4 text-sm text-[#74739E] dark:text-[#9493b8]">
                         <div className="flex items-center gap-1">
                           <User className="w-4 h-4" />
-                          <span>{blog.author.name || blog.author.email.split('@')[0]}</span>
+                          <span>{blog.users.name || blog.users.email.split('@')[0]}</span>
                         </div>
                         <div className="flex items-center gap-1">
                           <Calendar className="w-4 h-4" />
-                          <span>{new Date(blog.createdAt).toLocaleDateString()}</span>
+                          <span>{new Date(blog.created_at).toLocaleDateString()}</span>
                         </div>
                       </div>
                     </div>

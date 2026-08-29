@@ -137,3 +137,4 @@ export function formatSelection(
     newEnd: selectionStart + formatted.length
   };
 }
+

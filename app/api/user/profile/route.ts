@@ -39,18 +39,18 @@ export async function GET(req: NextRequest) {
       email: true,
       name: true,
       niche: true,
-      defaultTone: true,
+      default_tone: true,
       personality: true,
-      systemPrompt: true,
+      system_prompt: true,
       bio: true,
       expertise: true,
-      targetAudience: true,
-      writingStyle: true,
-      keyTopics: true,
-      linkedinId: true,
-      linkedinAccessToken: true,
-      emailVerified: true,
-      onboardingCompleted: true,
+      target_audience: true,
+      writing_style: true,
+      key_topics: true,
+      linkedin_id: true,
+      linkedin_access_token: true,
+      email_verified: true,
+      onboarding_completed: true,
       avatar: true,
     },
   });
@@ -59,9 +59,26 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 });
   }
 
+  // Transform to camelCase for frontend
   return NextResponse.json({
-    ...user,
-    hasLinkedInAuth: !!user.linkedinAccessToken,
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    niche: user.niche,
+    defaultTone: user.default_tone,
+    personality: user.personality,
+    systemPrompt: user.system_prompt,
+    bio: user.bio,
+    expertise: user.expertise,
+    targetAudience: user.target_audience,
+    writingStyle: user.writing_style,
+    keyTopics: user.key_topics,
+    linkedinId: user.linkedin_id,
+    linkedinAccessToken: user.linkedin_access_token,
+    emailVerified: user.email_verified,
+    onboardingCompleted: user.onboarding_completed,
+    avatar: user.avatar,
+    hasLinkedInAuth: !!user.linkedin_access_token,
   });
 }
 
@@ -83,15 +100,15 @@ export async function PUT(req: NextRequest) {
         email: true,
         name: true,
         niche: true,
-        defaultTone: true,
+        default_tone: true,
         personality: true,
-        systemPrompt: true,
+        system_prompt: true,
         bio: true,
         expertise: true,
-        targetAudience: true,
-        writingStyle: true,
-        keyTopics: true,
-        onboardingCompleted: true,
+        target_audience: true,
+        writing_style: true,
+        key_topics: true,
+        onboarding_completed: true,
       },
     });
 
@@ -103,3 +120,4 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: 'Update failed' }, { status: 500 });
   }
 }
+

@@ -118,7 +118,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Get credit activity logs
-    const creditLogs = await prisma.activityLog.findMany({
+    const creditLogs = await prisma.activity_logs.findMany({
       where: {
         userId,
         action: {
@@ -154,3 +154,4 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+

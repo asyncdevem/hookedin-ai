@@ -114,3 +114,4 @@ export function formatForLinkedIn(
 
   return formatted;
 }
+

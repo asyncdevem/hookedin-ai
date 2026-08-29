@@ -157,7 +157,7 @@ export async function GET(req: NextRequest) {
       
       if (accountLinked) {
         // Log account linking
-        await prisma.activityLog.create({
+        await prisma.activity_logs.create({
           data: {
             userId: user.id,
             action: 'linkedin_account_linked',
@@ -280,3 +280,4 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(new URL('/login?error=linkedin_auth_error', baseUrl));
   }
 }
+

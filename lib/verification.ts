@@ -133,3 +133,4 @@ export async function resendVerificationEmail(email: string): Promise<{
     return { success: false, error: 'Failed to resend verification email' };
   }
 }
+

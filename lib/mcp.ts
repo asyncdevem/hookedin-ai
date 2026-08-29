@@ -3,6 +3,7 @@ import { generatePost } from '@/lib/ai-generator';
 import { formatForLinkedIn } from '@/lib/formatting-engine';
 import { applyUnicodeFormat } from '@/lib/unicode-formatter';
 import { decrypt } from '@/lib/encryption';
+import crypto from 'crypto';
 
 export interface MCPTool {
   name: string;
@@ -238,20 +239,28 @@ export async function handleMCPToolCall(
         }
 
         const limit = args.limit || 10;
-        const posts = await prisma.post.findMany({
-          where: { userId },
-          orderBy: { createdAt: 'desc' },
+        const posts = await prisma.posts.findMany({
+          where: { user_id: userId },
+          orderBy: { created_at: 'desc' },
           take: limit,
           select: {
             id: true,
             title: true,
-            formattedContent: true,
-            createdAt: true,
+            formatted_content: true,
+            created_at: true,
           },
         });
 
+        // Transform to camelCase for response
+        const transformedPosts = posts.map(post => ({
+          id: post.id,
+          title: post.title,
+          formattedContent: post.formatted_content,
+          createdAt: post.created_at,
+        }));
+
         return {
-          content: [{ type: 'text', text: JSON.stringify(posts, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify(transformedPosts, null, 2) }],
         };
       }
 
@@ -271,14 +280,16 @@ export async function handleMCPToolCall(
           };
         }
 
-        const post = await prisma.post.create({
+        const post = await prisma.posts.create({
           data: {
-            userId,
+            id: crypto.randomUUID(),
+            user_id: userId,
             title: title.slice(0, 100),
-            rawContent: content,
-            formattedContent: content,
-            postType: 'mcp_created',
+            raw_content: content,
+            formatted_content: content,
+            post_type: 'mcp_created',
             tone: 'custom',
+            updated_at: new Date(),
           },
         });
 
@@ -304,13 +315,13 @@ export async function handleMCPToolCall(
           where: { id: userId },
           select: {
             id: true,
-            linkedinId: true,
-            linkedinAccessToken: true,
-            linkedinTokenExpiry: true,
+            linkedin_id: true,
+            linkedin_access_token: true,
+            linkedin_token_expiry: true,
           },
         });
 
-        if (!user || !user.linkedinAccessToken) {
+        if (!user || !user.linkedin_access_token) {
           return {
             content: [{ type: 'text', text: 'Error: LinkedIn account is not connected on HookedIn.' }],
             isError: true,
@@ -318,7 +329,7 @@ export async function handleMCPToolCall(
         }
 
         const profileRes = await fetch('https://api.linkedin.com/v2/userinfo', {
-          headers: { Authorization: `Bearer ${user.linkedinAccessToken}` },
+          headers: { Authorization: `Bearer ${user.linkedin_access_token}` },
         });
 
         if (!profileRes.ok) {
@@ -334,7 +345,7 @@ export async function handleMCPToolCall(
         const postRes = await fetch('https://api.linkedin.com/v2/ugcPosts', {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${user.linkedinAccessToken}`,
+            Authorization: `Bearer ${user.linkedin_access_token}`,
             'Content-Type': 'application/json',
             'X-Restli-Protocol-Version': '2.0.0',
           },
@@ -387,3 +398,4 @@ export async function handleMCPToolCall(
     };
   }
 }
+

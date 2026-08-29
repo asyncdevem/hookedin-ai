@@ -21,12 +21,12 @@ async function handler(req: NextRequest) {
     const scheduledPost = await prisma.scheduled_posts.findUnique({
       where: { id: scheduledPostId },
       include: {
-        user: {
+        users: {
           select: {
             id: true,
-            linkedinAccessToken: true,
-            linkedinRefreshToken: true,
-            linkedinTokenExpiry: true,
+            linkedin_access_token: true,
+            linkedin_refresh_token: true,
+            linkedin_token_expiry: true,
           },
         },
       },
@@ -52,12 +52,12 @@ async function handler(req: NextRequest) {
     }
 
     // Check if user has LinkedIn access token
-    if (!scheduledPost.user.linkedinAccessToken) {
+    if (!scheduledPost.users.linkedin_access_token) {
       await prisma.scheduled_posts.update({
         where: { id: scheduledPostId },
         data: {
           status: 'failed',
-          errorMessage: 'LinkedIn not connected',
+          error_message: 'LinkedIn not connected',
         },
       });
       return NextResponse.json(
@@ -67,18 +67,18 @@ async function handler(req: NextRequest) {
     }
 
     // Check if token needs refresh
-    let accessToken = scheduledPost.user.linkedinAccessToken;
-    const tokenExpiry = scheduledPost.user.linkedinTokenExpiry;
+    let accessToken = scheduledPost.users.linkedin_access_token;
+    const tokenExpiry = scheduledPost.users.linkedin_token_expiry;
 
     if (tokenExpiry && new Date(tokenExpiry) < new Date()) {
       console.log('[QStash] Access token expired, refreshing...');
 
-      if (!scheduledPost.user.linkedinRefreshToken) {
+      if (!scheduledPost.users.linkedin_refresh_token) {
         await prisma.scheduled_posts.update({
           where: { id: scheduledPostId },
           data: {
             status: 'failed',
-            errorMessage: 'LinkedIn token expired and no refresh token available',
+            error_message: 'LinkedIn token expired and no refresh token available',
           },
         });
         return NextResponse.json(
@@ -95,7 +95,7 @@ async function handler(req: NextRequest) {
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({
             grant_type: 'refresh_token',
-            refresh_token: scheduledPost.user.linkedinRefreshToken,
+            refresh_token: scheduledPost.users.linkedin_refresh_token,
             client_id: process.env.LINKEDIN_CLIENT_ID!,
             client_secret: process.env.LINKEDIN_CLIENT_SECRET!,
           }),
@@ -109,7 +109,7 @@ async function handler(req: NextRequest) {
           where: { id: scheduledPostId },
           data: {
             status: 'failed',
-            errorMessage: 'Failed to refresh LinkedIn token',
+            error_message: 'Failed to refresh LinkedIn token',
           },
         });
         return NextResponse.json(
@@ -123,25 +123,24 @@ async function handler(req: NextRequest) {
 
       // Update user's tokens
       await prisma.users.update({
-        where: { id: scheduledPost.userId },
+        where: { id: scheduledPost.user_id },
         data: {
-          linkedinAccessToken: tokenData.access_token,
-          linkedinRefreshToken: tokenData.refresh_token || scheduledPost.user.linkedinRefreshToken,
-          linkedinTokenExpiry: new Date(Date.now() + tokenData.expires_in * 1000),
+          linkedin_access_token: tokenData.access_token,
+          linkedin_refresh_token: tokenData.refresh_token || scheduledPost.users.linkedin_refresh_token,
+          linkedin_token_expiry: new Date(Date.now() + tokenData.expires_in * 1000),
         },
       });
     }
 
     // Determine author URN (personal profile or organization)
     let authorUrn: string;
-    if (scheduledPost.postAsPage && scheduledPost.organizationId) {
-      authorUrn = scheduledPost.organizationId;
+    if (scheduledPost.post_as_page && scheduledPost.organization_id) {
+      authorUrn = scheduledPost.organization_id;
     } else {
-      // Get user's LinkedIn URN
-      const profileResponse = await fetch('https://api.linkedin.com/v2/me', {
+      // Get user's LinkedIn URN using OpenID Connect userinfo endpoint
+      const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
         headers: {
           Authorization: `Bearer ${accessToken}`,
-          'X-Restli-Protocol-Version': '2.0.0',
         },
       });
 
@@ -152,7 +151,7 @@ async function handler(req: NextRequest) {
           where: { id: scheduledPostId },
           data: {
             status: 'failed',
-            errorMessage: 'Failed to get LinkedIn profile',
+            error_message: 'Failed to get LinkedIn profile',
           },
         });
         return NextResponse.json(
@@ -162,19 +161,22 @@ async function handler(req: NextRequest) {
       }
 
       const profile = await profileResponse.json();
-      authorUrn = `urn:li:person:${profile.id}`;
+      authorUrn = `urn:li:person:${profile.sub}`;
     }
 
     // Prepare the post payload
+    // Only set IMAGE category if media_url actually exists
+    const hasValidMedia = scheduledPost.has_media && scheduledPost.media_url;
+    
     const postPayload: any = {
       author: authorUrn,
       lifecycleState: 'PUBLISHED',
       specificContent: {
         'com.linkedin.ugc.ShareContent': {
           shareCommentary: {
-            text: scheduledPost.postContent,
+            text: scheduledPost.post_content,
           },
-          shareMediaCategory: scheduledPost.hasMedia ? 'IMAGE' : 'NONE',
+          shareMediaCategory: hasValidMedia ? 'IMAGE' : 'NONE',
         },
       },
       visibility: {
@@ -182,17 +184,17 @@ async function handler(req: NextRequest) {
       },
     };
 
-    // Add media if present
-    if (scheduledPost.hasMedia && scheduledPost.mediaUrl) {
+    // Add media if valid media URL exists
+    if (hasValidMedia) {
       postPayload.specificContent['com.linkedin.ugc.ShareContent'].media = [
         {
           status: 'READY',
-          originalUrl: scheduledPost.mediaUrl,
+          originalUrl: scheduledPost.media_url,
           title: {
-            text: scheduledPost.mediaTitle || '',
+            text: scheduledPost.media_title || '',
           },
           description: {
-            text: scheduledPost.mediaDescription || '',
+            text: scheduledPost.media_description || '',
           },
         },
       ];
@@ -220,7 +222,7 @@ async function handler(req: NextRequest) {
         where: { id: scheduledPostId },
         data: {
           status: 'failed',
-          errorMessage: `LinkedIn API error: ${error}`,
+          error_message: `LinkedIn API error: ${error}`,
         },
       });
 
@@ -234,24 +236,25 @@ async function handler(req: NextRequest) {
     const postId = linkedinPost.id;
 
     // Update scheduled post status
-    await prisma.scheduledPost.update({
+    await prisma.scheduled_posts.update({
       where: { id: scheduledPostId },
       data: {
         status: 'posted',
-        linkedinPostId: postId,
+        linkedin_post_id: postId,
       },
     });
 
     // Log activity
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
-        userId: scheduledPost.userId,
+        id: crypto.randomUUID(), // Generate UUID for id
+        user_id: scheduledPost.user_id,
         action: 'scheduled_post_published',
         metadata: JSON.stringify({
           scheduledPostId,
           linkedinPostId: postId,
-          postAsPage: scheduledPost.postAsPage,
-          organizationName: scheduledPost.organizationName,
+          postAsPage: scheduledPost.post_as_page,
+          organizationName: scheduledPost.organization_name,
         }),
       },
     });
@@ -276,3 +279,4 @@ export const POST = verifySignatureAppRouter(handler);
 
 // Alternative: export without verification for testing
 // export const POST = handler;
+

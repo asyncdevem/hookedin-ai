@@ -131,7 +131,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Log the action
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
         userId,
         action: 'payment_settings_updated',
@@ -152,3 +152,4 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+

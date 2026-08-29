@@ -192,7 +192,7 @@ export async function GET(req: NextRequest) {
 
       if (accountLinked) {
         console.log('[GitHub Callback] Logging account linking activity');
-        await prisma.activityLog.create({
+        await prisma.activity_logs.create({
           data: {
             userId: user.id,
             action: 'github_account_linked',
@@ -307,3 +307,4 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(new URL('/login?error=github_auth_error', baseUrl));
   }
 }
+

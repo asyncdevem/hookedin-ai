@@ -49,10 +49,26 @@ export async function GET(req: NextRequest) {
       },
     });
 
+    // Transform to camelCase for frontend
+    const transformedPosts = scheduledPosts.map((post) => ({
+      id: post.id,
+      postContent: post.post_content,
+      scheduledFor: post.scheduled_for,
+      status: post.status,
+      postAsPage: post.post_as_page,
+      organizationName: post.organization_name,
+      hasMedia: post.has_media,
+      mediaType: post.media_type,
+      linkedinPostId: post.linkedin_post_id,
+      errorMessage: post.error_message,
+      createdAt: post.created_at,
+      qstashMessageId: post.qstash_message_id,
+    }));
+
     return NextResponse.json({
       success: true,
-      scheduledPosts,
-      count: scheduledPosts.length,
+      scheduledPosts: transformedPosts,
+      count: transformedPosts.length,
     });
   } catch (error: any) {
     console.error('[Schedule List] Error:', error);
@@ -62,3 +78,4 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+

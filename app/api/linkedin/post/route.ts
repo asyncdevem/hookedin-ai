@@ -135,7 +135,7 @@ export async function POST(req: NextRequest) {
     const postData = await postResponse.json();
 
     // Log activity
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
         userId: user.id,
         action: 'linkedin_post_now',
@@ -160,3 +160,4 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+

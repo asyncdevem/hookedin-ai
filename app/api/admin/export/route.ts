@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
       `${u.email},"${u.name || ''}",${u.niche || ''},${u.defaultTone || ''},${u.role},${u.isActive ? 'Active' : 'Inactive'},${u._count.posts},${u.createdAt.toISOString()},${u.lastLoginAt?.toISOString() || ''}`
     ).join('\n');
   } else if (type === 'posts') {
-    const posts = await prisma.post.findMany({
+    const posts = await prisma.posts.findMany({
       select: {
         user: { select: { email: true } },
         postType: true,
@@ -58,3 +58,4 @@ export async function GET(req: NextRequest) {
     },
   });
 }
+

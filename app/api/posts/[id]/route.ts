@@ -21,8 +21,8 @@ export async function GET(
   }
 
   const { id } = await params;
-  const post = await prisma.post.findFirst({
-    where: { id, userId },
+  const post = await prisma.posts.findFirst({
+    where: { id, user_id: userId },
   });
 
   if (!post) {
@@ -42,8 +42,8 @@ export async function DELETE(
   }
 
   const { id } = await params;
-  await prisma.post.deleteMany({
-    where: { id, userId },
+  await prisma.posts.deleteMany({
+    where: { id, user_id: userId },
   });
 
   return NextResponse.json({ success: true });

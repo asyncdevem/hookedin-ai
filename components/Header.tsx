@@ -119,6 +119,23 @@ export default function Header() {
             </Link>
 
             <Link
+              href="/schedule"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                isActive('/schedule')
+                  ? 'text-[#0a66c2] bg-blue-50 dark:bg-blue-950/40'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <line x1="16" y1="2" x2="16" y2="6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <line x1="8" y1="2" x2="8" y2="6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <line x1="3" y1="10" x2="21" y2="10" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+              <span>Calendar</span>
+            </Link>
+
+            <Link
               href="/mcp"
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
                 isActive('/mcp')
@@ -285,6 +302,13 @@ export default function Header() {
               onClick={() => setMobileMenuOpen(false)}
             >
               AI Studio
+            </Link>
+            <Link
+              href="/schedule"
+              className="block px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              Calendar
             </Link>
             <Link
               href="/mcp"

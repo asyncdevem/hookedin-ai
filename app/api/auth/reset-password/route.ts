@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
     });
 
     // Log activity
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
         userId: user.id,
         action: 'password_reset_completed',
@@ -94,3 +94,4 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+

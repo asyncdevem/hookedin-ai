@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
     await Promise.all(updates);
 
     // Log activity
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
         userId: decoded.userId,
         action: 'update_pricing',
@@ -192,7 +192,7 @@ export async function DELETE(req: NextRequest) {
     await prisma.pricingConfig.deleteMany({});
 
     // Log activity
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
         userId: decoded.userId,
         action: 'reset_pricing',
@@ -212,3 +212,4 @@ export async function DELETE(req: NextRequest) {
     );
   }
 }
+
