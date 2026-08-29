@@ -84,6 +84,28 @@ model coupons {
   @@index([is_active])
 }
 
+model linkedin_accounts {
+  id                      String   @id @default(cuid())
+  user_id                 String
+  linkedin_id             String
+  name                    String
+  email                   String?
+  avatar                  String?
+  access_token            String
+  refresh_token           String?
+  token_expiry            DateTime?
+  is_primary              Boolean  @default(false)
+  is_active               Boolean  @default(true)
+  account_type            String   @default("personal")
+  created_at              DateTime @default(now())
+  updated_at              DateTime @updatedAt
+  users                   users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, linkedin_id])
+  @@index([user_id])
+  @@index([is_primary])
+}
+
 model linkedin_organizations {
   id              String   @id
   user_id         String
@@ -251,6 +273,7 @@ model users {
   blogs                                            blogs[]
   coupon_usages                                    coupon_usages[]
   coupons                                          coupons[]
+  linkedin_accounts                                linkedin_accounts[]
   linkedin_organizations                           linkedin_organizations[]
   payment_proofs_payment_proofs_reviewed_byTousers payment_proofs[]         @relation("payment_proofs_reviewed_byTousers")
   payment_proofs_payment_proofs_user_idTousers     payment_proofs[]         @relation("payment_proofs_user_idTousers")
@@ -261,4 +284,27 @@ model users {
 
   @@index([credits_reset_date])
   @@index([subscription_tier])
+}
+
+model media_library {
+  id            String   @id
+  user_id       String
+  file_name     String
+  file_type     String
+  file_size     Int
+  file_url      String
+  mime_type     String
+  width         Int?
+  height        Int?
+  thumbnail_url String?
+  description   String?
+  alt_text      String?
+  tags          String[]
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  users         users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([user_id, created_at(sort: Desc)])
+  @@index([user_id, file_type])
 }

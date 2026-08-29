@@ -2,8 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import DashboardLayout from '@/components/DashboardLayout';
 import CalendarView from '@/components/CalendarView';
 import ScheduleModal from '@/components/ScheduleModal';
 
@@ -64,9 +63,8 @@ export default function SchedulePage() {
   };
 
   return (
-    <>
-      <Header />
-      <div className="min-h-screen bg-gradient-to-br from-[#f8f9fa] to-[#e9ecef] dark:from-[#1a1838] dark:to-[#2A2950] py-8 px-4">
+    <DashboardLayout>
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-[#0b0f17] dark:to-[#161f30] p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8">
         <div className="max-w-7xl mx-auto">
           {/* Page Header */}
           <div className="mb-8">
@@ -101,7 +99,6 @@ export default function SchedulePage() {
           />
         </div>
       </div>
-      <Footer />
-    </>
+    </DashboardLayout>
   );
 }

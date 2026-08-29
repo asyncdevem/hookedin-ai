@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { isPaidUser } from '@/lib/subscription';
 import { buildLinkedInShareContent } from '@/lib/linkedin-media';
+import crypto from 'crypto';
 
 /**
  * Post immediately to LinkedIn (Post Now feature)
@@ -27,12 +28,12 @@ export async function POST(req: NextRequest) {
       where: { id: decoded.userId },
       select: {
         id: true,
-        linkedinId: true,
-        linkedinAccessToken: true,
-        linkedinTokenExpiry: true,
-        subscriptionTier: true,
-        subscriptionStatus: true,
-        subscriptionEndsAt: true,
+        linkedin_id: true,
+        linkedin_access_token: true,
+        linkedin_token_expiry: true,
+        subscription_tier: true,
+        subscription_status: true,
+        subscription_ends_at: true,
       },
     });
 
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if user has Pro subscription
-    if (!isPaidUser(user.subscriptionTier, user.subscriptionStatus, user.subscriptionEndsAt)) {
+    if (!isPaidUser(user.subscription_tier, user.subscription_status, user.subscription_ends_at)) {
       return NextResponse.json(
         { 
           error: 'This feature requires a Pro subscription',
@@ -53,7 +54,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if user has LinkedIn connected
-    if (!user.linkedinId || !user.linkedinAccessToken) {
+    if (!user.linkedin_id || !user.linkedin_access_token) {
       return NextResponse.json(
         { error: 'LinkedIn account not connected. Please connect your LinkedIn account first.' },
         { status: 400 }
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if token is expired
-    if (user.linkedinTokenExpiry && new Date(user.linkedinTokenExpiry) < new Date()) {
+    if (user.linkedin_token_expiry && new Date(user.linkedin_token_expiry) < new Date()) {
       return NextResponse.json(
         { error: 'LinkedIn token expired. Please reconnect your LinkedIn account.' },
         { status: 401 }
@@ -81,7 +82,7 @@ export async function POST(req: NextRequest) {
     // Determine author URN (personal member profile)
     const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
       headers: {
-        'Authorization': `Bearer ${user.linkedinAccessToken}`,
+        'Authorization': `Bearer ${user.linkedin_access_token}`,
       },
     });
 
@@ -97,7 +98,7 @@ export async function POST(req: NextRequest) {
 
     // Build share content with media handling
     const shareContent = await buildLinkedInShareContent(
-      user.linkedinAccessToken,
+      user.linkedin_access_token,
       authorUrn,
       content,
       media || null
@@ -107,7 +108,7 @@ export async function POST(req: NextRequest) {
     const postResponse = await fetch('https://api.linkedin.com/v2/ugcPosts', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${user.linkedinAccessToken}`,
+        'Authorization': `Bearer ${user.linkedin_access_token}`,
         'Content-Type': 'application/json',
         'X-Restli-Protocol-Version': '2.0.0',
       },
@@ -134,10 +135,26 @@ export async function POST(req: NextRequest) {
 
     const postData = await postResponse.json();
 
+    // Save the posted content to database as a record
+    await prisma.posts.create({
+      data: {
+        id: crypto.randomUUID(),
+        user_id: user.id,
+        title: content.substring(0, 100) || 'LinkedIn Post',
+        raw_content: content,
+        formatted_content: content,
+        post_type: 'linkedin_post',
+        has_media: !!media,
+        created_at: new Date(),
+        updated_at: new Date(),
+      },
+    });
+
     // Log activity
     await prisma.activity_logs.create({
       data: {
-        userId: user.id,
+        id: crypto.randomUUID(),
+        user_id: user.id,
         action: 'linkedin_post_now',
         metadata: JSON.stringify({
           postId: postData.id,

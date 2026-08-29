@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, Save, Sparkles, AlertCircle, Share2, Check } from 'lucide-react';
+import { X, Save, Sparkles, AlertCircle, Share2, Check, Calendar } from 'lucide-react';
 import MediaUpload from './MediaUpload';
 
 interface MediaData {
@@ -18,6 +18,7 @@ interface DraftPostModalProps {
   initialContent?: string;
   initialTitle?: string;
   onRefresh?: () => void;
+  onSchedule?: (content: string, media: MediaData | null) => void;
 }
 
 export default function DraftPostModal({
@@ -26,6 +27,7 @@ export default function DraftPostModal({
   initialContent = '',
   initialTitle = '',
   onRefresh,
+  onSchedule,
 }: DraftPostModalProps) {
   const [postContent, setPostContent] = useState(initialContent);
   const [title, setTitle] = useState(initialTitle);
@@ -35,6 +37,7 @@ export default function DraftPostModal({
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [media, setMedia] = useState<MediaData | null>(null);
+  const [loadingMessage, setLoadingMessage] = useState('');
   
   // Quick AI generation
   const [topic, setTopic] = useState('');
@@ -93,6 +96,17 @@ export default function DraftPostModal({
     }
   };
 
+  const handleSchedule = () => {
+    if (!postContent.trim()) {
+      setError('Post content cannot be empty');
+      return;
+    }
+
+    // Call the parent's schedule handler
+    onSchedule?.(postContent, media);
+    onClose();
+  };
+
   const handleSaveDraft = async () => {
     if (!postContent.trim()) {
       setError('Post content cannot be empty');
@@ -148,9 +162,15 @@ export default function DraftPostModal({
 
     setPosting(true);
     setError('');
+    setLoadingMessage('Preparing your post...');
 
     try {
       const token = localStorage.getItem('token');
+      
+      if (media) {
+        setLoadingMessage('Uploading image to LinkedIn...');
+      }
+      
       const res = await fetch('/api/linkedin/post', {
         method: 'POST',
         headers: {
@@ -169,12 +189,15 @@ export default function DraftPostModal({
         throw new Error(data.error || 'Failed to post to LinkedIn. Make sure your LinkedIn account is connected.');
       }
 
+      setLoadingMessage('Publishing to LinkedIn...');
       setSuccess('🎉 Successfully published to your personal LinkedIn profile!');
+      setLoadingMessage('');
       onRefresh?.();
       setTimeout(() => {
         onClose();
       }, 1500);
     } catch (err) {
+      setLoadingMessage('');
       setError(err instanceof Error ? err.message : 'Failed to publish post');
     } finally {
       setPosting(false);
@@ -202,6 +225,13 @@ export default function DraftPostModal({
 
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4 flex-1">
+          {loadingMessage && (
+            <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs flex items-center gap-2">
+              <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin flex-shrink-0" />
+              <span>{loadingMessage}</span>
+            </div>
+          )}
+          
           {error && (
             <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -306,6 +336,19 @@ export default function DraftPostModal({
               <span>{saving ? 'Saving...' : 'Save Draft'}</span>
             </button>
 
+            {onSchedule && (
+              <button
+                type="button"
+                onClick={handleSchedule}
+                disabled={!postContent.trim()}
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white text-xs font-bold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                style={{ backgroundColor: '#9333ea', color: '#ffffff' }}
+              >
+                <Calendar className="w-3.5 h-3.5" style={{ color: '#ffffff' }} />
+                <span style={{ color: '#ffffff' }}>Schedule</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handlePostNow}
@@ -313,7 +356,7 @@ export default function DraftPostModal({
               className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs disabled:opacity-50 transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
-              <span>{posting ? 'Publishing...' : 'Post to LinkedIn'}</span>
+              <span>{posting ? (loadingMessage || 'Publishing...') : 'Post to LinkedIn'}</span>
             </button>
           </div>
         </div>

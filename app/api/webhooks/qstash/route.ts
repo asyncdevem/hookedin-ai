@@ -164,41 +164,37 @@ async function handler(req: NextRequest) {
       authorUrn = `urn:li:person:${profile.sub}`;
     }
 
+    // Prepare media data for LinkedIn upload
+    let mediaData = null;
+    if (scheduledPost.has_media && scheduledPost.media_url) {
+      mediaData = {
+        type: (scheduledPost.media_type || 'image') as 'image' | 'video' | 'document' | 'article',
+        url: scheduledPost.media_url,
+        title: scheduledPost.media_title || undefined,
+        description: scheduledPost.media_description || undefined,
+      };
+    }
+
+    // Build share content with proper media handling (uploads images to LinkedIn)
+    const { buildLinkedInShareContent } = await import('@/lib/linkedin-media');
+    const shareContent = await buildLinkedInShareContent(
+      accessToken,
+      authorUrn,
+      scheduledPost.post_content,
+      mediaData
+    );
+
     // Prepare the post payload
-    // Only set IMAGE category if media_url actually exists
-    const hasValidMedia = scheduledPost.has_media && scheduledPost.media_url;
-    
     const postPayload: any = {
       author: authorUrn,
       lifecycleState: 'PUBLISHED',
       specificContent: {
-        'com.linkedin.ugc.ShareContent': {
-          shareCommentary: {
-            text: scheduledPost.post_content,
-          },
-          shareMediaCategory: hasValidMedia ? 'IMAGE' : 'NONE',
-        },
+        'com.linkedin.ugc.ShareContent': shareContent,
       },
       visibility: {
         'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC',
       },
     };
-
-    // Add media if valid media URL exists
-    if (hasValidMedia) {
-      postPayload.specificContent['com.linkedin.ugc.ShareContent'].media = [
-        {
-          status: 'READY',
-          originalUrl: scheduledPost.media_url,
-          title: {
-            text: scheduledPost.media_title || '',
-          },
-          description: {
-            text: scheduledPost.media_description || '',
-          },
-        },
-      ];
-    }
 
     // Post to LinkedIn
     const linkedinResponse = await fetch(

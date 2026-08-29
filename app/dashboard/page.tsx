@@ -3,8 +3,7 @@
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import DashboardLayout from '@/components/DashboardLayout';
 import DraftPostModal from '@/components/DraftPostModal';
 import ScheduleModal from '@/components/ScheduleModal';
 import DeletePostModal from '@/components/DeletePostModal';
@@ -56,6 +55,7 @@ function DashboardContent() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [deletingScheduledId, setDeletingScheduledId] = useState<string | null>(null);
+  const [filterTab, setFilterTab] = useState<'all' | 'draft' | 'scheduled' | 'posted'>('all');
   
   // Delete modal state for scheduled posts
   const [showScheduledDeleteModal, setShowScheduledDeleteModal] = useState(false);
@@ -76,13 +76,61 @@ function DashboardContent() {
     avatar?: string;
   } | null>(null);
 
+  const fetchUserProfile = async (token?: string) => {
+    const authToken = token || localStorage.getItem('token');
+    if (!authToken) return;
+
+    try {
+      const res = await fetch('/api/user/profile', {
+        headers: { 'Authorization': `Bearer ${authToken}` },
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        // Store in localStorage
+        localStorage.setItem('user', JSON.stringify({
+          id: data.id,
+          email: data.email,
+          name: data.name,
+          role: data.role,
+          avatar: data.avatar,
+          subscriptionTier: data.subscriptionTier,
+          subscriptionStatus: data.subscriptionStatus,
+          creditsRemaining: data.creditsRemaining,
+          creditsTotal: data.creditsTotal,
+          creditsResetDate: data.creditsResetDate,
+          isPaid: data.isPaid,
+          hasLinkedInAuth: data.hasLinkedInAuth,
+          emailVerified: data.emailVerified,
+          onboardingCompleted: data.onboardingCompleted,
+        }));
+
+        // Update state
+        setIsPaidUser(data.isPaid);
+        setSubscriptionTier(data.subscriptionTier || 'free');
+        setCreditsRemaining(data.creditsRemaining || 0);
+        setLinkedInAccount({
+          connected: data.hasLinkedInAuth,
+          name: data.name,
+          email: data.email,
+          avatar: data.avatar,
+        });
+      }
+    } catch (error) {
+      console.error('Failed to fetch user profile:', error);
+    }
+  };
+
   useEffect(() => {
     const urlToken = searchParams.get('token');
-    const urlUser = searchParams.get('user');
     
-    if (urlToken && urlUser) {
+    if (urlToken) {
+      // OAuth callback - only token is provided
       localStorage.setItem('token', urlToken);
-      localStorage.setItem('user', urlUser);
+      // Fetch user profile and posts
+      fetchUserProfile(urlToken);
+      fetchPosts(urlToken);
+      // Clean URL to remove token parameter
       router.replace('/dashboard');
       return;
     }
@@ -322,16 +370,27 @@ function DashboardContent() {
 
   const filteredPosts = posts.filter((p) => {
     const term = searchQuery.toLowerCase();
-    return (
+    const matchesSearch = (
       (p.title && p.title.toLowerCase().includes(term)) ||
       p.formattedContent.toLowerCase().includes(term)
     );
+    
+    // Apply tab filter
+    if (filterTab === 'draft') {
+      return matchesSearch && p.source === 'draft';
+    } else if (filterTab === 'scheduled') {
+      return matchesSearch && p.source === 'scheduled' && p.status === 'pending';
+    } else if (filterTab === 'posted') {
+      return matchesSearch && p.source === 'scheduled' && p.status === 'posted';
+    }
+    
+    // 'all' tab - show everything
+    return matchesSearch;
   });
 
   return (
-    <>
-      <Header />
-      <main className="min-h-screen bg-white dark:bg-[#0b0f17] pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+    <DashboardLayout>
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-6">
         <div className="max-w-7xl mx-auto space-y-6">
           {/* Toast Message */}
           {toastMessage && (
@@ -342,45 +401,17 @@ function DashboardContent() {
           )}
 
           {/* Top Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                Creator Dashboard
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Manage your saved posts, check generation credits, and publish to LinkedIn.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Link
-                href="/schedule"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors"
-              >
-                <Calendar className="w-3.5 h-3.5 text-purple-600" />
-                <span>Schedule</span>
-              </Link>
-
-              <Link
-                href="/format"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors"
-              >
-                <Type className="w-3.5 h-3.5 text-[#0a66c2]" />
-                <span>Format Text</span>
-              </Link>
-
-              <Link
-                href="/generate"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>New AI Post</span>
-              </Link>
-            </div>
+          <div className="pb-4 border-b border-slate-200 dark:border-slate-800">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+              Creator Dashboard
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+              Manage your saved posts, check generation credits, and publish to LinkedIn.
+            </p>
           </div>
 
           {/* Metrics */}
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Credits */}
             <div className="bg-white dark:bg-[#161f30] p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
               <div>
@@ -447,6 +478,50 @@ function DashboardContent() {
 
           {/* Drafts Archive */}
           <div className="bg-white dark:bg-[#161f30] rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-5">
+            {/* Filter Tabs */}
+            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800 overflow-x-auto scrollbar-hide">
+              <button
+                onClick={() => setFilterTab('all')}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap flex-shrink-0 ${
+                  filterTab === 'all'
+                    ? 'bg-[#0a66c2] text-white shadow-md'
+                    : 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                All ({posts.length})
+              </button>
+              <button
+                onClick={() => setFilterTab('draft')}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap flex-shrink-0 ${
+                  filterTab === 'draft'
+                    ? 'bg-purple-600 text-white shadow-md'
+                    : 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                Draft ({posts.filter(p => p.source === 'draft').length})
+              </button>
+              <button
+                onClick={() => setFilterTab('scheduled')}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap flex-shrink-0 ${
+                  filterTab === 'scheduled'
+                    ? 'bg-amber-600 text-white shadow-md'
+                    : 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                Scheduled ({posts.filter(p => p.source === 'scheduled' && p.status === 'pending').length})
+              </button>
+              <button
+                onClick={() => setFilterTab('posted')}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap flex-shrink-0 ${
+                  filterTab === 'posted'
+                    ? 'bg-emerald-600 text-white shadow-md'
+                    : 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                Posted ({posts.filter(p => p.source === 'scheduled' && p.status === 'posted').length})
+              </button>
+            </div>
+            
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <h2 className="font-bold text-base text-slate-900 dark:text-white">Post Archive</h2>
@@ -455,7 +530,7 @@ function DashboardContent() {
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
                 <div className="relative w-full sm:w-60">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
                   <input
@@ -472,7 +547,7 @@ function DashboardContent() {
                     setEditingDraft(null);
                     setIsDraftModalOpen(true);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors flex-shrink-0"
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Create Draft</span>
@@ -543,8 +618,8 @@ function DashboardContent() {
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1">
+                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-1 justify-start">
                         <button
                           onClick={() => handleCopy(post.id, post.formattedContent)}
                           className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 text-xs transition-colors"
@@ -570,7 +645,7 @@ function DashboardContent() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap justify-end">
                         {post.source !== 'scheduled' && (
                           <>
                             <button
@@ -661,7 +736,7 @@ function DashboardContent() {
             )}
           </div>
         </div>
-      </main>
+      </div>
 
       {/* Delete Modal */}
       {showDeleteModal && (
@@ -699,6 +774,16 @@ function DashboardContent() {
           const token = localStorage.getItem('token');
           if (token) fetchPosts(token);
         }}
+        onSchedule={(content, media) => {
+          // Close draft modal and open schedule modal with the content
+          setIsDraftModalOpen(false);
+          setEditingScheduledPost({
+            id: '', // Will be used as undefined for ScheduleModal
+            content: content,
+            scheduledFor: new Date(),
+          });
+          setIsScheduleModalOpen(true);
+        }}
       />
 
       {/* Schedule Modal for editing scheduled posts */}
@@ -715,7 +800,7 @@ function DashboardContent() {
         }}
         initialDate={editingScheduledPost?.scheduledFor}
         initialContent={editingScheduledPost?.content}
-        editingPostId={editingScheduledPost?.id}
+        editingPostId={editingScheduledPost?.id || undefined}
       />
 
       {/* Delete Post Modal */}
@@ -732,8 +817,7 @@ function DashboardContent() {
         />
       )}
 
-      <Footer />
-    </>
+    </DashboardLayout>
   );
 }
 

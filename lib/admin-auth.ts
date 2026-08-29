@@ -29,11 +29,12 @@ export async function logActivity(
   try {
     await prisma.activity_logs.create({
       data: {
-        userId,
+        id: crypto.randomUUID(), // Generate UUID for id
+        user_id: userId,
         action,
         metadata: metadata ? JSON.stringify(metadata) : null,
-        ipAddress: req?.headers.get('x-forwarded-for') || req?.headers.get('x-real-ip') || null,
-        userAgent: req?.headers.get('user-agent') || null,
+        ip_address: req?.headers.get('x-forwarded-for') || req?.headers.get('x-real-ip') || null,
+        user_agent: req?.headers.get('user-agent') || null,
       },
     });
   } catch (error) {

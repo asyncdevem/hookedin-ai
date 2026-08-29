@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!user.isActive) {
+    if (!user.is_active) {
       return NextResponse.json(
         { error: 'Account is deactivated' },
         { status: 403 }
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if email is verified
-    if (!user.emailVerified) {
+    if (!user.email_verified) {
       return NextResponse.json({
         error: 'Email not verified',
         requiresVerification: true,
@@ -62,15 +62,15 @@ export async function POST(req: NextRequest) {
 
     await prisma.users.update({
       where: { id: user.id },
-      data: { lastLoginAt: new Date() },
+      data: { last_login_at: new Date() },
     });
 
     const token = generateToken(user.id);
 
     // Check if LinkedIn is connected
-    const requiresLinkedIn = !user.linkedinAccessToken;
+    const requiresLinkedIn = !user.linkedin_access_token;
     const redirectTo = requiresLinkedIn ? '/connect-linkedin' : 
-                       user.onboardingCompleted ? '/dashboard' : '/onboarding';
+                       user.onboarding_completed ? '/dashboard' : '/onboarding';
 
     return NextResponse.json({
       token,
@@ -79,15 +79,18 @@ export async function POST(req: NextRequest) {
         email: user.email,
         name: user.name,
         niche: user.niche,
-        defaultTone: user.defaultTone,
+        defaultTone: user.default_tone,
         role: user.role,
         avatar: user.avatar,
-        subscriptionTier: user.subscriptionTier,
-        subscriptionStatus: user.subscriptionStatus,
-        isPaid: user.subscriptionTier !== 'free' && user.subscriptionStatus === 'active',
-        hasLinkedInAuth: !!user.linkedinAccessToken,
-        emailVerified: user.emailVerified,
-        onboardingCompleted: user.onboardingCompleted,
+        subscriptionTier: user.subscription_tier,
+        subscriptionStatus: user.subscription_status,
+        creditsRemaining: user.credits_remaining || 0,
+        creditsTotal: user.credits_total || 0,
+        creditsResetDate: user.credits_reset_date,
+        isPaid: user.subscription_tier !== 'free' && user.subscription_status === 'active',
+        hasLinkedInAuth: !!user.linkedin_access_token,
+        emailVerified: user.email_verified,
+        onboardingCompleted: user.onboarding_completed,
       },
       requiresLinkedIn,
       redirectTo,

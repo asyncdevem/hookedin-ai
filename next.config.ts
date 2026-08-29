@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Allow ngrok tunnels and other dev origins
+  allowedDevOrigins: [
+    'repeated-harmless-snugness.ngrok-free.dev',
+  ],
+  
   async headers() {
     return [
       {

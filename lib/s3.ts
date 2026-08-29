@@ -26,6 +26,14 @@ export async function uploadToS3(
   contentType: string
 ): Promise<string> {
   try {
+    console.log('[S3] Starting upload:', {
+      bucket: BUCKET_NAME,
+      key,
+      contentType,
+      fileSize: file.length,
+      endpoint: process.env.S3_ENDPOINT,
+    });
+
     const command = new PutObjectCommand({
       Bucket: BUCKET_NAME,
       Key: key,
@@ -35,15 +43,22 @@ export async function uploadToS3(
       // ACL: 'public-read', // Not supported by all S3-compatible services
     });
 
-    await s3Client.send(command);
+    const result = await s3Client.send(command);
+    console.log('[S3] Upload command result:', result);
 
     // Construct public URL
     // Format: https://endpoint/bucket/key
     const publicUrl = `${process.env.S3_ENDPOINT}/${BUCKET_NAME}/${key}`;
     
+    console.log('[S3] ✅ Upload successful:', publicUrl);
     return publicUrl;
   } catch (error) {
-    console.error('[S3] Upload error:', error);
+    console.error('[S3] ❌ Upload error:', error);
+    console.error('[S3] Error details:', {
+      message: error instanceof Error ? error.message : 'Unknown error',
+      name: error instanceof Error ? error.name : undefined,
+      stack: error instanceof Error ? error.stack : undefined,
+    });
     throw new Error(`Failed to upload file: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 }

@@ -56,9 +56,11 @@ export default function MediaUpload({ value, onChange, compact = false }: MediaU
       }
 
       const data = await res.json();
+      console.log('[MediaUpload] Upload response:', data);
+      
       onChange({
         type: mediaType as MediaData['type'],
-        url: data.media.url,
+        url: data.url, // ✅ Fixed: Direct property access
         title: file.name,
       });
     } catch (err) {

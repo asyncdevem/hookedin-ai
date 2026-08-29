@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const code = searchParams.get('code');
   const state = searchParams.get('state');
-  const baseUrl = new URL(req.url).origin;
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
 
   console.log('[LinkedIn Callback] Starting - code:', !!code, 'state:', !!state, 'baseUrl:', baseUrl);
   console.log('[LinkedIn Callback] Full URL:', req.url);
@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
       where: {
         OR: [
           { email: linkedinUser.email },
-          { linkedinId: linkedinUser.sub },
+          { linkedin_id: linkedinUser.sub },
         ],
       },
       select: {
@@ -95,15 +95,18 @@ export async function GET(req: NextRequest) {
         name: true,
         avatar: true,
         role: true,
-        linkedinId: true,
-        linkedinAccessToken: true,
-        linkedinRefreshToken: true,
-        linkedinTokenExpiry: true,
-        subscriptionTier: true,
-        subscriptionStatus: true,
-        emailVerified: true,
-        onboardingCompleted: true,
-        lastLoginAt: true,
+        linkedin_id: true,
+        linkedin_access_token: true,
+        linkedin_refresh_token: true,
+        linkedin_token_expiry: true,
+        subscription_tier: true,
+        subscription_status: true,
+        credits_remaining: true,
+        credits_total: true,
+        credits_reset_date: true,
+        email_verified: true,
+        onboarding_completed: true,
+        last_login_at: true,
         password: true, // Check if user has password (email/password account)
       },
     });
@@ -117,7 +120,7 @@ export async function GET(req: NextRequest) {
       
       // Check if this is an account linking scenario
       // User exists with email but no LinkedIn ID (email/password account)
-      if (!user.linkedinId && user.password) {
+      if (!user.linkedin_id && user.password) {
         console.log('[LinkedIn Callback] Linking LinkedIn to existing email/password account');
         accountLinked = true;
       }
@@ -127,14 +130,14 @@ export async function GET(req: NextRequest) {
       user = await prisma.users.update({
         where: { id: user.id },
         data: {
-          linkedinId: linkedinUser.sub,
-          linkedinAccessToken: tokenData.access_token,
-          linkedinRefreshToken: tokenData.refresh_token,
-          linkedinTokenExpiry: tokenExpiry,
+          linkedin_id: linkedinUser.sub,
+          linkedin_access_token: tokenData.access_token,
+          linkedin_refresh_token: tokenData.refresh_token,
+          linkedin_token_expiry: tokenExpiry,
           name: user.name || linkedinUser.name,
           avatar: user.avatar || linkedinUser.picture,
-          emailVerified: true, // LinkedIn already verified the email
-          lastLoginAt: new Date(),
+          email_verified: true, // LinkedIn already verified the email
+          last_login_at: new Date(),
         },
         select: {
           id: true,
@@ -143,15 +146,18 @@ export async function GET(req: NextRequest) {
           password: true, // Include password field
           avatar: true,
           role: true,
-          linkedinId: true,
-          linkedinAccessToken: true,
-          linkedinRefreshToken: true,
-          linkedinTokenExpiry: true,
-          subscriptionTier: true,
-          subscriptionStatus: true,
-          emailVerified: true,
-          onboardingCompleted: true,
-          lastLoginAt: true,
+          linkedin_id: true,
+          linkedin_access_token: true,
+          linkedin_refresh_token: true,
+          linkedin_token_expiry: true,
+          subscription_tier: true,
+          subscription_status: true,
+          credits_remaining: true,
+          credits_total: true,
+          credits_reset_date: true,
+          email_verified: true,
+          onboarding_completed: true,
+          last_login_at: true,
         },
       });
       
@@ -177,16 +183,16 @@ export async function GET(req: NextRequest) {
       user = await prisma.users.create({
         data: {
           email: linkedinUser.email,
-          linkedinId: linkedinUser.sub,
-          linkedinAccessToken: tokenData.access_token,
-          linkedinRefreshToken: tokenData.refresh_token,
-          linkedinTokenExpiry: tokenExpiry,
+          linkedin_id: linkedinUser.sub,
+          linkedin_access_token: tokenData.access_token,
+          linkedin_refresh_token: tokenData.refresh_token,
+          linkedin_token_expiry: tokenExpiry,
           name: linkedinUser.name,
           avatar: linkedinUser.picture,
           // OAuth users don't need password - omit it to use the default null from schema
-          emailVerified: true, // LinkedIn already verified the email
-          onboardingCompleted: false, // New users need to complete onboarding
-          lastLoginAt: new Date(),
+          email_verified: true, // LinkedIn already verified the email
+          onboarding_completed: false, // New users need to complete onboarding
+          last_login_at: new Date(),
         },
         select: {
           id: true,
@@ -194,15 +200,18 @@ export async function GET(req: NextRequest) {
           name: true,
           avatar: true,
           role: true,
-          linkedinId: true,
-          linkedinAccessToken: true,
-          linkedinRefreshToken: true,
-          linkedinTokenExpiry: true,
-          subscriptionTier: true,
-          subscriptionStatus: true,
-          emailVerified: true,
-          onboardingCompleted: true,
-          lastLoginAt: true,
+          linkedin_id: true,
+          linkedin_access_token: true,
+          linkedin_refresh_token: true,
+          linkedin_token_expiry: true,
+          subscription_tier: true,
+          subscription_status: true,
+          credits_remaining: true,
+          credits_total: true,
+          credits_reset_date: true,
+          email_verified: true,
+          onboarding_completed: true,
+          last_login_at: true,
           password: true,
         },
       });
@@ -239,36 +248,24 @@ export async function GET(req: NextRequest) {
     
     console.log('[LinkedIn Callback] Determining redirect...');
     console.log('[LinkedIn Callback] isNewUser:', isNewUser);
-    console.log('[LinkedIn Callback] user.onboardingCompleted:', user.onboardingCompleted);
+    console.log('[LinkedIn Callback] user.onboarding_completed:', user.onboarding_completed);
     console.log('[LinkedIn Callback] returnTo:', returnTo);
     
-    if (isNewUser || !user.onboardingCompleted) {
+    if (isNewUser || !user.onboarding_completed) {
       finalRedirect = '/onboarding';
       console.log('[LinkedIn Callback] Redirecting to onboarding (new user or incomplete onboarding)');
     } else if (returnTo === '/connect-linkedin') {
       // User just connected LinkedIn, redirect to onboarding or dashboard
-      finalRedirect = user.onboardingCompleted ? '/dashboard' : '/onboarding';
+      finalRedirect = user.onboarding_completed ? '/dashboard' : '/onboarding';
       console.log('[LinkedIn Callback] Coming from connect-linkedin, redirecting to:', finalRedirect);
     } else {
       console.log('[LinkedIn Callback] Using returnTo:', finalRedirect);
     }
 
     // Redirect with token in URL (will be stored in localStorage by client)
+    // Don't pass user data in URL to avoid 431 errors (headers too large)
     const redirectUrl = new URL(finalRedirect, baseUrl);
     redirectUrl.searchParams.set('token', token);
-    redirectUrl.searchParams.set('user', JSON.stringify({
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      avatar: user.avatar,
-      subscriptionTier: user.subscriptionTier,
-      subscriptionStatus: user.subscriptionStatus,
-      isPaid: user.subscriptionTier !== 'free' && user.subscriptionStatus === 'active',
-      hasLinkedInAuth: true,
-      emailVerified: user.emailVerified,
-      onboardingCompleted: user.onboardingCompleted,
-    }));
 
     console.log('[LinkedIn Callback] Final redirect URL:', redirectUrl.toString());
     console.log('[LinkedIn Callback] Redirect URL length:', redirectUrl.toString().length);

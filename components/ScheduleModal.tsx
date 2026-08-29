@@ -37,6 +37,7 @@ export default function ScheduleModal({
   const [loading, setLoading] = useState(false);
   const [generatingAI, setGeneratingAI] = useState(false);
   const [error, setError] = useState('');
+  const [loadingMessage, setLoadingMessage] = useState('');
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaPreview, setMediaPreview] = useState<string>('');
   const [linkUrl, setLinkUrl] = useState('');
@@ -182,6 +183,7 @@ export default function ScheduleModal({
 
     try {
       setLoading(true);
+      setLoadingMessage('Preparing to schedule your post...');
       const token = localStorage.getItem('token');
 
       // Upload media file if present
@@ -189,10 +191,17 @@ export default function ScheduleModal({
       let uploadedMediaType = '';
 
       if (mediaFile) {
-        setError('Uploading media...');
+        setLoadingMessage('Uploading your image...');
+        setError('');
         
         const formData = new FormData();
         formData.append('file', mediaFile);
+
+        console.log('[ScheduleModal] Uploading file:', {
+          name: mediaFile.name,
+          type: mediaFile.type,
+          size: mediaFile.size,
+        });
 
         const uploadResponse = await fetch('/api/media/upload', {
           method: 'POST',
@@ -202,17 +211,55 @@ export default function ScheduleModal({
           body: formData,
         });
 
+        console.log('[ScheduleModal] Upload response status:', uploadResponse.status);
+        console.log('[ScheduleModal] Upload response headers:', Object.fromEntries(uploadResponse.headers.entries()));
+
         if (!uploadResponse.ok) {
-          const uploadError = await uploadResponse.json();
+          let uploadError;
+          try {
+            uploadError = await uploadResponse.json();
+          } catch (e) {
+            console.error('[ScheduleModal] Failed to parse error response:', e);
+            setError('Failed to upload media (invalid response)');
+            setLoading(false);
+            return;
+          }
+          console.error('[ScheduleModal] Upload failed:', uploadError);
           setError(uploadError.error || 'Failed to upload media');
           setLoading(false);
           return;
         }
 
-        const uploadData = await uploadResponse.json();
+        let uploadData;
+        try {
+          uploadData = await uploadResponse.json();
+          console.log('[ScheduleModal] Upload successful:', uploadData);
+        } catch (e) {
+          console.error('[ScheduleModal] Failed to parse success response:', e);
+          console.error('[ScheduleModal] Response was not JSON. Raw response:', await uploadResponse.text());
+          setError('Upload succeeded but response was invalid. Please try again.');
+          setLoading(false);
+          return;
+        }
+        
+        if (!uploadData || !uploadData.url) {
+          console.error('[ScheduleModal] Upload response missing URL:', uploadData);
+          setError('Upload succeeded but no URL returned. Please try again.');
+          setLoading(false);
+          return;
+        }
+
         mediaUrl = uploadData.url;
         uploadedMediaType = uploadData.type;
-        setError(''); // Clear upload message
+        setLoadingMessage('Image uploaded successfully!');
+        setTimeout(() => setLoadingMessage('Scheduling your post...'), 500);
+        
+        console.log('[ScheduleModal] Media uploaded successfully:', {
+          url: mediaUrl,
+          type: uploadedMediaType,
+        });
+      } else {
+        setLoadingMessage('Scheduling your post...');
       }
 
       // If editing, use PATCH endpoint, otherwise use POST
@@ -248,6 +295,7 @@ export default function ScheduleModal({
         } else {
           setError(data.error || `Failed to ${editingPostId ? 'update' : 'schedule'} post`);
         }
+        setLoading(false); // ✅ Fix: Reset loading state
         return;
       }
 
@@ -260,6 +308,7 @@ export default function ScheduleModal({
       setError(error.message || `Failed to ${editingPostId ? 'update' : 'schedule'} post`);
     } finally {
       setLoading(false);
+      setLoadingMessage('');
     }
   };
 
@@ -582,6 +631,16 @@ export default function ScheduleModal({
             </div>
           )}
 
+          {/* Loading Message */}
+          {loadingMessage && (
+            <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+              <div className="flex items-center gap-2">
+                <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin flex-shrink-0" />
+                <p className="text-sm text-blue-600 dark:text-blue-400">{loadingMessage}</p>
+              </div>
+            </div>
+          )}
+
           {/* Error Message */}
           {error && (
             <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
@@ -599,11 +658,7 @@ export default function ScheduleModal({
               {loading ? (
                 <>
                   <Loader2 size={18} className="animate-spin" />
-                  {error === 'Uploading media...' 
-                    ? 'Uploading media...' 
-                    : editingPostId 
-                      ? 'Updating...' 
-                      : 'Scheduling...'}
+                  {loadingMessage || (editingPostId ? 'Updating...' : 'Scheduling...')}
                 </>
               ) : (
                 <>

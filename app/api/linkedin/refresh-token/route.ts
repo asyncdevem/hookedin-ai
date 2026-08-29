@@ -24,11 +24,11 @@ export async function POST(req: NextRequest) {
       where: { id: decoded.userId },
       select: {
         id: true,
-        linkedinRefreshToken: true,
+        linkedin_refresh_token: true,
       },
     });
 
-    if (!user || !user.linkedinRefreshToken) {
+    if (!user || !user.linkedin_refresh_token) {
       return NextResponse.json(
         { error: 'No LinkedIn refresh token found' },
         { status: 400 }
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
       },
       body: new URLSearchParams({
         grant_type: 'refresh_token',
-        refresh_token: user.linkedinRefreshToken,
+        refresh_token: user.linkedin_refresh_token,
         client_id: LINKEDIN_CLIENT_ID!,
         client_secret: LINKEDIN_CLIENT_SECRET!,
       }),
@@ -65,9 +65,9 @@ export async function POST(req: NextRequest) {
     await prisma.users.update({
       where: { id: user.id },
       data: {
-        linkedinAccessToken: tokenData.access_token,
-        linkedinRefreshToken: tokenData.refresh_token || user.linkedinRefreshToken,
-        linkedinTokenExpiry: tokenExpiry,
+        linkedin_access_token: tokenData.access_token,
+        linkedin_refresh_token: tokenData.refresh_token || user.linkedin_refresh_token,
+        linkedin_token_expiry: tokenExpiry,
       },
     });
 

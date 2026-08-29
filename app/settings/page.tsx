@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import DashboardLayout from '@/components/DashboardLayout';
 import { 
   User, 
   Sparkles, 
@@ -12,7 +13,15 @@ import {
   CheckCircle,
   Brain,
   Target,
-  MessageSquare
+  MessageSquare,
+  Camera,
+  Trash2,
+  Upload,
+  Linkedin,
+  Plus,
+  Shield,
+  Star,
+  Edit3
 } from 'lucide-react';
 
 const NICHES = ['Tech', 'Career', 'Marketing', 'Sales', 'Leadership', 'Entrepreneurship', 'Finance', 'Healthcare', 'Education', 'Design', 'Other'];
@@ -37,6 +46,26 @@ interface UserSettings {
   targetAudience: string;
   writingStyle: string;
   keyTopics: string;
+  avatar?: string | null;
+}
+
+interface LinkedInAccount {
+  id: string;
+  linkedinId: string;
+  name: string;
+  email?: string | null;
+  avatar?: string | null;
+  isPrimary: boolean;
+  isActive: boolean;
+  accountType: string;
+  createdAt: string;
+}
+
+interface AccountLimit {
+  current: number;
+  max: number;
+  tier: string;
+  canAddMore: boolean;
 }
 
 export default function SettingsPage() {
@@ -60,7 +89,17 @@ export default function SettingsPage() {
   const [testing, setTesting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [welcomeMessage, setWelcomeMessage] = useState('');
-  const [activeTab, setActiveTab] = useState<'profile' | 'ai' | 'api'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'ai' | 'api' | 'accounts'>('profile');
+  
+  // Profile picture state
+  const [avatar, setAvatar] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [removingAvatar, setRemovingAvatar] = useState(false);
+  
+  // LinkedIn accounts state
+  const [linkedInAccounts, setLinkedInAccounts] = useState<LinkedInAccount[]>([]);
+  const [accountLimit, setAccountLimit] = useState<AccountLimit | null>(null);
+  const [loadingAccounts, setLoadingAccounts] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -71,6 +110,7 @@ export default function SettingsPage() {
 
     fetchProfile(token);
     checkApiKey(token);
+    fetchLinkedInAccounts(token);
   }, [router]);
 
   const fetchProfile = async (token: string) => {
@@ -90,9 +130,29 @@ export default function SettingsPage() {
         targetAudience: data.targetAudience || '',
         writingStyle: data.writingStyle || '',
         keyTopics: data.keyTopics || '',
+        avatar: data.avatar || null,
       });
+      setAvatar(data.avatar || null);
     } catch {
       console.error('Failed to fetch profile');
+    }
+  };
+
+  const fetchLinkedInAccounts = async (token: string) => {
+    setLoadingAccounts(true);
+    try {
+      const res = await fetch('/api/user/linkedin-accounts', {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setLinkedInAccounts(data.accounts || []);
+        setAccountLimit(data.limit || null);
+      }
+    } catch (error) {
+      console.error('Failed to fetch LinkedIn accounts:', error);
+    } finally {
+      setLoadingAccounts(false);
     }
   };
 
@@ -229,20 +289,154 @@ export default function SettingsPage() {
     setSettings({ ...settings, systemPrompt: parts.join(' ') });
   };
 
-  return (
-    <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
-      <nav className="border-b border-[#74739E]/20 bg-white dark:bg-[#252540] shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          <Link href="/" className="text-2xl font-bold text-[#2B2B6F] dark:text-white">
-            HookedIn
-          </Link>
-          <Link href="/dashboard" className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors">
-            Back to Dashboard
-          </Link>
-        </div>
-      </nav>
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-      <main className="max-w-5xl mx-auto px-6 py-12">
+    // Validate file size (5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setMessage({ type: 'error', text: 'File too large. Maximum size is 5MB.' });
+      return;
+    }
+
+    // Validate file type
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      setMessage({ type: 'error', text: 'Invalid file type. Only JPEG, PNG, WEBP, and GIF are allowed.' });
+      return;
+    }
+
+    setUploadingAvatar(true);
+    setMessage(null);
+    const token = localStorage.getItem('token');
+
+    try {
+      const formData = new FormData();
+      formData.append('avatar', file);
+
+      const res = await fetch('/api/user/profile/avatar', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        setAvatar(data.avatar);
+        setMessage({ type: 'success', text: 'Profile picture uploaded successfully!' });
+        
+        // Update localStorage
+        const userStr = localStorage.getItem('user');
+        if (userStr) {
+          const user = JSON.parse(userStr);
+          user.avatar = data.avatar;
+          localStorage.setItem('user', JSON.stringify(user));
+        }
+      } else {
+        setMessage({ type: 'error', text: data.error || 'Failed to upload profile picture' });
+      }
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Failed to upload profile picture' });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleAvatarRemove = async () => {
+    if (!confirm('Are you sure you want to remove your profile picture?')) return;
+
+    setRemovingAvatar(true);
+    setMessage(null);
+    const token = localStorage.getItem('token');
+
+    try {
+      const res = await fetch('/api/user/profile/avatar', {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (res.ok) {
+        setAvatar(null);
+        setMessage({ type: 'success', text: 'Profile picture removed successfully!' });
+        
+        // Update localStorage
+        const userStr = localStorage.getItem('user');
+        if (userStr) {
+          const user = JSON.parse(userStr);
+          user.avatar = null;
+          localStorage.setItem('user', JSON.stringify(user));
+        }
+      } else {
+        setMessage({ type: 'error', text: 'Failed to remove profile picture' });
+      }
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Failed to remove profile picture' });
+    } finally {
+      setRemovingAvatar(false);
+    }
+  };
+
+  const handleSetPrimary = async (accountId: string) => {
+    const token = localStorage.getItem('token');
+    setMessage(null);
+
+    try {
+      const res = await fetch(`/api/user/linkedin-accounts/${accountId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ isPrimary: true }),
+      });
+
+      if (res.ok) {
+        setMessage({ type: 'success', text: 'Primary account updated successfully!' });
+        fetchLinkedInAccounts(token!);
+      } else {
+        const data = await res.json();
+        setMessage({ type: 'error', text: data.error || 'Failed to update primary account' });
+      }
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Failed to update primary account' });
+    }
+  };
+
+  const handleDeleteAccount = async (accountId: string, accountName: string) => {
+    if (!confirm(`Are you sure you want to remove "${accountName}" from your LinkedIn accounts?`)) return;
+
+    const token = localStorage.getItem('token');
+    setMessage(null);
+
+    try {
+      const res = await fetch(`/api/user/linkedin-accounts/${accountId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (res.ok) {
+        setMessage({ type: 'success', text: 'LinkedIn account removed successfully!' });
+        fetchLinkedInAccounts(token!);
+      } else {
+        const data = await res.json();
+        setMessage({ type: 'error', text: data.error || 'Failed to remove account' });
+      }
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Failed to remove account' });
+    }
+  };
+
+  return (
+    <DashboardLayout>
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8">
+        <div className="max-w-5xl mx-auto">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-[#2B2B6F] dark:text-white mb-2">Settings</h1>
           <p className="text-[#74739E] dark:text-[#9493b8]">
@@ -275,10 +469,10 @@ export default function SettingsPage() {
         )}
 
         {/* Tabs */}
-        <div className="flex gap-2 mb-6 border-b border-[#74739E]/20">
+        <div className="flex gap-2 mb-6 border-b border-[#74739E]/20 overflow-x-auto scrollbar-hide">
           <button
             onClick={() => setActiveTab('profile')}
-            className={`px-6 py-3 font-medium transition-all ${
+            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
               activeTab === 'profile'
                 ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
                 : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
@@ -290,8 +484,21 @@ export default function SettingsPage() {
             </div>
           </button>
           <button
+            onClick={() => setActiveTab('accounts')}
+            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
+              activeTab === 'accounts'
+                ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <Linkedin size={18} />
+              <span>LinkedIn Accounts</span>
+            </div>
+          </button>
+          <button
             onClick={() => setActiveTab('ai')}
-            className={`px-6 py-3 font-medium transition-all ${
+            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
               activeTab === 'ai'
                 ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
                 : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
@@ -304,7 +511,7 @@ export default function SettingsPage() {
           </button>
           <button
             onClick={() => setActiveTab('api')}
-            className={`px-6 py-3 font-medium transition-all ${
+            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
               activeTab === 'api'
                 ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
                 : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
@@ -319,7 +526,81 @@ export default function SettingsPage() {
 
         {/* Profile Tab */}
         {activeTab === 'profile' && (
-          <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+          <div className="space-y-6">
+            {/* Profile Picture Section */}
+            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+              <div className="flex items-center gap-3 mb-6">
+                <Camera className="text-[#22AEAF]" size={24} />
+                <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                  Profile Picture
+                </h3>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center gap-6">
+                {/* Avatar Display */}
+                <div className="relative">
+                  {avatar ? (
+                    <img
+                      src={avatar}
+                      alt="Profile"
+                      className="w-32 h-32 rounded-full object-cover border-4 border-[#22AEAF]/20"
+                    />
+                  ) : (
+                    <div className="w-32 h-32 rounded-full bg-gradient-to-br from-[#22AEAF] to-[#1d9899] flex items-center justify-center text-white text-4xl font-bold">
+                      {settings.name ? settings.name.charAt(0).toUpperCase() : 'U'}
+                    </div>
+                  )}
+                  {uploadingAvatar && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full">
+                      <div className="loader" style={{ width: '32px', height: '32px', borderWidth: '3px' }}></div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Avatar Actions */}
+                <div className="flex-1 space-y-3">
+                  <div>
+                    <label
+                      htmlFor="avatar-upload"
+                      className={`inline-flex items-center gap-2 px-4 py-2 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all cursor-pointer ${
+                        uploadingAvatar ? 'opacity-50 cursor-not-allowed' : ''
+                      }`}
+                    >
+                      <Upload size={18} />
+                      <span>{avatar ? 'Change Picture' : 'Upload Picture'}</span>
+                    </label>
+                    <input
+                      id="avatar-upload"
+                      type="file"
+                      accept="image/jpeg,image/jpg,image/png,image/webp,image/gif"
+                      onChange={handleAvatarUpload}
+                      disabled={uploadingAvatar}
+                      className="hidden"
+                    />
+                  </div>
+
+                  {avatar && (
+                    <button
+                      onClick={handleAvatarRemove}
+                      disabled={removingAvatar}
+                      className="inline-flex items-center gap-2 px-4 py-2 border-2 border-red-500 text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Trash2 size={18} />
+                      <span>{removingAvatar ? 'Removing...' : 'Remove Picture'}</span>
+                    </button>
+                  )}
+
+                  <p className="text-xs text-[#74739E] dark:text-[#9493b8]">
+                    Recommended: Square image, at least 400x400px. Max file size: 5MB.
+                    <br />
+                    Supported formats: JPEG, PNG, WEBP, GIF
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Personal Information Section */}
+            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
             <div className="flex items-center gap-3 mb-6">
               <User className="text-[#22AEAF]" size={24} />
               <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
@@ -440,6 +721,200 @@ export default function SettingsPage() {
                   </>
                 )}
               </button>
+            </div>
+          </div>
+          </div>
+        )}
+
+        {/* LinkedIn Accounts Tab */}
+        {activeTab === 'accounts' && (
+          <div className="space-y-6">
+            {/* Header with Limit Info */}
+            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-3">
+                  <Linkedin className="text-[#0a66c2]" size={24} />
+                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                    Connected LinkedIn Accounts
+                  </h3>
+                </div>
+                {accountLimit && (
+                  <div className="flex items-center gap-2 px-4 py-2 bg-blue-50 dark:bg-blue-950/30 rounded-lg">
+                    <Shield size={16} className="text-[#0a66c2]" />
+                    <span className="text-sm font-semibold text-[#0a66c2]">
+                      {accountLimit.current} / {accountLimit.max} accounts
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Tier Info */}
+              {accountLimit && (
+                <div className="mb-6 p-4 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="text-[#0a66c2] flex-shrink-0 mt-0.5" size={20} />
+                    <div className="flex-1">
+                      <p className="text-sm font-semibold text-[#2B2B6F] dark:text-white mb-1">
+                        Your Plan: <span className="capitalize">{accountLimit.tier}</span>
+                      </p>
+                      <p className="text-xs text-[#74739E] dark:text-[#9493b8]">
+                        {accountLimit.canAddMore
+                          ? `You can add ${accountLimit.max - accountLimit.current} more LinkedIn account(s).`
+                          : `You've reached your limit. Upgrade to add more accounts.`}
+                      </p>
+                      {!accountLimit.canAddMore && (
+                        <Link
+                          href="/upgrade"
+                          className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#22AEAF] hover:underline"
+                        >
+                          Upgrade Plan →
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Add Account Button */}
+              {accountLimit?.canAddMore && (
+                <div className="mb-6">
+                  <Link
+                    href="/api/auth/linkedin"
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-all shadow-md hover:shadow-lg font-medium"
+                  >
+                    <Plus size={20} />
+                    <span>Add LinkedIn Account</span>
+                  </Link>
+                  <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-2">
+                    Connect another LinkedIn account to post from multiple profiles
+                  </p>
+                </div>
+              )}
+
+              {/* Loading State */}
+              {loadingAccounts && (
+                <div className="py-12 text-center">
+                  <div className="loader mx-auto mb-4" style={{ width: '40px', height: '40px', borderWidth: '4px' }}></div>
+                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">Loading accounts...</p>
+                </div>
+              )}
+
+              {/* Accounts List */}
+              {!loadingAccounts && linkedInAccounts.length === 0 && (
+                <div className="py-12 text-center">
+                  <Linkedin className="w-16 h-16 text-[#74739E]/30 dark:text-[#9493b8]/30 mx-auto mb-4" />
+                  <h4 className="text-lg font-semibold text-[#2B2B6F] dark:text-white mb-2">
+                    No LinkedIn Accounts Connected
+                  </h4>
+                  <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-6">
+                    Connect your LinkedIn account to start posting directly from HookedIn
+                  </p>
+                  <Link
+                    href="/api/auth/linkedin"
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-all shadow-md"
+                  >
+                    <Linkedin size={20} />
+                    <span>Connect LinkedIn Account</span>
+                  </Link>
+                </div>
+              )}
+
+              {!loadingAccounts && linkedInAccounts.length > 0 && (
+                <div className="space-y-4">
+                  {linkedInAccounts.map((account) => (
+                    <div
+                      key={account.id}
+                      className={`p-6 rounded-xl border-2 transition-all ${
+                        account.isPrimary
+                          ? 'border-[#22AEAF] bg-[#22AEAF]/5'
+                          : 'border-[#74739E]/20 hover:border-[#22AEAF]/50'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        {/* Account Info */}
+                        <div className="flex items-center gap-4 flex-1">
+                          {account.avatar ? (
+                            <img
+                              src={account.avatar}
+                              alt={account.name}
+                              className="w-16 h-16 rounded-full object-cover border-2 border-[#0a66c2]"
+                            />
+                          ) : (
+                            <div className="w-16 h-16 rounded-full bg-[#0a66c2] flex items-center justify-center text-white text-xl font-bold">
+                              {account.name.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1">
+                              <h4 className="text-lg font-bold text-[#2B2B6F] dark:text-white truncate">
+                                {account.name}
+                              </h4>
+                              {account.isPrimary && (
+                                <span className="flex items-center gap-1 px-2 py-1 bg-[#22AEAF] text-white text-xs font-bold rounded-full">
+                                  <Star size={12} fill="currentColor" />
+                                  <span>Primary</span>
+                                </span>
+                              )}
+                              {!account.isActive && (
+                                <span className="px-2 py-1 bg-red-100 dark:bg-red-950/30 text-red-600 text-xs font-bold rounded-full">
+                                  Inactive
+                                </span>
+                              )}
+                            </div>
+                            {account.email && (
+                              <p className="text-sm text-[#74739E] dark:text-[#9493b8] truncate">
+                                {account.email}
+                              </p>
+                            )}
+                            <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                              Connected: {new Date(account.createdAt).toLocaleDateString()}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Actions */}
+                        <div className="flex flex-col gap-2">
+                          {!account.isPrimary && (
+                            <button
+                              onClick={() => handleSetPrimary(account.id)}
+                              className="flex items-center gap-1 px-3 py-1.5 text-xs border-2 border-[#22AEAF] text-[#22AEAF] rounded-lg hover:bg-[#22AEAF]/10 transition-all whitespace-nowrap"
+                            >
+                              <Star size={14} />
+                              <span>Set Primary</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDeleteAccount(account.id, account.name)}
+                            className="flex items-center gap-1 px-3 py-1.5 text-xs border-2 border-red-500 text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition-all whitespace-nowrap"
+                          >
+                            <Trash2 size={14} />
+                            <span>Remove</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Info Card */}
+            <div className="bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-950/20 dark:to-pink-950/20 rounded-xl p-6 border border-purple-200 dark:border-purple-800">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" size={20} />
+                <div>
+                  <h4 className="text-sm font-semibold text-purple-900 dark:text-purple-200 mb-2">
+                    How LinkedIn Accounts Work
+                  </h4>
+                  <ul className="text-xs text-purple-800 dark:text-purple-300 space-y-1.5">
+                    <li>• <strong>Primary Account:</strong> Default account for posting</li>
+                    <li>• <strong>Multiple Accounts:</strong> Switch between accounts when creating posts</li>
+                    <li>• <strong>Account Limits:</strong> Based on your subscription tier (Free: 1, Starter: 2, Pro: 5, Business: 10)</li>
+                    <li>• <strong>Security:</strong> All tokens are encrypted and stored securely</li>
+                  </ul>
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -660,7 +1135,8 @@ export default function SettingsPage() {
             </div>
           </div>
         )}
-      </main>
-    </div>
+        </div>
+      </div>
+    </DashboardLayout>
   );
 }

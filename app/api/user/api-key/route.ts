@@ -30,13 +30,14 @@ export async function POST(req: NextRequest) {
 
     const encryptedKey = encrypt(apiKey);
 
-    await prisma.apiKey.deleteMany({ where: { userId } });
+    await prisma.api_keys.deleteMany({ where: { user_id: userId } });
 
-    await prisma.apiKey.create({
+    await prisma.api_keys.create({
       data: {
-        userId,
+        id: crypto.randomUUID(),
+        user_id: userId,
         provider: 'gemini',
-        encryptedKey,
+        encrypted_key: encryptedKey,
       },
     });
 
@@ -55,7 +56,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  await prisma.apiKey.deleteMany({ where: { userId } });
+  await prisma.api_keys.deleteMany({ where: { user_id: userId } });
   return NextResponse.json({ success: true });
 }
 
@@ -65,9 +66,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const apiKey = await prisma.apiKey.findFirst({
-    where: { userId },
-    select: { id: true, provider: true, createdAt: true },
+  const apiKey = await prisma.api_keys.findFirst({
+    where: { user_id: userId },
+    select: { id: true, provider: true, created_at: true },
   });
 
   return NextResponse.json({ hasKey: !!apiKey, apiKey });

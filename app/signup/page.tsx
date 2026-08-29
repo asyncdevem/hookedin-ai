@@ -20,7 +20,6 @@ function SignupForm() {
   useEffect(() => {
     // Handle OAuth callback with token in URL
     const token = searchParams.get('token');
-    const userStr = searchParams.get('user');
     const errorParam = searchParams.get('error');
 
     if (errorParam) {
@@ -36,13 +35,44 @@ function SignupForm() {
       setError(errorMessages[errorParam] || 'Authentication failed');
     }
 
-    if (token && userStr) {
+    if (token) {
       localStorage.setItem('token', token);
-      localStorage.setItem('user', userStr);
-      // Clean URL and redirect
-      router.replace('/onboarding');
+      // Fetch user profile and then redirect
+      fetchUserProfile(token).then(() => {
+        router.replace('/onboarding');
+      });
     }
   }, [searchParams, router]);
+
+  const fetchUserProfile = async (token: string) => {
+    try {
+      const res = await fetch('/api/user/profile', {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        localStorage.setItem('user', JSON.stringify({
+          id: data.id,
+          email: data.email,
+          name: data.name,
+          role: data.role,
+          avatar: data.avatar,
+          subscriptionTier: data.subscriptionTier,
+          subscriptionStatus: data.subscriptionStatus,
+          creditsRemaining: data.creditsRemaining,
+          creditsTotal: data.creditsTotal,
+          creditsResetDate: data.creditsResetDate,
+          isPaid: data.isPaid,
+          hasLinkedInAuth: data.hasLinkedInAuth,
+          emailVerified: data.emailVerified,
+          onboardingCompleted: data.onboardingCompleted,
+        }));
+      }
+    } catch (error) {
+      console.error('Failed to fetch user profile:', error);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

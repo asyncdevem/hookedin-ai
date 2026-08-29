@@ -21,12 +21,12 @@ function OnboardingContent() {
   useEffect(() => {
     // Handle OAuth callback with token in URL (from LinkedIn/GitHub signup)
     const urlToken = searchParams.get('token');
-    const urlUser = searchParams.get('user');
     
-    if (urlToken && urlUser) {
-      console.log('[Onboarding] OAuth callback detected, storing tokens...');
+    if (urlToken) {
+      console.log('[Onboarding] OAuth callback detected, storing token...');
       localStorage.setItem('token', urlToken);
-      localStorage.setItem('user', urlUser);
+      // Fetch user profile data
+      fetchUserProfile(urlToken);
       // Clean URL by replacing state without reloading
       router.replace('/onboarding');
       setIsLoading(false);
@@ -41,6 +41,37 @@ function OnboardingContent() {
     }
     setIsLoading(false);
   }, [router, searchParams]);
+
+  const fetchUserProfile = async (token: string) => {
+    try {
+      const res = await fetch('/api/user/profile', {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        // Store in localStorage
+        localStorage.setItem('user', JSON.stringify({
+          id: data.id,
+          email: data.email,
+          name: data.name,
+          role: data.role,
+          avatar: data.avatar,
+          subscriptionTier: data.subscriptionTier,
+          subscriptionStatus: data.subscriptionStatus,
+          creditsRemaining: data.creditsRemaining,
+          creditsTotal: data.creditsTotal,
+          creditsResetDate: data.creditsResetDate,
+          isPaid: data.isPaid,
+          hasLinkedInAuth: data.hasLinkedInAuth,
+          emailVerified: data.emailVerified,
+          onboardingCompleted: data.onboardingCompleted,
+        }));
+      }
+    } catch (error) {
+      console.error('Failed to fetch user profile:', error);
+    }
+  };
 
   const handleTestKey = async () => {
     setTesting(true);

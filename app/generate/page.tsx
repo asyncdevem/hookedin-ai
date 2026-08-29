@@ -3,8 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import DashboardLayout from '@/components/DashboardLayout';
 import ScheduleModal from '@/components/ScheduleModal';
 import { Sparkles, Copy, Check, Save, Share2, Type, AlertCircle, Zap, ShieldAlert, Calendar } from 'lucide-react';
 
@@ -207,9 +206,8 @@ export default function GeneratePage() {
   }
 
   return (
-    <>
-      <Header />
-      <main className="min-h-screen bg-white dark:bg-[#0b0f17] pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+    <DashboardLayout>
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8">
         <div className="max-w-7xl mx-auto">
           {/* Top Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-slate-800">
@@ -463,7 +461,7 @@ export default function GeneratePage() {
             </div>
           </div>
         </div>
-      </main>
+      </div>
 
       {/* Schedule Modal */}
       <ScheduleModal
@@ -507,7 +505,6 @@ export default function GeneratePage() {
         </div>
       )}
 
-      <Footer />
-    </>
+    </DashboardLayout>
   );
 }

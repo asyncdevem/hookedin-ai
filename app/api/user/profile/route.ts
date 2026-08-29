@@ -52,6 +52,11 @@ export async function GET(req: NextRequest) {
       email_verified: true,
       onboarding_completed: true,
       avatar: true,
+      subscription_tier: true,
+      subscription_status: true,
+      credits_remaining: true,
+      credits_total: true,
+      credits_reset_date: true,
     },
   });
 
@@ -79,6 +84,12 @@ export async function GET(req: NextRequest) {
     onboardingCompleted: user.onboarding_completed,
     avatar: user.avatar,
     hasLinkedInAuth: !!user.linkedin_access_token,
+    subscriptionTier: user.subscription_tier,
+    subscriptionStatus: user.subscription_status,
+    creditsRemaining: user.credits_remaining || 0,
+    creditsTotal: user.credits_total || 0,
+    creditsResetDate: user.credits_reset_date,
+    isPaid: user.subscription_tier !== 'free',
   });
 }
 

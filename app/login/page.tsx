@@ -18,12 +18,10 @@ function LoginForm() {
     console.log('[Login Page] useEffect triggered');
     // Handle OAuth callback with token in URL
     const token = searchParams.get('token');
-    const userStr = searchParams.get('user');
     const errorParam = searchParams.get('error');
 
     console.log('[Login Page] URL params:', { 
       hasToken: !!token, 
-      hasUser: !!userStr, 
       error: errorParam,
       fullUrl: typeof window !== 'undefined' ? window.location.href : ''
     });
@@ -44,22 +42,54 @@ function LoginForm() {
       return;
     }
 
-    if (token && userStr) {
-      console.log('[Login Page] Token and user found, storing in localStorage...');
+    if (token) {
+      console.log('[Login Page] Token found, storing and fetching user profile...');
       try {
         localStorage.setItem('token', token);
-        localStorage.setItem('user', userStr);
-        console.log('[Login Page] Stored successfully, redirecting to dashboard...');
-        // Use push instead of replace to ensure navigation happens
-        router.push('/dashboard');
+        // Fetch user profile then redirect
+        fetchUserProfile(token).then(() => {
+          console.log('[Login Page] Profile fetched, redirecting to dashboard...');
+          router.push('/dashboard');
+        });
       } catch (e) {
-        console.error('[Login Page] Error storing auth data:', e);
+        console.error('[Login Page] Error during auth:', e);
         setError('Failed to complete authentication');
       }
     } else {
-      console.log('[Login Page] No token/user in URL, staying on login page');
+      console.log('[Login Page] No token in URL, staying on login page');
     }
   }, [searchParams, router]);
+
+  const fetchUserProfile = async (token: string) => {
+    try {
+      const res = await fetch('/api/user/profile', {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        localStorage.setItem('user', JSON.stringify({
+          id: data.id,
+          email: data.email,
+          name: data.name,
+          role: data.role,
+          avatar: data.avatar,
+          subscriptionTier: data.subscriptionTier,
+          subscriptionStatus: data.subscriptionStatus,
+          creditsRemaining: data.creditsRemaining,
+          creditsTotal: data.creditsTotal,
+          creditsResetDate: data.creditsResetDate,
+          isPaid: data.isPaid,
+          hasLinkedInAuth: data.hasLinkedInAuth,
+          emailVerified: data.emailVerified,
+          onboardingCompleted: data.onboardingCompleted,
+        }));
+      }
+    } catch (error) {
+      console.error('Failed to fetch user profile:', error);
+      throw error;
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

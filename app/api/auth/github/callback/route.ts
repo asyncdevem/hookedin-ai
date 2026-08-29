@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const code = searchParams.get('code');
   const state = searchParams.get('state');
-  const baseUrl = new URL(req.url).origin;
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
 
   console.log('[GitHub Callback] Starting - code:', !!code, 'state:', !!state, 'baseUrl:', baseUrl);
   console.log('[GitHub Callback] Full URL:', req.url);
@@ -139,12 +139,15 @@ export async function GET(req: NextRequest) {
         avatar: true,
         role: true,
         githubId: true,
-        linkedinId: true,
-        subscriptionTier: true,
-        subscriptionStatus: true,
-        emailVerified: true,
-        onboardingCompleted: true,
-        lastLoginAt: true,
+        linkedin_id: true,
+        subscription_tier: true,
+        subscription_status: true,
+        credits_remaining: true,
+        credits_total: true,
+        credits_reset_date: true,
+        email_verified: true,
+        onboarding_completed: true,
+        last_login_at: true,
         password: true,
       },
     });
@@ -170,8 +173,8 @@ export async function GET(req: NextRequest) {
           githubId: String(githubUser.id),
           name: user.name || githubUser.name || githubUser.login,
           avatar: user.avatar || githubUser.avatar_url,
-          emailVerified: true, // GitHub already verified the email
-          lastLoginAt: new Date(),
+          email_verified: true, // GitHub already verified the email
+          last_login_at: new Date(),
         },
         select: {
           id: true,
@@ -180,9 +183,12 @@ export async function GET(req: NextRequest) {
           avatar: true,
           role: true,
           githubId: true,
-          linkedinId: true,
+          linkedin_id: true,
           subscriptionTier: true,
           subscriptionStatus: true,
+          credits_remaining: true,
+          credits_total: true,
+          credits_reset_date: true,
           emailVerified: true,
           onboardingCompleted: true,
           lastLoginAt: true,
@@ -216,7 +222,7 @@ export async function GET(req: NextRequest) {
           name: githubUser.name || githubUser.login,
           avatar: githubUser.avatar_url,
           emailVerified: true, // GitHub already verified the email
-          onboardingCompleted: false,
+          onboarding_completed: false,
           lastLoginAt: new Date(),
         },
         select: {
@@ -226,9 +232,12 @@ export async function GET(req: NextRequest) {
           avatar: true,
           role: true,
           githubId: true,
-          linkedinId: true,
+          linkedin_id: true,
           subscriptionTier: true,
           subscriptionStatus: true,
+          credits_remaining: true,
+          credits_total: true,
+          credits_reset_date: true,
           emailVerified: true,
           onboardingCompleted: true,
           lastLoginAt: true,
@@ -267,10 +276,10 @@ export async function GET(req: NextRequest) {
     
     console.log('[GitHub Callback] Determining redirect...');
     console.log('[GitHub Callback] isNewUser:', isNewUser);
-    console.log('[GitHub Callback] user.onboardingCompleted:', user.onboardingCompleted);
+    console.log('[GitHub Callback] user.onboarding_completed:', user.onboarding_completed);
     console.log('[GitHub Callback] returnTo:', returnTo);
 
-    if (isNewUser || !user.onboardingCompleted) {
+    if (isNewUser || !user.onboarding_completed) {
       finalRedirect = '/onboarding';
       console.log('[GitHub Callback] Redirecting to onboarding (new user or incomplete onboarding)');
     } else if (returnTo === '/connect-linkedin') {
@@ -281,21 +290,9 @@ export async function GET(req: NextRequest) {
     }
 
     // Redirect with token in URL (will be stored in localStorage by client)
+    // Don't pass user data in URL to avoid 431 errors (headers too large)
     const redirectUrl = new URL(finalRedirect, baseUrl);
     redirectUrl.searchParams.set('token', token);
-    redirectUrl.searchParams.set('user', JSON.stringify({
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      avatar: user.avatar,
-      subscriptionTier: user.subscriptionTier,
-      subscriptionStatus: user.subscriptionStatus,
-      isPaid: user.subscriptionTier !== 'free' && user.subscriptionStatus === 'active',
-      hasLinkedInAuth: !!user.linkedinId,
-      emailVerified: user.emailVerified,
-      onboardingCompleted: user.onboardingCompleted,
-    }));
 
     console.log('[GitHub Callback] Final redirect URL:', redirectUrl.toString());
     console.log('[GitHub Callback] Redirect URL length:', redirectUrl.toString().length);

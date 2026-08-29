@@ -7,8 +7,8 @@ import { PRICING_PLANS, type PricingPlan } from '@/config/pricing';
 export async function getCurrentPricing(): Promise<PricingPlan[]> {
   try {
     // Try to get pricing from database
-    const dbPricing = await prisma.pricingConfig.findMany({
-      where: { isActive: true },
+    const dbPricing = await prisma.pricing_config.findMany({
+      where: { is_active: true },
     });
 
     // If no custom pricing, return defaults
@@ -48,8 +48,8 @@ export async function getPricingForTier(tier: string): Promise<PricingPlan | und
  */
 export async function hasCustomPricing(): Promise<boolean> {
   try {
-    const count = await prisma.pricingConfig.count({
-      where: { isActive: true },
+    const count = await prisma.pricing_config.count({
+      where: { is_active: true },
     });
     return count > 0;
   } catch (error) {

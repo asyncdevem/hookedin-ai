@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
         email,
         password: hashedPassword,
         name,
-        emailVerified: false,
+        email_verified: false,
       },
     });
 
