@@ -18,7 +18,8 @@ import {
   User,
   X,
   Menu,
-  ImageIcon
+  ImageIcon,
+  BarChart3
 } from 'lucide-react';
 
 export default function Sidebar() {
@@ -75,6 +76,13 @@ export default function Sidebar() {
       label: 'Calendar',
       color: 'text-amber-600 dark:text-amber-400',
       activeColor: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40'
+    },
+    {
+      href: '/analytics',
+      icon: BarChart3,
+      label: 'Analytics',
+      color: 'text-green-600 dark:text-green-400',
+      activeColor: 'text-green-600 bg-green-50 dark:bg-green-950/40'
     },
     {
       href: '/media',
