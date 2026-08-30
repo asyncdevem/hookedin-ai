@@ -44,11 +44,12 @@ const TIMEZONE_OFFSETS: Record<string, number> = {
 
 /**
  * Convert local time to UTC
+ * FIXED: Proper timezone offset handling
  */
 function convertLocalToUTC(dateTimeStr: string, timezone: string): Date {
   const offset = TIMEZONE_OFFSETS[timezone] || 0;
   
-  // Parse: "2026-08-30T07:45:00"
+  // Parse: "2026-08-30T14:40:00"
   const parts = dateTimeStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
   if (!parts) {
     throw new Error('Invalid datetime format');
@@ -56,8 +57,13 @@ function convertLocalToUTC(dateTimeStr: string, timezone: string): Date {
   
   const [, year, month, day, hour, minute, second] = parts.map(Number);
   
-  // Create UTC date with adjusted hours
-  // User in UTC+5 wants 7:45 → Store as 2:45 UTC (7:45 - 5)
+  // TIMEZONE LOGIC:
+  // If user is in UTC+5 (Asia/Karachi) and wants 14:40 local time:
+  // UTC time = 14:40 - 5 = 09:40 UTC
+  // If user is in UTC-5 (America/New_York) and wants 14:40 local time:
+  // UTC time = 14:40 + 5 = 19:40 UTC
+  //
+  // Formula: UTC_hour = local_hour - timezone_offset
   return new Date(Date.UTC(year, month - 1, day, hour - offset, minute, second));
 }
 

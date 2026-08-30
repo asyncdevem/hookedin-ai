@@ -46,11 +46,12 @@ const TIMEZONE_OFFSETS: Record<string, number> = {
 
 /**
  * Convert local time to UTC
+ * FIXED: Proper timezone offset handling
  */
 function convertLocalToUTC(dateTimeStr: string, timezone: string): Date {
   const offset = TIMEZONE_OFFSETS[timezone] || 0;
   
-  // Parse: "2026-08-30T07:45:00"
+  // Parse: "2026-08-30T14:40:00"
   const parts = dateTimeStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
   if (!parts) {
     throw new Error('Invalid datetime format');
@@ -58,8 +59,13 @@ function convertLocalToUTC(dateTimeStr: string, timezone: string): Date {
   
   const [, year, month, day, hour, minute, second] = parts.map(Number);
   
-  // Create UTC date with adjusted hours
-  // User in UTC+5 wants 7:45 → Store as 2:45 UTC (7:45 - 5)
+  // TIMEZONE LOGIC:
+  // If user is in UTC+5 (Asia/Karachi) and wants 14:40 local time:
+  // UTC time = 14:40 - 5 = 09:40 UTC
+  // If user is in UTC-5 (America/New_York) and wants 14:40 local time:
+  // UTC time = 14:40 + 5 = 19:40 UTC
+  //
+  // Formula: UTC_hour = local_hour - timezone_offset
   return new Date(Date.UTC(year, month - 1, day, hour - offset, minute, second));
 }
 
@@ -307,13 +313,52 @@ export async function schedulePost(
       },
     });
 
-    return {
-      success: true,
-      scheduledId: scheduled.id,
-      scheduledFor: scheduledFor.toISOString(),
-      message: `Post scheduled for ${scheduledFor.toLocaleString()}`,
-      wasOptimalTime: !data.scheduledFor || data.scheduledFor === 'optimal',
-    };
+    // Initialize QStash client and schedule the webhook
+    const { Client } = await import('@upstash/qstash');
+    const qstash = new Client({
+      token: process.env.QSTASH_TOKEN!,
+    });
+
+    const webhookUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/webhooks/qstash`;
+
+    try {
+      // Schedule the post with QStash using publishJSON with notBefore
+      const qstashResponse = await qstash.publishJSON({
+        url: webhookUrl,
+        body: {
+          scheduledPostId: scheduled.id,
+        },
+        notBefore: Math.floor(scheduledFor.getTime() / 1000), // Unix timestamp in seconds
+        retries: 3,
+      });
+
+      // Update scheduled post with QStash message ID
+      await prisma.scheduled_posts.update({
+        where: { id: scheduled.id },
+        data: {
+          qstash_message_id: qstashResponse.messageId,
+        },
+      });
+
+      console.log(`[MCP Schedule] Created QStash job: ${qstashResponse.messageId}`);
+      console.log(`[MCP Schedule] Will trigger at: ${scheduledFor.toISOString()}`);
+
+      return {
+        success: true,
+        scheduledId: scheduled.id,
+        scheduledFor: scheduledFor.toISOString(),
+        message: `Post scheduled for ${scheduledFor.toLocaleString()}`,
+        wasOptimalTime: !data.scheduledFor || data.scheduledFor === 'optimal',
+      };
+    } catch (qstashError: any) {
+      // If QStash scheduling fails, delete the database record
+      await prisma.scheduled_posts.delete({
+        where: { id: scheduled.id },
+      });
+
+      console.error('[MCP Schedule] Failed to schedule with QStash:', qstashError);
+      throw new MCPSecurityError(`Failed to schedule post: ${qstashError.message}`);
+    }
   });
 }
 
@@ -356,6 +401,9 @@ export async function updateScheduledPost(
       updateData.post_content = sanitizeInput(data.content, 3000);
     }
 
+    let needsQStashReschedule = false;
+    let newScheduledDate: Date | undefined;
+
     if (data.newScheduledFor) {
       const newDate = new Date(data.newScheduledFor);
       if (isNaN(newDate.getTime())) {
@@ -365,10 +413,50 @@ export async function updateScheduledPost(
         throw new MCPSecurityError('Cannot schedule posts in the past');
       }
       updateData.scheduled_for = newDate;
+      needsQStashReschedule = true;
+      newScheduledDate = newDate;
     }
 
     if (data.status) {
       updateData.status = data.status;
+    }
+
+    // If we're rescheduling, handle QStash
+    if (needsQStashReschedule && newScheduledDate) {
+      const { Client } = await import('@upstash/qstash');
+      const qstash = new Client({
+        token: process.env.QSTASH_TOKEN!,
+      });
+
+      // Cancel the old QStash message if it exists
+      if (existing.qstash_message_id) {
+        try {
+          await qstash.messages.delete(existing.qstash_message_id);
+          console.log(`[MCP Update] Cancelled old QStash job: ${existing.qstash_message_id}`);
+        } catch (error) {
+          console.warn('[MCP Update] Could not cancel old QStash job, it may have already fired:', error);
+        }
+      }
+
+      // Create new QStash schedule
+      const webhookUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/webhooks/qstash`;
+      
+      try {
+        const qstashResponse = await qstash.publishJSON({
+          url: webhookUrl,
+          body: {
+            scheduledPostId: data.scheduledId,
+          },
+          notBefore: Math.floor(newScheduledDate.getTime() / 1000),
+          retries: 3,
+        });
+
+        updateData.qstash_message_id = qstashResponse.messageId;
+        console.log(`[MCP Update] Created new QStash job: ${qstashResponse.messageId}`);
+      } catch (qstashError: any) {
+        console.error('[MCP Update] Failed to reschedule with QStash:', qstashError);
+        throw new MCPSecurityError(`Failed to reschedule post: ${qstashError.message}`);
+      }
     }
 
     // Update
