@@ -6,6 +6,8 @@
 import { prisma } from '@/lib/prisma';
 import { secureMCPOperation, sanitizeInput, MCPSecurityError } from '@/lib/mcp-security';
 import crypto from 'crypto';
+import { formatInTimeZone, toDate, fromZonedTime } from 'date-fns-tz';
+import { parseISO } from 'date-fns';
 
 /**
  * Tool 15: get_content_calendar
@@ -175,6 +177,11 @@ export async function schedulePost(
     });
 
     const userTimezone = user?.timezone || 'UTC';
+    
+    console.log('[MCP Schedule] User ID:', validatedUserId);
+    console.log('[MCP Schedule] User timezone from DB:', user?.timezone);
+    console.log('[MCP Schedule] Using timezone:', userTimezone);
+    console.log('[MCP Schedule] Input scheduledFor:', data.scheduledFor);
 
     // Determine schedule time
     let scheduledFor: Date;
@@ -182,49 +189,25 @@ export async function schedulePost(
     if (data.scheduledFor === 'optimal' || !data.scheduledFor) {
       scheduledFor = await calculateOptimalTime(validatedUserId);
     } else {
-      // If the scheduledFor string doesn't end with 'Z' or have timezone info,
-      // treat it as user's local timezone
       const dateStr = data.scheduledFor;
       
+      // If it has timezone info (Z, +, or -), parse as-is
       if (dateStr.endsWith('Z') || dateStr.includes('+') || dateStr.includes('-')) {
-        // Has timezone info - use as is (already in UTC)
-        scheduledFor = new Date(dateStr);
+        scheduledFor = parseISO(dateStr);
       } else {
-        // No timezone info - treat as user's local time
-        // Extract date components
-        const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
-        if (!match) {
-          throw new MCPSecurityError('Invalid date format. Use ISO format: YYYY-MM-DDTHH:mm:ss');
-        }
+        // No timezone info - treat as user's local time and convert to UTC
+        // Example: User in Asia/Karachi wants "2026-08-30T07:20:00"
+        // We interpret this as 7:20 AM Pakistan time and convert to UTC
         
-        const [, year, month, day, hour, minute, second] = match.map(Number);
+        // fromZonedTime treats the input as being in the specified timezone
+        // and returns the equivalent UTC Date object
+        scheduledFor = fromZonedTime(dateStr, userTimezone);
         
-        // Create a date string in the user's timezone and parse it as local time
-        // Then convert to UTC by applying the timezone offset
-        const timezoneOffsets: Record<string, number> = {
-          'UTC': 0,
-          'America/New_York': -5,
-          'America/Chicago': -6,
-          'America/Denver': -7,
-          'America/Los_Angeles': -8,
-          'Europe/London': 0,
-          'Europe/Paris': 1,
-          'Europe/Berlin': 1,
-          'Asia/Dubai': 4,
-          'Asia/Karachi': 5,
-          'Asia/Kolkata': 5.5,
-          'Asia/Dhaka': 6,
-          'Asia/Bangkok': 7,
-          'Asia/Shanghai': 8,
-          'Asia/Tokyo': 9,
-          'Australia/Sydney': 10,
-        };
-        
-        const offset = timezoneOffsets[userTimezone] || 0;
-        
-        // Create UTC timestamp: user's local time minus their timezone offset
-        // Example: User in UTC+5 wants 7:00 AM → Store as 2:00 AM UTC (7:00 - 5:00)
-        scheduledFor = new Date(Date.UTC(year, month - 1, day, hour - offset, minute, second));
+        console.log('[MCP Schedule] Input time:', dateStr);
+        console.log('[MCP Schedule] User timezone:', userTimezone);
+        console.log('[MCP Schedule] Converted to UTC:', scheduledFor.toISOString());
+        console.log('[MCP Schedule] Will display in', userTimezone, 'as:', 
+          formatInTimeZone(scheduledFor, userTimezone, 'yyyy-MM-dd HH:mm:ss zzz'));
       }
       
       if (isNaN(scheduledFor.getTime())) {
@@ -550,34 +533,3 @@ async function calculateOptimalTime(userId: string): Promise<Date> {
   return nextDate;
 }
 
-/**
- * Helper: Convert local time to UTC based on timezone
- */
-function convertToUTC(localDate: Date, timezone: string): Date {
-  // For simplicity, we'll use a basic offset map
-  // In production, consider using a library like 'luxon' or 'date-fns-tz'
-  const timezoneOffsets: Record<string, number> = {
-    'UTC': 0,
-    'America/New_York': -5,
-    'America/Chicago': -6,
-    'America/Denver': -7,
-    'America/Los_Angeles': -8,
-    'Europe/London': 0,
-    'Europe/Paris': 1,
-    'Europe/Berlin': 1,
-    'Asia/Dubai': 4,
-    'Asia/Karachi': 5,
-    'Asia/Kolkata': 5.5,
-    'Asia/Dhaka': 6,
-    'Asia/Bangkok': 7,
-    'Asia/Shanghai': 8,
-    'Asia/Tokyo': 9,
-    'Australia/Sydney': 10,
-  };
-
-  const offset = timezoneOffsets[timezone] || 0;
-  
-  // Subtract the offset to get UTC
-  // If user is in UTC+5 and it's 6:06 AM local, we need 1:06 AM UTC (6:06 - 5:00)
-  return new Date(localDate.getTime() - (offset * 60 * 60 * 1000));
-}
