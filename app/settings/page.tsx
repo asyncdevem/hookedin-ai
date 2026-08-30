@@ -35,6 +35,104 @@ const PERSONALITIES = [
   { value: 'innovator', label: 'Innovator', description: 'Focus on new ideas and trends' },
 ];
 
+// Country to Timezone mapping
+const COUNTRY_TIMEZONES: Record<string, string[]> = {
+  'United States': ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'],
+  'Canada': ['America/Toronto', 'America/Vancouver', 'America/Edmonton', 'America/Winnipeg', 'America/Halifax'],
+  'United Kingdom': ['Europe/London'],
+  'Ireland': ['Europe/Dublin'],
+  'Germany': ['Europe/Berlin'],
+  'France': ['Europe/Paris'],
+  'Spain': ['Europe/Madrid'],
+  'Italy': ['Europe/Rome'],
+  'Netherlands': ['Europe/Amsterdam'],
+  'Belgium': ['Europe/Brussels'],
+  'Switzerland': ['Europe/Zurich'],
+  'Austria': ['Europe/Vienna'],
+  'Sweden': ['Europe/Stockholm'],
+  'Norway': ['Europe/Oslo'],
+  'Denmark': ['Europe/Copenhagen'],
+  'Finland': ['Europe/Helsinki'],
+  'Poland': ['Europe/Warsaw'],
+  'Czech Republic': ['Europe/Prague'],
+  'Portugal': ['Europe/Lisbon'],
+  'Greece': ['Europe/Athens'],
+  'Turkey': ['Europe/Istanbul'],
+  'Russia': ['Europe/Moscow', 'Asia/Yekaterinburg', 'Asia/Novosibirsk', 'Asia/Vladivostok'],
+  'Pakistan': ['Asia/Karachi'],
+  'India': ['Asia/Kolkata'],
+  'Bangladesh': ['Asia/Dhaka'],
+  'Sri Lanka': ['Asia/Colombo'],
+  'Nepal': ['Asia/Kathmandu'],
+  'Afghanistan': ['Asia/Kabul'],
+  'Iran': ['Asia/Tehran'],
+  'Saudi Arabia': ['Asia/Riyadh'],
+  'UAE': ['Asia/Dubai'],
+  'Qatar': ['Asia/Qatar'],
+  'Kuwait': ['Asia/Kuwait'],
+  'Oman': ['Asia/Muscat'],
+  'Bahrain': ['Asia/Bahrain'],
+  'Israel': ['Asia/Jerusalem'],
+  'Jordan': ['Asia/Amman'],
+  'Lebanon': ['Asia/Beirut'],
+  'Egypt': ['Africa/Cairo'],
+  'South Africa': ['Africa/Johannesburg'],
+  'Kenya': ['Africa/Nairobi'],
+  'Nigeria': ['Africa/Lagos'],
+  'Morocco': ['Africa/Casablanca'],
+  'China': ['Asia/Shanghai', 'Asia/Urumqi'],
+  'Japan': ['Asia/Tokyo'],
+  'South Korea': ['Asia/Seoul'],
+  'Taiwan': ['Asia/Taipei'],
+  'Hong Kong': ['Asia/Hong_Kong'],
+  'Singapore': ['Asia/Singapore'],
+  'Malaysia': ['Asia/Kuala_Lumpur'],
+  'Indonesia': ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'],
+  'Thailand': ['Asia/Bangkok'],
+  'Vietnam': ['Asia/Ho_Chi_Minh'],
+  'Philippines': ['Asia/Manila'],
+  'Myanmar': ['Asia/Yangon'],
+  'Australia': ['Australia/Sydney', 'Australia/Melbourne', 'Australia/Brisbane', 'Australia/Perth', 'Australia/Adelaide', 'Australia/Darwin'],
+  'New Zealand': ['Pacific/Auckland'],
+  'Fiji': ['Pacific/Fiji'],
+  'Brazil': ['America/Sao_Paulo', 'America/Manaus', 'America/Fortaleza'],
+  'Argentina': ['America/Argentina/Buenos_Aires'],
+  'Chile': ['America/Santiago'],
+  'Colombia': ['America/Bogota'],
+  'Peru': ['America/Lima'],
+  'Venezuela': ['America/Caracas'],
+  'Mexico': ['America/Mexico_City', 'America/Tijuana', 'America/Cancun'],
+};
+
+// All unique timezones for dropdown
+const ALL_TIMEZONES = [
+  'UTC',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Toronto',
+  'America/Vancouver',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'Europe/Madrid',
+  'Europe/Rome',
+  'Europe/Amsterdam',
+  'Europe/Stockholm',
+  'Asia/Dubai',
+  'Asia/Karachi',
+  'Asia/Kolkata',
+  'Asia/Dhaka',
+  'Asia/Bangkok',
+  'Asia/Shanghai',
+  'Asia/Tokyo',
+  'Asia/Seoul',
+  'Asia/Singapore',
+  'Australia/Sydney',
+  'Pacific/Auckland',
+];
+
 interface UserSettings {
   name: string;
   niche: string;
@@ -827,31 +925,104 @@ export default function SettingsPage() {
               <div className="grid md:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                    Timezone *
+                    Country
                   </label>
-                  <input
-                    type="text"
-                    value={settings.timezone}
-                    onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
-                    placeholder="e.g., Asia/Karachi, America/New_York"
+                  <select
+                    value={settings.country}
+                    onChange={(e) => {
+                      const newCountry = e.target.value;
+                      setSettings({ 
+                        ...settings, 
+                        country: newCountry,
+                        // Auto-set timezone based on country
+                        timezone: newCountry && COUNTRY_TIMEZONES[newCountry] 
+                          ? COUNTRY_TIMEZONES[newCountry][0] 
+                          : settings.timezone || 'UTC'
+                      });
+                    }}
                     className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-                  />
+                  >
+                    <option value="">Select your country</option>
+                    {Object.keys(COUNTRY_TIMEZONES).sort().map((country) => (
+                      <option key={country} value={country}>{country}</option>
+                    ))}
+                  </select>
                   <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
-                    Used for scheduling posts at the right time
+                    Timezone will be auto-selected based on your country
                   </p>
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                    Country
+                    Timezone *
                   </label>
-                  <input
-                    type="text"
-                    value={settings.country}
-                    onChange={(e) => setSettings({ ...settings, country: e.target.value })}
-                    placeholder="e.g., Pakistan, United States"
+                  <select
+                    value={settings.timezone}
+                    onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
                     className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-                  />
+                  >
+                    <option value="">Select timezone</option>
+                    <option value="UTC">UTC (Coordinated Universal Time)</option>
+                    <optgroup label="Americas">
+                      <option value="America/New_York">Eastern Time (ET) - New York</option>
+                      <option value="America/Chicago">Central Time (CT) - Chicago</option>
+                      <option value="America/Denver">Mountain Time (MT) - Denver</option>
+                      <option value="America/Los_Angeles">Pacific Time (PT) - Los Angeles</option>
+                      <option value="America/Toronto">Toronto, Canada</option>
+                      <option value="America/Vancouver">Vancouver, Canada</option>
+                      <option value="America/Mexico_City">Mexico City</option>
+                      <option value="America/Sao_Paulo">São Paulo, Brazil</option>
+                      <option value="America/Argentina/Buenos_Aires">Buenos Aires, Argentina</option>
+                    </optgroup>
+                    <optgroup label="Europe">
+                      <option value="Europe/London">London, UK (GMT/BST)</option>
+                      <option value="Europe/Dublin">Dublin, Ireland</option>
+                      <option value="Europe/Paris">Paris, France (CET/CEST)</option>
+                      <option value="Europe/Berlin">Berlin, Germany</option>
+                      <option value="Europe/Madrid">Madrid, Spain</option>
+                      <option value="Europe/Rome">Rome, Italy</option>
+                      <option value="Europe/Amsterdam">Amsterdam, Netherlands</option>
+                      <option value="Europe/Stockholm">Stockholm, Sweden</option>
+                      <option value="Europe/Warsaw">Warsaw, Poland</option>
+                      <option value="Europe/Moscow">Moscow, Russia</option>
+                    </optgroup>
+                    <optgroup label="Middle East">
+                      <option value="Asia/Dubai">Dubai, UAE (GST)</option>
+                      <option value="Asia/Riyadh">Riyadh, Saudi Arabia</option>
+                      <option value="Asia/Tehran">Tehran, Iran</option>
+                      <option value="Asia/Jerusalem">Jerusalem, Israel</option>
+                      <option value="Europe/Istanbul">Istanbul, Turkey</option>
+                    </optgroup>
+                    <optgroup label="Asia">
+                      <option value="Asia/Karachi">Karachi, Pakistan (PKT)</option>
+                      <option value="Asia/Kolkata">Mumbai/Delhi, India (IST)</option>
+                      <option value="Asia/Dhaka">Dhaka, Bangladesh</option>
+                      <option value="Asia/Bangkok">Bangkok, Thailand</option>
+                      <option value="Asia/Singapore">Singapore</option>
+                      <option value="Asia/Jakarta">Jakarta, Indonesia</option>
+                      <option value="Asia/Shanghai">Beijing/Shanghai, China</option>
+                      <option value="Asia/Hong_Kong">Hong Kong</option>
+                      <option value="Asia/Tokyo">Tokyo, Japan</option>
+                      <option value="Asia/Seoul">Seoul, South Korea</option>
+                      <option value="Asia/Manila">Manila, Philippines</option>
+                    </optgroup>
+                    <optgroup label="Australia & Pacific">
+                      <option value="Australia/Sydney">Sydney, Australia (AEDT/AEST)</option>
+                      <option value="Australia/Melbourne">Melbourne, Australia</option>
+                      <option value="Australia/Brisbane">Brisbane, Australia</option>
+                      <option value="Australia/Perth">Perth, Australia</option>
+                      <option value="Pacific/Auckland">Auckland, New Zealand</option>
+                    </optgroup>
+                    <optgroup label="Africa">
+                      <option value="Africa/Cairo">Cairo, Egypt</option>
+                      <option value="Africa/Johannesburg">Johannesburg, South Africa</option>
+                      <option value="Africa/Lagos">Lagos, Nigeria</option>
+                      <option value="Africa/Nairobi">Nairobi, Kenya</option>
+                    </optgroup>
+                  </select>
+                  <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                    Used for scheduling posts at the right time
+                  </p>
                 </div>
               </div>
 

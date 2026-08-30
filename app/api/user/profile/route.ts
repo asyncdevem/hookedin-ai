@@ -109,9 +109,25 @@ export async function PUT(req: NextRequest) {
     const body = await req.json();
     const data = updateProfileSchema.parse(body);
 
+    // Transform camelCase to snake_case for Prisma
+    const prismaData: any = {};
+    if (data.name !== undefined) prismaData.name = data.name;
+    if (data.niche !== undefined) prismaData.niche = data.niche;
+    if (data.defaultTone !== undefined) prismaData.default_tone = data.defaultTone;
+    if (data.personality !== undefined) prismaData.personality = data.personality;
+    if (data.systemPrompt !== undefined) prismaData.system_prompt = data.systemPrompt;
+    if (data.bio !== undefined) prismaData.bio = data.bio;
+    if (data.expertise !== undefined) prismaData.expertise = data.expertise;
+    if (data.targetAudience !== undefined) prismaData.target_audience = data.targetAudience;
+    if (data.writingStyle !== undefined) prismaData.writing_style = data.writingStyle;
+    if (data.keyTopics !== undefined) prismaData.key_topics = data.keyTopics;
+    if (data.timezone !== undefined) prismaData.timezone = data.timezone;
+    if (data.country !== undefined) prismaData.country = data.country;
+    if (data.onboardingCompleted !== undefined) prismaData.onboarding_completed = data.onboardingCompleted;
+
     const user = await prisma.users.update({
       where: { id: userId },
-      data,
+      data: prismaData,
       select: {
         id: true,
         email: true,
@@ -131,11 +147,29 @@ export async function PUT(req: NextRequest) {
       },
     });
 
-    return NextResponse.json(user);
+    // Transform back to camelCase for response
+    return NextResponse.json({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      niche: user.niche,
+      defaultTone: user.default_tone,
+      personality: user.personality,
+      systemPrompt: user.system_prompt,
+      bio: user.bio,
+      expertise: user.expertise,
+      targetAudience: user.target_audience,
+      writingStyle: user.writing_style,
+      keyTopics: user.key_topics,
+      timezone: user.timezone,
+      country: user.country,
+      onboardingCompleted: user.onboarding_completed,
+    });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });
     }
+    console.error('Profile update error:', error);
     return NextResponse.json({ error: 'Update failed' }, { status: 500 });
   }
 }

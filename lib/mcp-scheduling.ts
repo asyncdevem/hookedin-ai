@@ -199,12 +199,32 @@ export async function schedulePost(
         
         const [, year, month, day, hour, minute, second] = match.map(Number);
         
-        // Create a date object representing the user's local time
-        // We'll interpret the time components as being in the user's timezone
-        const localDate = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+        // Create a date string in the user's timezone and parse it as local time
+        // Then convert to UTC by applying the timezone offset
+        const timezoneOffsets: Record<string, number> = {
+          'UTC': 0,
+          'America/New_York': -5,
+          'America/Chicago': -6,
+          'America/Denver': -7,
+          'America/Los_Angeles': -8,
+          'Europe/London': 0,
+          'Europe/Paris': 1,
+          'Europe/Berlin': 1,
+          'Asia/Dubai': 4,
+          'Asia/Karachi': 5,
+          'Asia/Kolkata': 5.5,
+          'Asia/Dhaka': 6,
+          'Asia/Bangkok': 7,
+          'Asia/Shanghai': 8,
+          'Asia/Tokyo': 9,
+          'Australia/Sydney': 10,
+        };
         
-        // Convert from user's timezone to UTC for storage
-        scheduledFor = convertToUTC(localDate, userTimezone);
+        const offset = timezoneOffsets[userTimezone] || 0;
+        
+        // Create UTC timestamp: user's local time minus their timezone offset
+        // Example: User in UTC+5 wants 7:00 AM → Store as 2:00 AM UTC (7:00 - 5:00)
+        scheduledFor = new Date(Date.UTC(year, month - 1, day, hour - offset, minute, second));
       }
       
       if (isNaN(scheduledFor.getTime())) {
