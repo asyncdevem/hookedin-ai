@@ -4,7 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Sparkles, Type, LayoutDashboard, User, LogOut, Menu, X, Zap, Bot, BarChart3 } from 'lucide-react';
+import { Sparkles, Type, LayoutDashboard, User, LogOut, Menu, X, Zap, Bot } from 'lucide-react';
 
 export default function Header() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -215,14 +215,6 @@ export default function Header() {
                       >
                         <LayoutDashboard className="w-4 h-4" />
                         Dashboard
-                      </Link>
-                      <Link
-                        href="/analytics"
-                        onClick={() => setUserDropdownOpen(false)}
-                        className="flex items-center gap-2 px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                      >
-                        <BarChart3 className="w-4 h-4" />
-                        Analytics
                       </Link>
                       <Link
                         href="/mcp"
