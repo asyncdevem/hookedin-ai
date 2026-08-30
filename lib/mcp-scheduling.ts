@@ -247,12 +247,14 @@ export async function schedulePost(
       
       console.log('[MCP Schedule] RAW Input dateStr:', dateStr);
       console.log('[MCP Schedule] Has Z?:', dateStr.endsWith('Z'));
-      console.log('[MCP Schedule] Has +?:', dateStr.includes('+'));
-      console.log('[MCP Schedule] Has -?:', dateStr.includes('-'));
       
-      // If it has timezone info (Z, +, or -), parse as-is (already UTC)
-      if (dateStr.endsWith('Z') || dateStr.includes('+') || dateStr.includes('-')) {
-        console.log('[MCP Schedule] Branch: Parsing as UTC (has timezone info)');
+      // Check for timezone offset like +05:00 or -08:00 (not date dashes)
+      const hasTimezoneOffset = /[+-]\d{2}:\d{2}$/.test(dateStr);
+      console.log('[MCP Schedule] Has timezone offset (+HH:MM)?:', hasTimezoneOffset);
+      
+      // If it has timezone info (Z or +/-HH:MM at end), parse as-is (already has timezone)
+      if (dateStr.endsWith('Z') || hasTimezoneOffset) {
+        console.log('[MCP Schedule] Branch: Parsing as-is (has timezone info)');
         scheduledFor = new Date(dateStr);
       } else {
         // No timezone info - treat as user's local time and convert to UTC
