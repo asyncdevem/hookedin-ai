@@ -245,11 +245,18 @@ export async function schedulePost(
     } else {
       const dateStr = data.scheduledFor;
       
+      console.log('[MCP Schedule] RAW Input dateStr:', dateStr);
+      console.log('[MCP Schedule] Has Z?:', dateStr.endsWith('Z'));
+      console.log('[MCP Schedule] Has +?:', dateStr.includes('+'));
+      console.log('[MCP Schedule] Has -?:', dateStr.includes('-'));
+      
       // If it has timezone info (Z, +, or -), parse as-is (already UTC)
       if (dateStr.endsWith('Z') || dateStr.includes('+') || dateStr.includes('-')) {
+        console.log('[MCP Schedule] Branch: Parsing as UTC (has timezone info)');
         scheduledFor = new Date(dateStr);
       } else {
         // No timezone info - treat as user's local time and convert to UTC
+        console.log('[MCP Schedule] Branch: Converting from local to UTC');
         scheduledFor = convertLocalToUTC(dateStr, userTimezone);
         
         console.log('[MCP Schedule] Input:', dateStr);
