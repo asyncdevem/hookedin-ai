@@ -451,12 +451,12 @@ function DashboardContent() {
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-1 truncate max-w-[140px]">
                   {linkedInAccount?.connected ? (linkedInAccount.name || 'Connected') : 'Not Connected'}
                 </h3>
-                <Link
-                  href="/api/auth/linkedin"
-                  className="text-[11px] text-[#0a66c2] font-bold hover:underline"
+                <button
+                  onClick={() => window.location.href = '/api/auth/linkedin'}
+                  className="text-[11px] text-[#0a66c2] font-bold hover:underline bg-transparent border-none cursor-pointer p-0"
                 >
                   {linkedInAccount?.connected ? 'Reconnect' : 'Connect Account →'}
-                </Link>
+                </button>
               </div>
               <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#0a66c2] flex items-center justify-center">
                 <Share2 className="w-5 h-5" />

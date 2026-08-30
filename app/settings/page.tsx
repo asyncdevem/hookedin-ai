@@ -1132,13 +1132,13 @@ export default function SettingsPage() {
               {/* Add Account Button */}
               {accountLimit?.canAddMore && (
                 <div className="mb-6">
-                  <Link
-                    href="/api/auth/linkedin"
+                  <button
+                    onClick={() => window.location.href = '/api/auth/linkedin'}
                     className="inline-flex items-center gap-2 px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-all shadow-md hover:shadow-lg font-medium"
                   >
                     <Plus size={20} />
                     <span>Add LinkedIn Account</span>
-                  </Link>
+                  </button>
                   <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-2">
                     Connect another LinkedIn account to post from multiple profiles
                   </p>
@@ -1163,13 +1163,13 @@ export default function SettingsPage() {
                   <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-6">
                     Connect your LinkedIn account to start posting directly from HookedIn
                   </p>
-                  <Link
-                    href="/api/auth/linkedin"
+                  <button
+                    onClick={() => window.location.href = '/api/auth/linkedin'}
                     className="inline-flex items-center gap-2 px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-all shadow-md"
                   >
                     <Linkedin size={20} />
                     <span>Connect LinkedIn Account</span>
-                  </Link>
+                  </button>
                 </div>
               )}
 
