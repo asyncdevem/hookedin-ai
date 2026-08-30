@@ -6,8 +6,62 @@
 import { prisma } from '@/lib/prisma';
 import { secureMCPOperation, sanitizeInput, MCPSecurityError } from '@/lib/mcp-security';
 import crypto from 'crypto';
-import { formatInTimeZone, toDate, fromZonedTime } from 'date-fns-tz';
-import { parseISO } from 'date-fns';
+
+// Timezone offset map (hours from UTC)
+const TIMEZONE_OFFSETS: Record<string, number> = {
+  'UTC': 0,
+  'America/New_York': -5,    // EST
+  'America/Chicago': -6,     // CST  
+  'America/Denver': -7,      // MST
+  'America/Los_Angeles': -8, // PST
+  'America/Toronto': -5,
+  'America/Vancouver': -8,
+  'Europe/London': 0,        // GMT
+  'Europe/Paris': 1,         // CET
+  'Europe/Berlin': 1,
+  'Europe/Madrid': 1,
+  'Europe/Rome': 1,
+  'Europe/Amsterdam': 1,
+  'Europe/Stockholm': 1,
+  'Europe/Warsaw': 1,
+  'Europe/Moscow': 3,
+  'Asia/Dubai': 4,           // GST
+  'Asia/Karachi': 5,         // PKT
+  'Asia/Kolkata': 5.5,       // IST
+  'Asia/Dhaka': 6,
+  'Asia/Bangkok': 7,
+  'Asia/Singapore': 8,
+  'Asia/Jakarta': 7,
+  'Asia/Shanghai': 8,
+  'Asia/Hong_Kong': 8,
+  'Asia/Tokyo': 9,
+  'Asia/Seoul': 9,
+  'Asia/Manila': 8,
+  'Australia/Sydney': 10,    // AEST
+  'Australia/Melbourne': 10,
+  'Australia/Brisbane': 10,
+  'Australia/Perth': 8,
+  'Pacific/Auckland': 12,
+};
+
+/**
+ * Convert local time to UTC
+ */
+function convertLocalToUTC(dateTimeStr: string, timezone: string): Date {
+  const offset = TIMEZONE_OFFSETS[timezone] || 0;
+  
+  // Parse: "2026-08-30T07:45:00"
+  const parts = dateTimeStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+  if (!parts) {
+    throw new Error('Invalid datetime format');
+  }
+  
+  const [, year, month, day, hour, minute, second] = parts.map(Number);
+  
+  // Create UTC date with adjusted hours
+  // User in UTC+5 wants 7:45 → Store as 2:45 UTC (7:45 - 5)
+  return new Date(Date.UTC(year, month - 1, day, hour - offset, minute, second));
+}
 
 /**
  * Tool 15: get_content_calendar
@@ -191,23 +245,16 @@ export async function schedulePost(
     } else {
       const dateStr = data.scheduledFor;
       
-      // If it has timezone info (Z, +, or -), parse as-is
+      // If it has timezone info (Z, +, or -), parse as-is (already UTC)
       if (dateStr.endsWith('Z') || dateStr.includes('+') || dateStr.includes('-')) {
-        scheduledFor = parseISO(dateStr);
+        scheduledFor = new Date(dateStr);
       } else {
         // No timezone info - treat as user's local time and convert to UTC
-        // Example: User in Asia/Karachi wants "2026-08-30T07:20:00"
-        // We interpret this as 7:20 AM Pakistan time and convert to UTC
+        scheduledFor = convertLocalToUTC(dateStr, userTimezone);
         
-        // fromZonedTime treats the input as being in the specified timezone
-        // and returns the equivalent UTC Date object
-        scheduledFor = fromZonedTime(dateStr, userTimezone);
-        
-        console.log('[MCP Schedule] Input time:', dateStr);
-        console.log('[MCP Schedule] User timezone:', userTimezone);
+        console.log('[MCP Schedule] Input:', dateStr);
+        console.log('[MCP Schedule] Timezone:', userTimezone);
         console.log('[MCP Schedule] Converted to UTC:', scheduledFor.toISOString());
-        console.log('[MCP Schedule] Will display in', userTimezone, 'as:', 
-          formatInTimeZone(scheduledFor, userTimezone, 'yyyy-MM-dd HH:mm:ss zzz'));
       }
       
       if (isNaN(scheduledFor.getTime())) {
