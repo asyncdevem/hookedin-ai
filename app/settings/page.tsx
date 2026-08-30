@@ -46,6 +46,8 @@ interface UserSettings {
   targetAudience: string;
   writingStyle: string;
   keyTopics: string;
+  timezone: string;
+  country: string;
   avatar?: string | null;
 }
 
@@ -81,6 +83,8 @@ export default function SettingsPage() {
     targetAudience: '',
     writingStyle: '',
     keyTopics: '',
+    timezone: '',
+    country: '',
   });
   
   const [apiKey, setApiKey] = useState('');
@@ -89,7 +93,7 @@ export default function SettingsPage() {
   const [testing, setTesting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [welcomeMessage, setWelcomeMessage] = useState('');
-  const [activeTab, setActiveTab] = useState<'profile' | 'ai' | 'api' | 'accounts'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'ai' | 'api' | 'accounts' | 'mcp' | 'knowledge'>('profile');
   
   // Profile picture state
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -101,6 +105,23 @@ export default function SettingsPage() {
   const [accountLimit, setAccountLimit] = useState<AccountLimit | null>(null);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
 
+  // MCP API Keys state
+  interface McpApiKey {
+    id: string;
+    keyName: string;
+    keyPrefix: string;
+    lastUsedAt: string | null;
+    expiresAt: string | null;
+    isActive: boolean;
+    createdAt: string;
+  }
+  const [mcpApiKeys, setMcpApiKeys] = useState<McpApiKey[]>([]);
+  const [loadingMcpKeys, setLoadingMcpKeys] = useState(false);
+  const [creatingMcpKey, setCreatingMcpKey] = useState(false);
+  const [newKeyName, setNewKeyName] = useState('');
+  const [newKeyExpireDays, setNewKeyExpireDays] = useState<number | ''>('');
+  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
@@ -111,6 +132,7 @@ export default function SettingsPage() {
     fetchProfile(token);
     checkApiKey(token);
     fetchLinkedInAccounts(token);
+    fetchMcpApiKeys(token);
   }, [router]);
 
   const fetchProfile = async (token: string) => {
@@ -130,6 +152,8 @@ export default function SettingsPage() {
         targetAudience: data.targetAudience || '',
         writingStyle: data.writingStyle || '',
         keyTopics: data.keyTopics || '',
+        timezone: data.timezone || 'UTC',
+        country: data.country || '',
         avatar: data.avatar || null,
       });
       setAvatar(data.avatar || null);
@@ -433,6 +457,108 @@ export default function SettingsPage() {
     }
   };
 
+  // MCP API Key Functions
+  const fetchMcpApiKeys = async (token: string) => {
+    setLoadingMcpKeys(true);
+    try {
+      const res = await fetch('/api/user/mcp-api-keys', {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setMcpApiKeys(data.keys || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch MCP API keys:', error);
+    } finally {
+      setLoadingMcpKeys(false);
+    }
+  };
+
+  const handleCreateMcpKey = async () => {
+    if (!newKeyName.trim()) {
+      setMessage({ type: 'error', text: 'Please enter a key name' });
+      return;
+    }
+
+    setCreatingMcpKey(true);
+    setMessage(null);
+    setGeneratedKey(null);
+    const token = localStorage.getItem('token');
+
+    try {
+      const res = await fetch('/api/user/mcp-api-keys', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          keyName: newKeyName.trim(),
+          expiresInDays: newKeyExpireDays || undefined,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        setGeneratedKey(data.apiKey.key);
+        setMessage({ type: 'success', text: 'API key created successfully! Copy it now - you won\'t see it again.' });
+        setNewKeyName('');
+        setNewKeyExpireDays('');
+        fetchMcpApiKeys(token!);
+      } else {
+        setMessage({ type: 'error', text: data.error || 'Failed to create API key' });
+      }
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Failed to create API key' });
+    } finally {
+      setCreatingMcpKey(false);
+    }
+  };
+
+  const handleRevokeMcpKey = async (keyId: string, keyName: string) => {
+    if (!confirm(`Are you sure you want to revoke "${keyName}"? This action cannot be undone.`)) return;
+
+    const token = localStorage.getItem('token');
+    setMessage(null);
+
+    try {
+      const res = await fetch(`/api/user/mcp-api-keys?keyId=${keyId}&permanent=false`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (res.ok) {
+        setMessage({ type: 'success', text: 'API key revoked successfully!' });
+        fetchMcpApiKeys(token!);
+      } else {
+        const data = await res.json();
+        setMessage({ type: 'error', text: data.error || 'Failed to revoke API key' });
+      }
+    } catch (error) {
+      setMessage({ type: 'error', text: 'Failed to revoke API key' });
+    }
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setMessage({ type: 'success', text: 'Copied to clipboard!' });
+  };
+
+  const formatDate = (dateString: string | null) => {
+    if (!dateString) return 'Never';
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
   return (
     <DashboardLayout>
       <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8">
@@ -520,6 +646,32 @@ export default function SettingsPage() {
             <div className="flex items-center gap-2">
               <Key size={18} />
               <span>API Key</span>
+            </div>
+          </button>
+          <button
+            onClick={() => setActiveTab('knowledge')}
+            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
+              activeTab === 'knowledge'
+                ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <Brain size={18} />
+              <span>Knowledge Base</span>
+            </div>
+          </button>
+          <button
+            onClick={() => setActiveTab('mcp')}
+            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
+              activeTab === 'mcp'
+                ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <Sparkles size={18} />
+              <span>MCP Keys</span>
             </div>
           </button>
         </div>
@@ -669,6 +821,37 @@ export default function SettingsPage() {
                       <option key={t} value={t} className="capitalize">{t}</option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                    Timezone *
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.timezone}
+                    onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
+                    placeholder="e.g., Asia/Karachi, America/New_York"
+                    className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                  />
+                  <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                    Used for scheduling posts at the right time
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                    Country
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.country}
+                    onChange={(e) => setSettings({ ...settings, country: e.target.value })}
+                    placeholder="e.g., Pakistan, United States"
+                    className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                  />
                 </div>
               </div>
 
@@ -1130,6 +1313,485 @@ export default function SettingsPage() {
                     <p className="font-medium mb-1">Security Note:</p>
                     <p>Your API key is encrypted and stored securely. We never share your API key with third parties.</p>
                   </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MCP API Keys Tab */}
+        {activeTab === 'mcp' && (
+          <div className="space-y-6">
+            {/* Header Section */}
+            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+              <div className="flex items-center gap-3 mb-6">
+                <Sparkles className="text-[#22AEAF]" size={24} />
+                <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                  MCP API Keys
+                </h3>
+              </div>
+
+              <div className="mb-6 p-4 bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-950/20 dark:to-purple-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" size={20} />
+                  <div>
+                    <p className="text-sm font-semibold text-[#2B2B6F] dark:text-white mb-2">
+                      What are MCP API Keys?
+                    </p>
+                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                      MCP (Model Context Protocol) API keys allow AI agents and external tools to access HookedIn on your behalf. 
+                      Generate keys to integrate HookedIn with Kiro, Claude Desktop, or custom MCP clients.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Create New Key Form */}
+              {generatedKey ? (
+                <div className="mb-6 p-6 bg-green-50 dark:bg-green-950/20 border-2 border-green-500 rounded-lg">
+                  <div className="flex items-start gap-3 mb-4">
+                    <CheckCircle className="text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" size={24} />
+                    <div className="flex-1">
+                      <h4 className="text-lg font-bold text-green-900 dark:text-green-200 mb-2">
+                        API Key Created Successfully!
+                      </h4>
+                      <p className="text-sm text-green-800 dark:text-green-300 mb-4">
+                        Save this key now - you won't be able to see it again!
+                      </p>
+                      
+                      <div className="bg-white dark:bg-[#1a1a2e] p-4 rounded-lg border border-green-300 dark:border-green-700">
+                        <code className="text-sm text-[#2B2B6F] dark:text-white font-mono break-all">
+                          {generatedKey}
+                        </code>
+                      </div>
+
+                      <div className="flex gap-3 mt-4">
+                        <button
+                          onClick={() => copyToClipboard(generatedKey)}
+                          className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-all font-medium"
+                        >
+                          <Key size={16} />
+                          <span>Copy Key</span>
+                        </button>
+                        <button
+                          onClick={() => setGeneratedKey(null)}
+                          className="px-4 py-2 border-2 border-green-600 text-green-600 rounded-lg hover:bg-green-50 dark:hover:bg-green-950/30 transition-all font-medium"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="mb-6 p-6 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg border border-[#74739E]/20">
+                  <h4 className="font-semibold text-[#2B2B6F] dark:text-white mb-4">
+                    Create New API Key
+                  </h4>
+                  
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                        Key Name *
+                      </label>
+                      <input
+                        type="text"
+                        value={newKeyName}
+                        onChange={(e) => setNewKeyName(e.target.value)}
+                        placeholder="e.g., Kiro Desktop, Production Server, Claude Desktop"
+                        className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#252540] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                        maxLength={100}
+                      />
+                      <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                        A descriptive name to help you identify where this key is used
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                        Expiration (Optional)
+                      </label>
+                      <input
+                        type="number"
+                        value={newKeyExpireDays}
+                        onChange={(e) => setNewKeyExpireDays(e.target.value ? parseInt(e.target.value) : '')}
+                        placeholder="Days until expiration (leave empty for no expiration)"
+                        min="1"
+                        max="365"
+                        className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#252540] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                      />
+                      <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                        Set an expiration date for added security (1-365 days)
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={handleCreateMcpKey}
+                      disabled={creatingMcpKey || !newKeyName.trim()}
+                      className="w-full px-6 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    >
+                      {creatingMcpKey ? (
+                        <>
+                          <div className="loader" style={{ width: '20px', height: '20px', borderWidth: '2px' }}></div>
+                          <span>Creating...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus size={20} />
+                          <span>Generate API Key</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Existing Keys List */}
+            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+              <h3 className="text-lg font-bold text-[#2B2B6F] dark:text-white mb-6">
+                Your API Keys
+              </h3>
+
+              {loadingMcpKeys && (
+                <div className="py-12 text-center">
+                  <div className="loader mx-auto mb-4" style={{ width: '40px', height: '40px', borderWidth: '4px' }}></div>
+                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">Loading API keys...</p>
+                </div>
+              )}
+
+              {!loadingMcpKeys && mcpApiKeys.length === 0 && (
+                <div className="py-12 text-center">
+                  <Key className="w-16 h-16 text-[#74739E]/30 dark:text-[#9493b8]/30 mx-auto mb-4" />
+                  <h4 className="text-lg font-semibold text-[#2B2B6F] dark:text-white mb-2">
+                    No API Keys Yet
+                  </h4>
+                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    Create your first MCP API key to start integrating with AI agents
+                  </p>
+                </div>
+              )}
+
+              {!loadingMcpKeys && mcpApiKeys.length > 0 && (
+                <div className="space-y-4">
+                  {mcpApiKeys.map((key) => (
+                    <div
+                      key={key.id}
+                      className={`p-6 rounded-xl border-2 transition-all ${
+                        key.isActive
+                          ? 'border-[#74739E]/20 hover:border-[#22AEAF]/50'
+                          : 'border-red-200 dark:border-red-800 bg-red-50/30 dark:bg-red-950/10'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-2">
+                            <h4 className="text-lg font-bold text-[#2B2B6F] dark:text-white truncate">
+                              {key.keyName}
+                            </h4>
+                            {!key.isActive && (
+                              <span className="px-2 py-1 bg-red-100 dark:bg-red-950/30 text-red-600 text-xs font-bold rounded-full">
+                                Revoked
+                              </span>
+                            )}
+                            {key.expiresAt && new Date(key.expiresAt) < new Date() && (
+                              <span className="px-2 py-1 bg-orange-100 dark:bg-orange-950/30 text-orange-600 text-xs font-bold rounded-full">
+                                Expired
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="space-y-1 text-sm text-[#74739E] dark:text-[#9493b8]">
+                            <p>
+                              <span className="font-medium">Key:</span>{' '}
+                              <code className="bg-[#F8F9FA] dark:bg-[#1a1a2e] px-2 py-1 rounded font-mono text-xs">
+                                {key.keyPrefix}••••••••••••••••••••
+                              </code>
+                            </p>
+                            <p>
+                              <span className="font-medium">Created:</span> {formatDate(key.createdAt)}
+                            </p>
+                            <p>
+                              <span className="font-medium">Last Used:</span> {formatDate(key.lastUsedAt)}
+                            </p>
+                            {key.expiresAt && (
+                              <p>
+                                <span className="font-medium">Expires:</span> {formatDate(key.expiresAt)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {key.isActive && (
+                          <button
+                            onClick={() => handleRevokeMcpKey(key.id, key.keyName)}
+                            className="flex items-center gap-1 px-3 py-1.5 text-xs border-2 border-red-500 text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition-all whitespace-nowrap"
+                          >
+                            <Trash2 size={14} />
+                            <span>Revoke</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Usage Guide */}
+            <div className="bg-gradient-to-r from-indigo-50 to-blue-50 dark:from-indigo-950/20 dark:to-blue-950/20 rounded-xl p-6 border border-indigo-200 dark:border-indigo-800">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="text-indigo-600 dark:text-indigo-400 flex-shrink-0 mt-0.5" size={20} />
+                <div>
+                  <h4 className="text-sm font-semibold text-indigo-900 dark:text-indigo-200 mb-2">
+                    How to Use Your MCP API Key
+                  </h4>
+                  <div className="text-xs text-indigo-800 dark:text-indigo-300 space-y-2">
+                    <p><strong>1. Copy your API key</strong> (shown once during creation)</p>
+                    <p><strong>2. Add to your MCP configuration</strong> (e.g., mcp.json):</p>
+                    <pre className="bg-white dark:bg-[#1a1a2e] p-3 rounded-lg mt-2 overflow-x-auto">
+{`{
+  "mcpServers": {
+    "hookedin": {
+      "url": "${typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'}/api/mcp",
+      "headers": {
+        "X-API-Key": "your_api_key_here"
+      }
+    }
+  }
+}`}</pre>
+                    <p className="mt-2"><strong>3. Test the connection</strong> from your MCP client</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Knowledge Base Tab */}
+        {activeTab === 'knowledge' && (
+          <div className="space-y-6">
+            {/* Header Section */}
+            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+              <div className="flex items-center gap-3 mb-6">
+                <Brain className="text-[#22AEAF]" size={24} />
+                <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                  Your Knowledge Base
+                </h3>
+              </div>
+
+              <div className="mb-6 p-4 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/20 dark:to-indigo-950/20 rounded-lg border border-purple-200 dark:border-purple-800">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" size={20} />
+                  <div>
+                    <p className="text-sm font-semibold text-[#2B2B6F] dark:text-white mb-2">
+                      What is the Knowledge Base?
+                    </p>
+                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                      Your Knowledge Base stores your content ideas, successful post patterns, and expertise topics. 
+                      The AI uses this information to generate better, more personalized content that matches your voice and style.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Knowledge Graph Stats */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div className="p-4 bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/30 rounded-lg border border-blue-200 dark:border-blue-800">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-medium text-blue-900 dark:text-blue-200">Content Ideas</span>
+                    <Sparkles className="text-blue-600 dark:text-blue-400" size={20} />
+                  </div>
+                  <div className="text-3xl font-bold text-blue-900 dark:text-blue-100">
+                    {/* Will be populated from API */}
+                    0
+                  </div>
+                </div>
+
+                <div className="p-4 bg-gradient-to-br from-green-50 to-green-100 dark:from-green-950/30 dark:to-green-900/30 rounded-lg border border-green-200 dark:border-green-800">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-medium text-green-900 dark:text-green-200">Total Posts</span>
+                    <Star className="text-green-600 dark:text-green-400" size={20} />
+                  </div>
+                  <div className="text-3xl font-bold text-green-900 dark:text-green-100">
+                    {/* Will be populated from API */}
+                    0
+                  </div>
+                </div>
+
+                <div className="p-4 bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-950/30 dark:to-purple-900/30 rounded-lg border border-purple-200 dark:border-purple-800">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-medium text-purple-900 dark:text-purple-200">Key Topics</span>
+                    <Target className="text-purple-600 dark:text-purple-400" size={20} />
+                  </div>
+                  <div className="text-3xl font-bold text-purple-900 dark:text-purple-100">
+                    {settings.keyTopics?.split(',').filter(Boolean).length || 0}
+                  </div>
+                </div>
+              </div>
+
+              {/* Quick Actions */}
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  href="/ideas"
+                  className="flex items-center gap-2 px-6 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg font-medium"
+                >
+                  <Plus size={20} />
+                  <span>Add New Idea</span>
+                </Link>
+                <Link
+                  href="/ideas"
+                  className="flex items-center gap-2 px-6 py-3 border-2 border-[#22AEAF] text-[#22AEAF] rounded-lg hover:bg-[#22AEAF] hover:text-white transition-all font-medium"
+                >
+                  <Edit3 size={20} />
+                  <span>Manage Ideas</span>
+                </Link>
+              </div>
+            </div>
+
+            {/* Profile Data That Feeds AI */}
+            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+              <h3 className="text-lg font-bold text-[#2B2B6F] dark:text-white mb-6">
+                AI Context Data
+              </h3>
+              <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-6">
+                This information from your profile is used by AI to understand your expertise and generate relevant content.
+              </p>
+
+              <div className="space-y-4">
+                {/* Personality Type */}
+                <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                  <div className="flex items-center gap-2 mb-2">
+                    <User className="text-[#22AEAF]" size={18} />
+                    <span className="font-semibold text-[#2B2B6F] dark:text-white">Personality Type</span>
+                  </div>
+                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    {settings.personality ? (
+                      PERSONALITIES.find(p => p.value === settings.personality)?.label || settings.personality
+                    ) : (
+                      <span className="text-orange-600">Not set - Update in AI Preferences tab</span>
+                    )}
+                  </p>
+                </div>
+
+                {/* Bio */}
+                {settings.bio && (
+                  <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <MessageSquare className="text-[#22AEAF]" size={18} />
+                      <span className="font-semibold text-[#2B2B6F] dark:text-white">Professional Bio</span>
+                    </div>
+                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                      {settings.bio}
+                    </p>
+                  </div>
+                )}
+
+                {/* Expertise */}
+                {settings.expertise && (
+                  <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Star className="text-[#22AEAF]" size={18} />
+                      <span className="font-semibold text-[#2B2B6F] dark:text-white">Areas of Expertise</span>
+                    </div>
+                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                      {settings.expertise}
+                    </p>
+                  </div>
+                )}
+
+                {/* Key Topics */}
+                {settings.keyTopics && (
+                  <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Target className="text-[#22AEAF]" size={18} />
+                      <span className="font-semibold text-[#2B2B6F] dark:text-white">Key Topics</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {settings.keyTopics.split(',').filter(Boolean).map((topic, index) => (
+                        <span
+                          key={index}
+                          className="px-3 py-1 bg-[#22AEAF]/10 text-[#22AEAF] text-xs font-medium rounded-full border border-[#22AEAF]/30"
+                        >
+                          {topic.trim()}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Target Audience */}
+                {settings.targetAudience && (
+                  <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Target className="text-[#22AEAF]" size={18} />
+                      <span className="font-semibold text-[#2B2B6F] dark:text-white">Target Audience</span>
+                    </div>
+                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                      {settings.targetAudience}
+                    </p>
+                  </div>
+                )}
+
+                {/* Writing Style */}
+                {settings.writingStyle && (
+                  <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Edit3 className="text-[#22AEAF]" size={18} />
+                      <span className="font-semibold text-[#2B2B6F] dark:text-white">Writing Style</span>
+                    </div>
+                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                      {settings.writingStyle}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* CTA if no data */}
+              {!settings.personality && !settings.bio && !settings.expertise && (
+                <div className="mt-6 p-6 bg-gradient-to-r from-orange-50 to-red-50 dark:from-orange-950/20 dark:to-red-950/20 rounded-lg border border-orange-200 dark:border-orange-800">
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="text-orange-600 dark:text-orange-400 flex-shrink-0 mt-0.5" size={20} />
+                    <div>
+                      <h4 className="text-sm font-semibold text-orange-900 dark:text-orange-200 mb-2">
+                        Complete Your AI Profile
+                      </h4>
+                      <p className="text-sm text-orange-800 dark:text-orange-300 mb-4">
+                        Add your personality type, bio, and expertise in the AI Preferences tab to help the AI generate better content.
+                      </p>
+                      <button
+                        onClick={() => setActiveTab('ai')}
+                        className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-all font-medium text-sm"
+                      >
+                        Go to AI Preferences →
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* How Knowledge Base Improves Content */}
+            <div className="bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/20 dark:to-indigo-950/20 rounded-xl p-6 border border-purple-200 dark:border-purple-800">
+              <h4 className="text-lg font-bold text-purple-900 dark:text-purple-200 mb-4">
+                How This Improves Your Content
+              </h4>
+              <div className="space-y-3 text-sm text-purple-800 dark:text-purple-300">
+                <div className="flex items-start gap-3">
+                  <CheckCircle className="text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" size={18} />
+                  <p><strong>Personalized Voice:</strong> AI learns your writing style and tone from your profile and past posts</p>
+                </div>
+                <div className="flex items-start gap-3">
+                  <CheckCircle className="text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" size={18} />
+                  <p><strong>Relevant Topics:</strong> Generate content based on your areas of expertise and key topics</p>
+                </div>
+                <div className="flex items-start gap-3">
+                  <CheckCircle className="text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" size={18} />
+                  <p><strong>Audience Targeting:</strong> Content tailored to your specific target audience</p>
+                </div>
+                <div className="flex items-start gap-3">
+                  <CheckCircle className="text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" size={18} />
+                  <p><strong>Idea Repository:</strong> Never run out of content - AI can expand your saved ideas into full posts</p>
                 </div>
               </div>
             </div>

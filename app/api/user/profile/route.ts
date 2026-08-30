@@ -14,6 +14,8 @@ const updateProfileSchema = z.object({
   targetAudience: z.string().optional(),
   writingStyle: z.string().optional(),
   keyTopics: z.string().optional(),
+  timezone: z.string().optional(),
+  country: z.string().optional(),
   onboardingCompleted: z.boolean().optional(),
 });
 
@@ -47,6 +49,8 @@ export async function GET(req: NextRequest) {
       target_audience: true,
       writing_style: true,
       key_topics: true,
+      timezone: true,
+      country: true,
       linkedin_id: true,
       linkedin_access_token: true,
       email_verified: true,
@@ -78,6 +82,8 @@ export async function GET(req: NextRequest) {
     targetAudience: user.target_audience,
     writingStyle: user.writing_style,
     keyTopics: user.key_topics,
+    timezone: user.timezone,
+    country: user.country,
     linkedinId: user.linkedin_id,
     linkedinAccessToken: user.linkedin_access_token,
     emailVerified: user.email_verified,
@@ -119,6 +125,8 @@ export async function PUT(req: NextRequest) {
         target_audience: true,
         writing_style: true,
         key_topics: true,
+        timezone: true,
+        country: true,
         onboarding_completed: true,
       },
     });

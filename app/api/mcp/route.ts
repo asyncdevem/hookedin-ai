@@ -1,13 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { HOOKEDIN_MCP_TOOLS, handleMCPToolCall } from '@/lib/mcp';
 import { verifyToken } from '@/lib/auth';
+import { authenticateApiKey } from '@/lib/mcp-api-keys';
 
 export async function POST(req: NextRequest) {
   try {
     const authHeader = req.headers.get('authorization');
+    const apiKeyHeader = req.headers.get('x-api-key');
     let userId: string | undefined;
 
-    if (authHeader) {
+    // Try API Key authentication first (X-API-Key header)
+    if (apiKeyHeader) {
+      const authenticatedUserId = await authenticateApiKey(apiKeyHeader);
+      if (authenticatedUserId) {
+        userId = authenticatedUserId;
+      }
+    }
+    
+    // Fallback to JWT Bearer token authentication
+    if (!userId && authHeader) {
       const token = authHeader.replace(/^Bearer\s+/i, '');
       const payload = verifyToken(token);
       if (payload?.userId) {

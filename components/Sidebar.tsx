@@ -63,6 +63,13 @@ export default function Sidebar() {
       activeColor: 'text-purple-600 bg-purple-50 dark:bg-purple-950/40'
     },
     {
+      href: '/ideas',
+      icon: Zap,
+      label: 'Ideas',
+      color: 'text-yellow-600 dark:text-yellow-400',
+      activeColor: 'text-yellow-600 bg-yellow-50 dark:bg-yellow-950/40'
+    },
+    {
       href: '/schedule',
       icon: Calendar,
       label: 'Calendar',

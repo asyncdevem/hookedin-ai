@@ -102,3 +102,67 @@ npm run build        # Build for production
 npm run start        # Start production server
 npm run lint         # Run ESLint
 ```
+
+## MCP Integration
+
+HookedIn supports Model Context Protocol (MCP) for AI agent integration.
+
+### Quick Start
+
+1. **Generate API Key**: Go to Settings → MCP Keys tab and create a new API key
+2. **Configure MCP Client**: Add to your `mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "hookedin": {
+      "url": "http://localhost:3000/api/mcp",
+      "headers": {
+        "X-API-Key": "hkin_your_api_key_here"
+      }
+    }
+  }
+}
+```
+
+3. **Available Tools (20 Total)**:
+   
+   **Core Tools (5):**
+   - `generate_linkedin_post` - Generate AI posts with personalization
+   - `format_linkedin_post` - Format text with LinkedIn styling
+   - `list_user_drafts` - View saved drafts
+   - `create_draft_post` - Save posts to account
+   - `publish_to_linkedin` - Publish directly to LinkedIn
+   
+   **Knowledge Graph (3):**
+   - `get_user_context` - Get knowledge graph + patterns + schedule
+   - `add_content_idea` - Add ideas with optional scheduling
+   - `search_user_knowledge` - Search past posts and ideas
+   
+   **Analytics (3):**
+   - `get_post_analytics` - Detailed metrics for posts
+   - `get_best_posts` - Top performing content analysis
+   - `get_content_insights` - Overall analytics and recommendations
+   
+   **Scheduling (4):**
+   - `get_content_calendar` - View scheduled posts and ideas
+   - `create_content_plan` - Generate strategic content plans
+   - `schedule_post` - Schedule with optimal timing
+   - `update_scheduled_post` - Edit or reschedule posts
+   
+   **Smart Generation (3):**
+   - `generate_from_idea` - Convert bullet points to full posts
+   - `generate_post_variations` - Create variations for A/B testing
+   - `refine_post` - Improve drafts with AI insights
+   
+   **Management (2):**
+   - `update_draft` - Edit existing drafts
+   - `list_linkedin_accounts` - View connected accounts
+
+### Authentication
+
+Two methods supported:
+- **API Key** (recommended): `X-API-Key: hkin_xxx` header
+- **JWT Token**: `Authorization: Bearer token` header
+
+API keys are user-specific and can be managed in Settings.

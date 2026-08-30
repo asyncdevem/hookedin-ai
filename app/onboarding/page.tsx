@@ -13,6 +13,8 @@ function OnboardingContent() {
   const [niche, setNiche] = useState('');
   const [tone, setTone] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [timezone, setTimezone] = useState('');
+  const [country, setCountry] = useState('');
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -39,6 +41,38 @@ function OnboardingContent() {
       router.push('/login');
       return;
     }
+    
+    // Auto-detect timezone and country
+    try {
+      const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      setTimezone(detectedTimezone);
+      
+      // Try to get country from timezone (basic mapping)
+      const timezoneToCountry: Record<string, string> = {
+        'America/New_York': 'United States',
+        'America/Chicago': 'United States',
+        'America/Denver': 'United States',
+        'America/Los_Angeles': 'United States',
+        'Europe/London': 'United Kingdom',
+        'Europe/Paris': 'France',
+        'Europe/Berlin': 'Germany',
+        'Asia/Dubai': 'United Arab Emirates',
+        'Asia/Karachi': 'Pakistan',
+        'Asia/Kolkata': 'India',
+        'Asia/Dhaka': 'Bangladesh',
+        'Asia/Bangkok': 'Thailand',
+        'Asia/Shanghai': 'China',
+        'Asia/Tokyo': 'Japan',
+        'Australia/Sydney': 'Australia',
+      };
+      
+      const detectedCountry = timezoneToCountry[detectedTimezone] || '';
+      setCountry(detectedCountry);
+    } catch (error) {
+      console.error('Failed to detect timezone:', error);
+      setTimezone('UTC');
+    }
+    
     setIsLoading(false);
   }, [router, searchParams]);
 
@@ -110,7 +144,13 @@ function OnboardingContent() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({ niche, defaultTone: tone, onboardingCompleted: true }),
+        body: JSON.stringify({ 
+          niche, 
+          defaultTone: tone, 
+          timezone, 
+          country,
+          onboardingCompleted: true 
+        }),
       });
 
       if (!res.ok) {
@@ -149,7 +189,7 @@ function OnboardingContent() {
       <div className="w-full max-w-2xl">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold mb-2 text-[#2B2B6F] dark:text-white">Let&apos;s set up your account</h1>
-          <p className="text-[#74739E] dark:text-[#9493b8]">Step {step} of 3</p>
+          <p className="text-[#74739E] dark:text-[#9493b8]">Step {step} of 4</p>
         </div>
 
         {/* Progress Bar */}
@@ -164,7 +204,7 @@ function OnboardingContent() {
                 <span className="text-white text-sm font-bold">1</span>
               )}
             </div>
-            <div className={`w-16 h-1 ${step > 1 ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}></div>
+            <div className={`w-12 h-1 ${step > 1 ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}></div>
             <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step > 2 ? 'bg-green-500' : step === 2 ? 'bg-[#22AEAF]' : 'bg-gray-200 dark:bg-gray-700'}`}>
               {step > 2 ? (
                 <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -174,9 +214,19 @@ function OnboardingContent() {
                 <span className={`text-sm font-bold ${step === 2 ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`}>2</span>
               )}
             </div>
-            <div className={`w-16 h-1 ${step > 2 ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}></div>
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step === 3 ? 'bg-[#22AEAF]' : 'bg-gray-200 dark:bg-gray-700'}`}>
-              <span className={`text-sm font-bold ${step === 3 ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`}>3</span>
+            <div className={`w-12 h-1 ${step > 2 ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}></div>
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step > 3 ? 'bg-green-500' : step === 3 ? 'bg-[#22AEAF]' : 'bg-gray-200 dark:bg-gray-700'}`}>
+              {step > 3 ? (
+                <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              ) : (
+                <span className={`text-sm font-bold ${step === 3 ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`}>3</span>
+              )}
+            </div>
+            <div className={`w-12 h-1 ${step > 3 ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}></div>
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step === 4 ? 'bg-[#22AEAF]' : 'bg-gray-200 dark:bg-gray-700'}`}>
+              <span className={`text-sm font-bold ${step === 4 ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`}>4</span>
             </div>
           </div>
         </div>
@@ -212,6 +262,62 @@ function OnboardingContent() {
 
           {step === 2 && (
             <div>
+              <h2 className="text-xl font-semibold mb-4 text-[#2B2B6F] dark:text-white">Confirm your location</h2>
+              <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-4">
+                This helps us schedule posts at the right time in your local timezone.
+              </p>
+              
+              <div className="space-y-4 mb-6">
+                <div>
+                  <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">
+                    Timezone
+                  </label>
+                  <input
+                    type="text"
+                    value={timezone}
+                    onChange={(e) => setTimezone(e.target.value)}
+                    placeholder="e.g., Asia/Karachi"
+                    className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] focus:border-transparent transition-all"
+                  />
+                  <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                    Detected: {timezone || 'UTC'}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">
+                    Country (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    placeholder="e.g., Pakistan"
+                    className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] focus:border-transparent transition-all"
+                  />
+                </div>
+              </div>
+              
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setStep(1)}
+                  className="flex-1 py-3 border border-[#74739E]/30 rounded-lg font-medium hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white transition-all"
+                >
+                  Back
+                </button>
+                <button
+                  onClick={() => setStep(3)}
+                  disabled={!timezone}
+                  className="flex-1 py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg"
+                >
+                  Continue
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div>
               <h2 className="text-xl font-semibold mb-4 text-[#2B2B6F] dark:text-white">Choose your default tone</h2>
               <div className="space-y-3 mb-6">
                 {TONES.map((t) => (
@@ -230,13 +336,13 @@ function OnboardingContent() {
               </div>
               <div className="flex gap-3">
                 <button
-                  onClick={() => setStep(1)}
+                  onClick={() => setStep(2)}
                   className="flex-1 py-3 border border-[#74739E]/30 rounded-lg font-medium hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white transition-all"
                 >
                   Back
                 </button>
                 <button
-                  onClick={() => setStep(3)}
+                  onClick={() => setStep(4)}
                   disabled={!tone}
                   className="flex-1 py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg"
                 >
@@ -246,7 +352,7 @@ function OnboardingContent() {
             </div>
           )}
 
-          {step === 3 && (
+          {step === 4 && (
             <div>
               <h2 className="text-xl font-semibold mb-2 text-[#2B2B6F] dark:text-white">Add your Gemini API key</h2>
               <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-4">
@@ -280,7 +386,7 @@ function OnboardingContent() {
 
               <div className="flex gap-3">
                 <button
-                  onClick={() => setStep(2)}
+                  onClick={() => setStep(3)}
                   className="flex-1 py-3 border border-[#74739E]/30 rounded-lg font-medium hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white transition-all"
                 >
                   Back

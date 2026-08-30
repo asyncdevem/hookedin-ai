@@ -19,6 +19,11 @@ model activity_logs {
   @@index([action])
   @@index([created_at])
   @@index([user_id])
+  @@index([action], map: "idx_activity_logs_action")
+  @@index([user_id, action, created_at(sort: Desc)], map: "idx_activity_logs_user_action")
+  @@index([user_id, created_at(sort: Desc)], map: "idx_activity_logs_user_created")
+  @@index([user_id], map: "idx_activity_logs_user_id")
+  @@index([user_id, created_at(sort: Desc)], map: "idx_activity_user_date")
 }
 
 model api_keys {
@@ -28,6 +33,49 @@ model api_keys {
   encrypted_key String
   created_at    DateTime @default(now())
   users         users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at(sort: Desc)], map: "idx_api_keys_user_created")
+  @@index([user_id], map: "idx_api_keys_user_id")
+  @@index([user_id, provider], map: "idx_api_keys_user_provider")
+}
+
+model mcp_api_keys {
+  id           String    @id
+  user_id      String
+  key_name     String
+  key_hash     String
+  key_prefix   String
+  last_used_at DateTime? @db.Timestamp(6)
+  expires_at   DateTime? @db.Timestamp(6)
+  is_active    Boolean   @default(true)
+  created_at   DateTime  @default(now()) @db.Timestamp(6)
+  updated_at   DateTime  @default(now()) @updatedAt @db.Timestamp(6)
+  users        users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([key_prefix])
+  @@index([is_active])
+}
+
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model content_ideas {
+  id                String    @id
+  user_id           String
+  topic             String
+  notes             String?
+  tags              String[]  @default([])
+  priority          String?   @default("medium")
+  status            String?   @default("active")
+  scheduled_for     DateTime? @db.Timestamp(6)
+  generated_post_id String?
+  created_at        DateTime? @default(now()) @db.Timestamp(6)
+  updated_at        DateTime? @default(now()) @updatedAt @db.Timestamp(6)
+  users             users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([priority], map: "idx_content_ideas_priority")
+  @@index([scheduled_for], map: "idx_content_ideas_scheduled_for")
+  @@index([status], map: "idx_content_ideas_status")
+  @@index([user_id], map: "idx_content_ideas_user_id")
 }
 
 model blogs {
@@ -59,6 +107,9 @@ model coupon_usages {
   @@unique([coupon_id, user_id])
   @@index([coupon_id])
   @@index([user_id])
+  @@index([coupon_id], map: "idx_coupon_usages_coupon_id")
+  @@index([user_id, coupon_id], map: "idx_coupon_usages_user_coupon")
+  @@index([user_id], map: "idx_coupon_usages_user_id")
 }
 
 model coupons {
@@ -85,25 +136,29 @@ model coupons {
 }
 
 model linkedin_accounts {
-  id                      String   @id @default(cuid())
-  user_id                 String
-  linkedin_id             String
-  name                    String
-  email                   String?
-  avatar                  String?
-  access_token            String
-  refresh_token           String?
-  token_expiry            DateTime?
-  is_primary              Boolean  @default(false)
-  is_active               Boolean  @default(true)
-  account_type            String   @default("personal")
-  created_at              DateTime @default(now())
-  updated_at              DateTime @updatedAt
-  users                   users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  id            String    @id @default(cuid())
+  user_id       String
+  linkedin_id   String
+  name          String
+  email         String?
+  avatar        String?
+  access_token  String
+  refresh_token String?
+  token_expiry  DateTime? @db.Timestamp(6)
+  is_primary    Boolean   @default(false)
+  is_active     Boolean   @default(true)
+  account_type  String    @default("personal")
+  created_at    DateTime  @default(now()) @db.Timestamp(6)
+  updated_at    DateTime  @default(now()) @updatedAt @db.Timestamp(6)
+  users         users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([user_id, linkedin_id])
   @@index([user_id])
   @@index([is_primary])
+  @@index([user_id], map: "idx_linkedin_accounts_user_id")
+  @@index([user_id, linkedin_id], map: "idx_linkedin_accounts_user_linkedin")
+  @@index([user_id, is_active, is_primary], map: "idx_linkedin_accounts_user_status")
+  @@index([user_id, is_active, is_primary(sort: Desc)], map: "idx_linkedin_user_active_primary")
 }
 
 model linkedin_organizations {
@@ -121,6 +176,10 @@ model linkedin_organizations {
 
   @@unique([user_id, organization_id])
   @@index([user_id])
+  @@index([organization_id], map: "idx_linkedin_orgs_org_id")
+  @@index([user_id, created_at(sort: Desc)], map: "idx_linkedin_orgs_user_created")
+  @@index([user_id], map: "idx_linkedin_orgs_user_id")
+  @@index([user_id, organization_id], map: "idx_linkedin_orgs_user_org")
 }
 
 model payment_proofs {
@@ -144,6 +203,10 @@ model payment_proofs {
 
   @@index([status])
   @@index([user_id])
+  @@index([user_id, created_at(sort: Desc)], map: "idx_payment_proofs_user_created")
+  @@index([user_id], map: "idx_payment_proofs_user_id")
+  @@index([user_id, status], map: "idx_payment_proofs_user_status")
+  @@index([status, created_at(sort: Desc)], map: "idx_payment_status_date")
 }
 
 model payment_settings {
@@ -164,6 +227,7 @@ model payment_settings {
   updated_at          DateTime
 }
 
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model posts {
   id                String   @id
   user_id           String
@@ -181,6 +245,12 @@ model posts {
   media_type        String?
   media_url         String?
   users             users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at(sort: Desc)], map: "idx_posts_user_created")
+  @@index([user_id], map: "idx_posts_user_id")
+  @@index([user_id, tone], map: "idx_posts_user_tone")
+  @@index([user_id, post_type], map: "idx_posts_user_type")
+  @@index([user_id, updated_at(sort: Desc)], map: "idx_posts_user_updated")
 }
 
 model pricing_config {
@@ -221,6 +291,11 @@ model scheduled_posts {
   @@index([scheduled_for])
   @@index([status])
   @@index([user_id])
+  @@index([user_id], map: "idx_scheduled_posts_user_id")
+  @@index([user_id, organization_id], map: "idx_scheduled_posts_user_org")
+  @@index([user_id, scheduled_for(sort: Desc)], map: "idx_scheduled_posts_user_scheduled")
+  @@index([user_id, status], map: "idx_scheduled_posts_user_status")
+  @@index([user_id, updated_at(sort: Desc)], map: "idx_scheduled_posts_user_updated")
 }
 
 model users {
@@ -268,23 +343,29 @@ model users {
   onboarding_completed                             Boolean                  @default(false)
   reset_token                                      String?                  @unique
   reset_token_expiry                               DateTime?
+  timezone                                         String?                  @default("UTC") @db.VarChar(100)
+  country                                          String?                  @db.VarChar(100)
   activity_logs                                    activity_logs[]
   api_keys                                         api_keys[]
   blogs                                            blogs[]
+  content_ideas                                    content_ideas[]
   coupon_usages                                    coupon_usages[]
   coupons                                          coupons[]
   linkedin_accounts                                linkedin_accounts[]
   linkedin_organizations                           linkedin_organizations[]
+  mcp_api_keys                                     mcp_api_keys[]
+  media_library                                    media_library[]
   payment_proofs_payment_proofs_reviewed_byTousers payment_proofs[]         @relation("payment_proofs_reviewed_byTousers")
   payment_proofs_payment_proofs_user_idTousers     payment_proofs[]         @relation("payment_proofs_user_idTousers")
   posts                                            posts[]
   scheduled_posts                                  scheduled_posts[]
-  media_library                                    media_library[]
   users                                            users?                   @relation("usersTousers", fields: [trial_granted_by], references: [id])
   other_users                                      users[]                  @relation("usersTousers")
 
   @@index([credits_reset_date])
   @@index([subscription_tier])
+  @@index([email], map: "idx_users_email")
+  @@index([subscription_tier], map: "idx_users_subscription_tier")
 }
 
 model media_library {
@@ -301,11 +382,23 @@ model media_library {
   description   String?
   alt_text      String?
   tags          String[]
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
-  users         users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  created_at    DateTime @default(now()) @db.Timestamp(6)
+  updated_at    DateTime @default(now()) @updatedAt @db.Timestamp(6)
+  users         users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_media_user")
 
-  @@index([user_id])
-  @@index([user_id, created_at(sort: Desc)])
-  @@index([user_id, file_type])
+  @@index([tags], map: "idx_media_tags", type: Gin)
+  @@index([user_id, created_at(sort: Desc)], map: "idx_media_user_created")
+  @@index([user_id], map: "idx_media_user_id")
+  @@index([user_id, file_type], map: "idx_media_user_type")
+}
+
+model linkedin_account_limits {
+  id           String   @id
+  tier         String   @unique(map: "idx_linkedin_limits_tier_unique")
+  max_accounts Int      @default(1)
+  description  String?
+  created_at   DateTime @default(now()) @db.Timestamp(6)
+  updated_at   DateTime @default(now()) @db.Timestamp(6)
+
+  @@index([tier], map: "idx_linkedin_limits_tier")
 }

@@ -4,6 +4,11 @@ import { formatForLinkedIn } from '@/lib/formatting-engine';
 import { applyUnicodeFormat } from '@/lib/unicode-formatter';
 import { decrypt } from '@/lib/encryption';
 import crypto from 'crypto';
+import { getUserContext, addContentIdea, searchUserKnowledge } from '@/lib/mcp-knowledge-graph';
+import { getPostAnalytics, getBestPosts, getContentInsights } from '@/lib/mcp-analytics';
+import { getContentCalendar, createContentPlan, schedulePost, updateScheduledPost } from '@/lib/mcp-scheduling';
+import { generateFromIdea, generatePostVariations, refinePost } from '@/lib/mcp-generation';
+import { updateDraft, listLinkedInAccounts } from '@/lib/mcp-drafts';
 
 export interface MCPTool {
   name: string;
@@ -106,6 +111,339 @@ export const HOOKEDIN_MCP_TOOLS: MCPTool[] = [
         },
       },
       required: ['content'],
+    },
+  },
+  {
+    name: 'get_user_context',
+    description: 'Get complete user context including knowledge graph, content patterns, preferences, and posting schedule. Use this before generating content for better personalization.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    name: 'add_content_idea',
+    description: 'Add a new content idea or theme to your knowledge graph with optional scheduling.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        topic: {
+          type: 'string',
+          description: 'The main topic or idea for future content.',
+        },
+        notes: {
+          type: 'string',
+          description: 'Additional notes, bullet points, or context about the idea.',
+        },
+        scheduleFor: {
+          type: 'string',
+          description: 'When to schedule this idea (ISO date, "tomorrow", "next-week", or "in-X-days").',
+        },
+        tags: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Tags for organizing ideas.',
+        },
+        priority: {
+          type: 'string',
+          enum: ['low', 'medium', 'high'],
+          description: 'Priority level for the idea.',
+        },
+      },
+      required: ['topic'],
+    },
+  },
+  {
+    name: 'search_user_knowledge',
+    description: 'Search through your past posts, ideas, and successful content to find relevant material.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Search query (keywords or phrases).',
+        },
+        filters: {
+          type: 'object',
+          properties: {
+            type: {
+              type: 'string',
+              enum: ['all', 'posts', 'ideas'],
+              description: 'Filter by content type.',
+            },
+            dateFrom: {
+              type: 'string',
+              description: 'Start date for filtering (ISO format).',
+            },
+            dateTo: {
+              type: 'string',
+              description: 'End date for filtering (ISO format).',
+            },
+          },
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'get_post_analytics',
+    description: 'Get detailed engagement metrics for a specific published post.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        postId: {
+          type: 'string',
+          description: 'The ID of the post to analyze.',
+        },
+      },
+      required: ['postId'],
+    },
+  },
+  {
+    name: 'get_best_posts',
+    description: 'Get your top performing posts with analysis and insights.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: {
+          type: 'number',
+          description: 'Number of posts to return (max 50).',
+          default: 10,
+        },
+        timeframe: {
+          type: 'string',
+          enum: ['week', 'month', 'quarter', 'year', 'all'],
+          description: 'Time period to analyze.',
+          default: 'all',
+        },
+      },
+    },
+  },
+  {
+    name: 'get_content_insights',
+    description: 'Get comprehensive analytics: posting patterns, best topics, optimal times, recommendations.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    name: 'get_content_calendar',
+    description: 'View your content calendar with scheduled posts and ideas.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        startDate: {
+          type: 'string',
+          description: 'Start date (ISO format). Defaults to today.',
+        },
+        endDate: {
+          type: 'string',
+          description: 'End date (ISO format). Defaults to 30 days from start.',
+        },
+        includeIdeas: {
+          type: 'boolean',
+          description: 'Include unscheduled ideas in response.',
+          default: true,
+        },
+      },
+    },
+  },
+  {
+    name: 'create_content_plan',
+    description: 'Generate a strategic content plan for X days based on your knowledge graph and performance data.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        days: {
+          type: 'number',
+          description: 'Number of days to plan (max 90).',
+          default: 30,
+        },
+        postsPerWeek: {
+          type: 'number',
+          description: 'Desired posting frequency (max 7).',
+          default: 3,
+        },
+        focusTopics: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Specific topics to focus on.',
+        },
+      },
+    },
+  },
+  {
+    name: 'schedule_post',
+    description: 'Schedule a post for future publishing with optimal time suggestions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        content: {
+          type: 'string',
+          description: 'The post content to schedule.',
+        },
+        scheduledFor: {
+          type: 'string',
+          description: 'ISO date/time, or "optimal" for AI-suggested time.',
+        },
+        accountId: {
+          type: 'string',
+          description: 'LinkedIn account ID (optional, defaults to primary).',
+        },
+      },
+      required: ['content'],
+    },
+  },
+  {
+    name: 'update_scheduled_post',
+    description: 'Edit a scheduled post content or reschedule it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scheduledId: {
+          type: 'string',
+          description: 'ID of the scheduled post.',
+        },
+        content: {
+          type: 'string',
+          description: 'New content (optional).',
+        },
+        newScheduledFor: {
+          type: 'string',
+          description: 'New date/time (optional).',
+        },
+        status: {
+          type: 'string',
+          enum: ['pending', 'cancelled'],
+          description: 'Update status (optional).',
+        },
+      },
+      required: ['scheduledId'],
+    },
+  },
+  {
+    name: 'generate_from_idea',
+    description: 'Convert a raw idea or bullet points into a full, well-structured LinkedIn post using AI and your knowledge graph.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ideaId: {
+          type: 'string',
+          description: 'ID of an existing idea to expand.',
+        },
+        topic: {
+          type: 'string',
+          description: 'Topic/idea to expand (if not using ideaId).',
+        },
+        notes: {
+          type: 'string',
+          description: 'Bullet points, context, or notes to incorporate.',
+        },
+        postType: {
+          type: 'string',
+          enum: ['educational', 'story', 'opinion', 'hook-based'],
+          description: 'Post format.',
+        },
+        tone: {
+          type: 'string',
+          enum: ['professional', 'conversational', 'bold', 'storytelling'],
+          description: 'Tone of voice.',
+        },
+        length: {
+          type: 'string',
+          enum: ['short', 'medium', 'long'],
+          description: 'Post length.',
+        },
+      },
+    },
+  },
+  {
+    name: 'generate_post_variations',
+    description: 'Create multiple variations of a successful post for A/B testing or repurposing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        postId: {
+          type: 'string',
+          description: 'ID of the original post.',
+        },
+        content: {
+          type: 'string',
+          description: 'Or provide content directly.',
+        },
+        variations: {
+          type: 'number',
+          description: 'Number of variations to create (1-5).',
+          default: 3,
+        },
+        changeLevel: {
+          type: 'string',
+          enum: ['minor', 'moderate', 'major'],
+          description: 'How different the variations should be.',
+          default: 'moderate',
+        },
+      },
+    },
+  },
+  {
+    name: 'refine_post',
+    description: 'Improve a draft post using analytics insights and your successful patterns.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        postId: {
+          type: 'string',
+          description: 'ID of the draft to refine.',
+        },
+        content: {
+          type: 'string',
+          description: 'Or provide content directly.',
+        },
+        improvements: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Specific improvements to focus on.',
+        },
+      },
+    },
+  },
+  {
+    name: 'update_draft',
+    description: 'Edit an existing draft (title, content, type, tone).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        draftId: {
+          type: 'string',
+          description: 'ID of the draft to update.',
+        },
+        title: {
+          type: 'string',
+          description: 'New title.',
+        },
+        content: {
+          type: 'string',
+          description: 'New content.',
+        },
+        postType: {
+          type: 'string',
+          description: 'New post type.',
+        },
+        tone: {
+          type: 'string',
+          description: 'New tone.',
+        },
+      },
+      required: ['draftId'],
+    },
+  },
+  {
+    name: 'list_linkedin_accounts',
+    description: 'Get all connected LinkedIn accounts with their status, limits, and recommendations.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
     },
   },
 ];
@@ -382,6 +720,111 @@ export async function handleMCPToolCall(
               text: JSON.stringify({ success: true, linkedinPostId: postData.id, message: 'Published successfully to LinkedIn profile' }, null, 2),
             },
           ],
+        };
+      }
+
+      case 'get_user_context': {
+        const result = await getUserContext(userId);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'add_content_idea': {
+        const result = await addContentIdea(userId, args);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'search_user_knowledge': {
+        const result = await searchUserKnowledge(userId, args.query, args.filters);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'get_post_analytics': {
+        const result = await getPostAnalytics(userId, args.postId);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'get_best_posts': {
+        const result = await getBestPosts(userId, args);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'get_content_insights': {
+        const result = await getContentInsights(userId);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'get_content_calendar': {
+        const result = await getContentCalendar(userId, args);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'create_content_plan': {
+        const result = await createContentPlan(userId, args);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'schedule_post': {
+        const result = await schedulePost(userId, args);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'update_scheduled_post': {
+        const result = await updateScheduledPost(userId, args);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'generate_from_idea': {
+        const result = await generateFromIdea(userId, args);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'generate_post_variations': {
+        const result = await generatePostVariations(userId, args);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'refine_post': {
+        const result = await refinePost(userId, args);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'update_draft': {
+        const result = await updateDraft(userId, args);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      }
+
+      case 'list_linkedin_accounts': {
+        const result = await listLinkedInAccounts(userId);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };
       }
 
