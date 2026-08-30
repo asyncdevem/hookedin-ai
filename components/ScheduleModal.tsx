@@ -60,8 +60,16 @@ export default function ScheduleModal({
   useEffect(() => {
     if (isOpen) {
       // Set initial date and time
-      const date = initialDate || new Date();
-      date.setMinutes(date.getMinutes() + 30); // Default to 30 minutes from now
+      let date: Date;
+      
+      if (editingPostId && initialDate) {
+        // Editing existing post - use the exact time provided
+        date = initialDate;
+      } else {
+        // New post - default to 30 minutes from now
+        date = initialDate || new Date();
+        date.setMinutes(date.getMinutes() + 30);
+      }
       
       const dateStr = date.toISOString().split('T')[0];
       const timeStr = date.toTimeString().slice(0, 5);
@@ -69,7 +77,7 @@ export default function ScheduleModal({
       setScheduledDate(dateStr);
       setScheduledTime(timeStr);
     }
-  }, [isOpen, initialDate]);
+  }, [isOpen, initialDate, editingPostId]);
 
   const fetchOrganizations = async () => {
     // Removed - personal posting only
