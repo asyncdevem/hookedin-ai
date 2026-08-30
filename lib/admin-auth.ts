@@ -12,10 +12,10 @@ export async function verifyAdmin(req: NextRequest): Promise<string | null> {
 
   const user = await prisma.users.findUnique({
     where: { id: payload.userId },
-    select: { id: true, role: true, isActive: true },
+    select: { id: true, role: true, is_active: true },
   });
 
-  if (!user || user.role !== 'admin' || !user.isActive) return null;
+  if (!user || user.role !== 'admin' || !user.is_active) return null;
 
   return user.id;
 }

@@ -30,19 +30,19 @@ export async function GET(req: NextRequest) {
     const searchParams = req.nextUrl.searchParams;
     const status = searchParams.get('status') || 'pending';
 
-    const paymentProofs = await prisma.paymentProof.findMany({
+    const paymentProofs = await prisma.payment_proofs.findMany({
       where: status === 'all' ? {} : { status },
       include: {
-        user: {
+        users_payment_proofs_user_idTousers: {
           select: {
             id: true,
             email: true,
             name: true,
-            subscriptionTier: true,
-            subscriptionStatus: true,
+            subscription_tier: true,
+            subscription_status: true,
           },
         },
-        reviewer: {
+        users_payment_proofs_reviewed_byTousers: {
           select: {
             id: true,
             email: true,
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { created_at: 'desc' },
     });
 
     return NextResponse.json({ paymentProofs });

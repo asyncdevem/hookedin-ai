@@ -279,6 +279,7 @@ model users {
   payment_proofs_payment_proofs_user_idTousers     payment_proofs[]         @relation("payment_proofs_user_idTousers")
   posts                                            posts[]
   scheduled_posts                                  scheduled_posts[]
+  media_library                                    media_library[]
   users                                            users?                   @relation("usersTousers", fields: [trial_granted_by], references: [id])
   other_users                                      users[]                  @relation("usersTousers")
 

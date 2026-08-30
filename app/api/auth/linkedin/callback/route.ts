@@ -116,7 +116,7 @@ export async function GET(req: NextRequest) {
 
     if (user) {
       console.log('[LinkedIn Callback] User exists, updating...');
-      console.log('[LinkedIn Callback] User onboarding status:', user.onboardingCompleted);
+      console.log('[LinkedIn Callback] User onboarding status:', user.onboarding_completed);
       
       // Check if this is an account linking scenario
       // User exists with email but no LinkedIn ID (email/password account)
@@ -165,7 +165,8 @@ export async function GET(req: NextRequest) {
         // Log account linking
         await prisma.activity_logs.create({
           data: {
-            userId: user.id,
+            id: crypto.randomUUID(),
+            user_id: user.id,
             action: 'linkedin_account_linked',
             metadata: JSON.stringify({ 
               email: user.email,
@@ -175,13 +176,14 @@ export async function GET(req: NextRequest) {
         });
       }
       
-      console.log('[LinkedIn Callback] User updated successfully, onboarding status:', user.onboardingCompleted);
+      console.log('[LinkedIn Callback] User updated successfully, onboarding status:', user.onboarding_completed);
     } else {
       console.log('[LinkedIn Callback] Creating new user...');
       // Create new user
       isNewUser = true;
       user = await prisma.users.create({
         data: {
+          id: crypto.randomUUID(),
           email: linkedinUser.email,
           linkedin_id: linkedinUser.sub,
           linkedin_access_token: tokenData.access_token,
@@ -193,6 +195,7 @@ export async function GET(req: NextRequest) {
           email_verified: true, // LinkedIn already verified the email
           onboarding_completed: false, // New users need to complete onboarding
           last_login_at: new Date(),
+          updated_at: new Date(),
         },
         select: {
           id: true,

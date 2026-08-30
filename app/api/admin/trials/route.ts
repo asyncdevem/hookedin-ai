@@ -33,14 +33,14 @@ export async function GET(req: NextRequest) {
         id: true,
         email: true,
         name: true,
-        subscriptionTier: true,
-        subscriptionStatus: true,
-        trialEndsAt: true,
-        trialGrantedAt: true,
-        trialGrantedBy: true,
-        usedCouponCode: true,
-        createdAt: true,
-        trialGranter: {
+        subscription_tier: true,
+        subscription_status: true,
+        trial_ends_at: true,
+        trial_granted_at: true,
+        trial_granted_by: true,
+        used_coupon_code: true,
+        created_at: true,
+        users: {
           select: {
             name: true,
             email: true,
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
         },
       },
       orderBy: {
-        createdAt: 'desc',
+        created_at: 'desc',
       },
     });
 
@@ -130,23 +130,24 @@ export async function POST(req: NextRequest) {
     const user = await prisma.users.update({
       where: { id: userId },
       data: {
-        subscriptionTier: tier,
-        subscriptionStatus: 'trial',
-        trialEndsAt,
-        trialGrantedBy: decoded.userId,
-        trialGrantedAt: now,
-        creditsRemaining: credits,
-        creditsTotal: credits,
-        creditsResetDate: trialEndsAt,
-        subscriptionStartDate: now,
-        subscriptionEndDate: trialEndsAt,
+        subscription_tier: tier,
+        subscription_status: 'trial',
+        trial_ends_at: trialEndsAt,
+        trial_granted_by: decoded.userId,
+        trial_granted_at: now,
+        credits_remaining: credits,
+        credits_total: credits,
+        credits_reset_date: trialEndsAt,
+        subscription_start_date: now,
+        subscription_end_date: trialEndsAt,
       },
     });
 
     // Log activity
     await prisma.activity_logs.create({
       data: {
-        userId: decoded.userId,
+        id: crypto.randomUUID(),
+        user_id: decoded.userId,
         action: 'grant_trial',
         metadata: JSON.stringify({
           targetUserId: userId,
@@ -163,8 +164,8 @@ export async function POST(req: NextRequest) {
       user: {
         id: user.id,
         email: user.email,
-        tier: user.subscriptionTier,
-        trialEndsAt: user.trialEndsAt,
+        tier: user.subscription_tier,
+        trialEndsAt: user.trial_ends_at,
       },
     });
   } catch (error) {
@@ -214,22 +215,23 @@ export async function DELETE(req: NextRequest) {
     const user = await prisma.users.update({
       where: { id: userId },
       data: {
-        subscriptionTier: 'free',
-        subscriptionStatus: 'inactive',
-        trialEndsAt: null,
-        trialGrantedBy: null,
-        trialGrantedAt: null,
-        creditsRemaining: 10, // Free tier credits
-        creditsTotal: 10,
-        creditsResetDate: null,
-        subscriptionEndDate: null,
+        subscription_tier: 'free',
+        subscription_status: 'inactive',
+        trial_ends_at: null,
+        trial_granted_by: null,
+        trial_granted_at: null,
+        credits_remaining: 10, // Free tier credits
+        credits_total: 10,
+        credits_reset_date: null,
+        subscription_end_date: null,
       },
     });
 
     // Log activity
     await prisma.activity_logs.create({
       data: {
-        userId: decoded.userId,
+        id: crypto.randomUUID(),
+        user_id: decoded.userId,
         action: 'revoke_trial',
         metadata: JSON.stringify({
           targetUserId: userId,
@@ -243,7 +245,7 @@ export async function DELETE(req: NextRequest) {
       user: {
         id: user.id,
         email: user.email,
-        tier: user.subscriptionTier,
+        tier: user.subscription_tier,
       },
     });
   } catch (error) {

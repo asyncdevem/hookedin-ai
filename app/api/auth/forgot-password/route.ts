@@ -65,8 +65,8 @@ export async function POST(req: NextRequest) {
     await prisma.users.update({
       where: { id: user.id },
       data: {
-        resetToken: resetTokenHash,
-        resetTokenExpiry,
+        reset_token: resetTokenHash,
+        reset_token_expiry: resetTokenExpiry,
       },
     });
 
@@ -84,7 +84,8 @@ export async function POST(req: NextRequest) {
     // Log activity
     await prisma.activity_logs.create({
       data: {
-        userId: user.id,
+        id: crypto.randomUUID(),
+        user_id: user.id,
         action: 'password_reset_requested',
         metadata: JSON.stringify({ email: user.email }),
       },

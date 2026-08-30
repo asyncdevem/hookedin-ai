@@ -2,17 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(req: NextRequest) {
-  const blogs = await prisma.blog.findMany({
+  const blogs = await prisma.blogs.findMany({
     where: { published: true },
-    orderBy: { createdAt: 'desc' },
+    orderBy: { created_at: 'desc' },
     select: {
       id: true,
       title: true,
       slug: true,
       excerpt: true,
-      coverImage: true,
-      createdAt: true,
-      author: {
+      cover_image: true,
+      created_at: true,
+      users: {
         select: {
           name: true,
         },

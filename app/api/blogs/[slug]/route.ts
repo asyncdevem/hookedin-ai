@@ -7,10 +7,10 @@ export async function GET(
 ) {
   const { slug } = await params;
   
-  const blog = await prisma.blog.findUnique({
+  const blog = await prisma.blogs.findUnique({
     where: { slug, published: true },
     include: {
-      author: {
+      users: {
         select: {
           name: true,
           email: true,

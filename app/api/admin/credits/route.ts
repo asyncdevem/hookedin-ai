@@ -103,10 +103,10 @@ export async function GET(req: NextRequest) {
         id: true,
         email: true,
         name: true,
-        creditsRemaining: true,
-        creditsTotal: true,
-        creditsResetDate: true,
-        subscriptionTier: true,
+        credits_remaining: true,
+        credits_total: true,
+        credits_reset_date: true,
+        subscription_tier: true,
       },
     });
 
@@ -120,7 +120,7 @@ export async function GET(req: NextRequest) {
     // Get credit activity logs
     const creditLogs = await prisma.activity_logs.findMany({
       where: {
-        userId,
+        user_id: userId,
         action: {
           in: ['credit_deducted', 'credit_added', 'credits_reset'],
         },
@@ -134,16 +134,16 @@ export async function GET(req: NextRequest) {
         id: user.id,
         email: user.email,
         name: user.name,
-        creditsRemaining: user.creditsRemaining,
-        creditsTotal: user.creditsTotal,
-        creditsResetDate: user.creditsResetDate,
-        subscriptionTier: user.subscriptionTier,
+        creditsRemaining: user.credits_remaining,
+        creditsTotal: user.credits_total,
+        creditsResetDate: user.credits_reset_date,
+        subscriptionTier: user.subscription_tier,
       },
       creditHistory: creditLogs.map(log => ({
         id: log.id,
         action: log.action,
         metadata: log.metadata ? JSON.parse(log.metadata) : null,
-        createdAt: log.createdAt,
+        createdAt: log.created_at,
       })),
     });
   } catch (error) {

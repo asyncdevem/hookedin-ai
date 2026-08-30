@@ -39,8 +39,8 @@ export async function POST(req: NextRequest) {
     // Find user with valid reset token
     const user = await prisma.users.findFirst({
       where: {
-        resetToken: resetTokenHash,
-        resetTokenExpiry: {
+        reset_token: resetTokenHash,
+        reset_token_expiry: {
           gt: new Date(), // Token not expired
         },
       },
@@ -66,15 +66,16 @@ export async function POST(req: NextRequest) {
       where: { id: user.id },
       data: {
         password: hashedPassword,
-        resetToken: null,
-        resetTokenExpiry: null,
+        reset_token: null,
+        reset_token_expiry: null,
       },
     });
 
     // Log activity
     await prisma.activity_logs.create({
       data: {
-        userId: user.id,
+        id: crypto.randomUUID(),
+        user_id: user.id,
         action: 'password_reset_completed',
         metadata: JSON.stringify({ email: user.email }),
       },

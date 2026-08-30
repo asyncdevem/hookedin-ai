@@ -9,7 +9,7 @@ import { marked } from 'marked';
 export const dynamic = 'force-dynamic';
 
 async function getBlog(slug: string) {
-  const blog = await prisma.blog.findUnique({
+  const blog = await prisma.blogs.findUnique({
     where: { slug, published: true },
     select: {
       id: true,
@@ -17,11 +17,11 @@ async function getBlog(slug: string) {
       slug: true,
       excerpt: true,
       content: true,
-      imageType: true,
+      image_type: true,
       published: true,
-      createdAt: true,
-      updatedAt: true,
-      author: {
+      created_at: true,
+      updated_at: true,
+      users: {
         select: {
           name: true,
           email: true,
@@ -63,7 +63,7 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
               Back to Blog
             </Link>
 
-            {blog.imageType && (
+            {blog.image_type && (
               <div className="aspect-video rounded-2xl overflow-hidden mb-8">
                 <img
                   src={`/api/blogs/${blog.slug}/image`}
@@ -80,11 +80,11 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
               <div className="flex items-center gap-6 text-[#74739E] dark:text-[#9493b8]">
                 <div className="flex items-center gap-2">
                   <User className="w-5 h-5" />
-                  <span>{blog.author.name || blog.author.email.split('@')[0]}</span>
+                  <span>{blog.users.name || blog.users.email.split('@')[0]}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Calendar className="w-5 h-5" />
-                  <span>{new Date(blog.createdAt).toLocaleDateString('en-US', {
+                  <span>{new Date(blog.created_at).toLocaleDateString('en-US', {
                     year: 'numeric',
                     month: 'long',
                     day: 'numeric'

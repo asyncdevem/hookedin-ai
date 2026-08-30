@@ -59,17 +59,19 @@ export async function POST(req: NextRequest) {
     const buffer = Buffer.from(bytes);
 
     // Create payment proof record
-    const paymentProof = await prisma.paymentProof.create({
+    const paymentProof = await prisma.payment_proofs.create({
       data: {
-        userId: decoded.userId,
+        id: crypto.randomUUID(),
+        user_id: decoded.userId,
         amount,
         currency,
-        paymentMethod,
-        transactionId,
+        payment_method: paymentMethod,
+        transaction_id: transactionId,
         notes,
-        proofImage: buffer,
-        imageType: proofImage.type,
+        proof_image: buffer,
+        image_type: proofImage.type,
         status: 'pending',
+        updated_at: new Date(),
       },
     });
 
@@ -102,21 +104,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
     }
 
-    const paymentProofs = await prisma.paymentProof.findMany({
-      where: { userId: decoded.userId },
+    const paymentProofs = await prisma.payment_proofs.findMany({
+      where: { user_id: decoded.userId },
       select: {
         id: true,
         amount: true,
         currency: true,
-        paymentMethod: true,
-        transactionId: true,
+        payment_method: true,
+        transaction_id: true,
         notes: true,
         status: true,
-        adminComment: true,
-        reviewedAt: true,
-        createdAt: true,
+        admin_comment: true,
+        reviewed_at: true,
+        created_at: true,
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { created_at: 'desc' },
     });
 
     return NextResponse.json({ paymentProofs });

@@ -19,11 +19,11 @@ export async function GET(req: NextRequest) {
         email: true,
         name: true,
         niche: true,
-        defaultTone: true,
+        default_tone: true,
         role: true,
-        isActive: true,
-        createdAt: true,
-        lastLoginAt: true,
+        is_active: true,
+        created_at: true,
+        last_login_at: true,
         _count: {
           select: { posts: true },
         },
@@ -32,22 +32,22 @@ export async function GET(req: NextRequest) {
 
     csv = 'Email,Name,Niche,Tone,Role,Status,Posts,Created,Last Login\n';
     csv += users.map((u: any) => 
-      `${u.email},"${u.name || ''}",${u.niche || ''},${u.defaultTone || ''},${u.role},${u.isActive ? 'Active' : 'Inactive'},${u._count.posts},${u.createdAt.toISOString()},${u.lastLoginAt?.toISOString() || ''}`
+      `${u.email},"${u.name || ''}",${u.niche || ''},${u.default_tone || ''},${u.role},${u.is_active ? 'Active' : 'Inactive'},${u._count.posts},${u.created_at.toISOString()},${u.last_login_at?.toISOString() || ''}`
     ).join('\n');
   } else if (type === 'posts') {
     const posts = await prisma.posts.findMany({
       select: {
-        user: { select: { email: true } },
-        postType: true,
+        users: { select: { email: true } },
+        post_type: true,
         tone: true,
-        createdAt: true,
+        created_at: true,
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { created_at: 'desc' },
     });
 
     csv = 'User Email,Post Type,Tone,Created\n';
     csv += posts.map((p: any) => 
-      `${p.user.email},${p.postType || ''},${p.tone || ''},${p.createdAt.toISOString()}`
+      `${p.users.email},${p.post_type || ''},${p.tone || ''},${p.created_at.toISOString()}`
     ).join('\n');
   }
 

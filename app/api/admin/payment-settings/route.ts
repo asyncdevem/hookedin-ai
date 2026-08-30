@@ -34,8 +34,8 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const settings = await prisma.paymentSettings.findFirst({
-      orderBy: { createdAt: 'desc' },
+    const settings = await prisma.payment_settings.findFirst({
+      orderBy: { created_at: 'desc' },
     });
 
     return NextResponse.json({ settings });
@@ -88,44 +88,48 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if settings exist
-    const existingSettings = await prisma.paymentSettings.findFirst();
+    const existingSettings = await prisma.payment_settings.findFirst();
 
     let settings;
     if (existingSettings) {
       // Update existing settings
-      settings = await prisma.paymentSettings.update({
+      settings = await prisma.payment_settings.update({
         where: { id: existingSettings.id },
         data: {
-          bankName,
-          accountHolderName,
+          bank_name: bankName,
+          account_holder_name: accountHolderName,
           iban: iban || null,
-          swiftBic: swiftBic || null,
-          accountNumber: accountNumber || null,
-          routingNumber: routingNumber || null,
+          swift_bic: swiftBic || null,
+          account_number: accountNumber || null,
+          routing_number: routingNumber || null,
           country,
           currency: currency || 'USD',
-          paypalEmail: paypalEmail || null,
-          upiId: upiId || null,
-          additionalInfo: additionalInfo || null,
-          isActive: isActive !== undefined ? isActive : true,
+          paypal_email: paypalEmail || null,
+          upi_id: upiId || null,
+          additional_info: additionalInfo || null,
+          is_active: isActive !== undefined ? isActive : true,
+          updated_at: new Date(),
         },
       });
     } else {
       // Create new settings
-      settings = await prisma.paymentSettings.create({
+      settings = await prisma.payment_settings.create({
         data: {
-          bankName,
-          accountHolderName,
+          id: crypto.randomUUID(),
+          bank_name: bankName,
+          account_holder_name: accountHolderName,
           iban: iban || null,
-          swiftBic: swiftBic || null,
-          accountNumber: accountNumber || null,
-          routingNumber: routingNumber || null,
+          swift_bic: swiftBic || null,
+          account_number: accountNumber || null,
+          routing_number: routingNumber || null,
           country,
           currency: currency || 'USD',
-          paypalEmail: paypalEmail || null,
-          upiId: upiId || null,
-          additionalInfo: additionalInfo || null,
-          isActive: isActive !== undefined ? isActive : true,
+          paypal_email: paypalEmail || null,
+          upi_id: upiId || null,
+          additional_info: additionalInfo || null,
+          is_active: isActive !== undefined ? isActive : true,
+          created_at: new Date(),
+          updated_at: new Date(),
         },
       });
     }
@@ -133,7 +137,8 @@ export async function POST(req: NextRequest) {
     // Log the action
     await prisma.activity_logs.create({
       data: {
-        userId,
+        id: crypto.randomUUID(),
+        user_id: userId,
         action: 'payment_settings_updated',
         metadata: `Admin updated payment settings`,
       },

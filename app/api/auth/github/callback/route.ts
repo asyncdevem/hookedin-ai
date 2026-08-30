@@ -129,7 +129,7 @@ export async function GET(req: NextRequest) {
       where: {
         OR: [
           { email: primaryEmail },
-          { githubId: String(githubUser.id) },
+          { github_id: String(githubUser.id) },
         ],
       },
       select: {
@@ -138,7 +138,7 @@ export async function GET(req: NextRequest) {
         name: true,
         avatar: true,
         role: true,
-        githubId: true,
+        github_id: true,
         linkedin_id: true,
         subscription_tier: true,
         subscription_status: true,
@@ -157,11 +157,11 @@ export async function GET(req: NextRequest) {
 
     if (user) {
       console.log('[GitHub Callback] User exists, updating...');
-      console.log('[GitHub Callback] User onboarding status:', user.onboardingCompleted);
+      console.log('[GitHub Callback] User onboarding status:', user.onboarding_completed);
       
       // Check if this is an account linking scenario
       // User exists with email but no GitHub ID (email/password account)
-      if (!user.githubId && user.password) {
+      if (!user.github_id && user.password) {
         console.log('[GitHub Callback] Linking GitHub to existing email/password account');
         accountLinked = true;
       }
@@ -170,7 +170,7 @@ export async function GET(req: NextRequest) {
       user = await prisma.users.update({
         where: { id: user.id },
         data: {
-          githubId: String(githubUser.id),
+          github_id: String(githubUser.id),
           name: user.name || githubUser.name || githubUser.login,
           avatar: user.avatar || githubUser.avatar_url,
           email_verified: true, // GitHub already verified the email
@@ -182,16 +182,16 @@ export async function GET(req: NextRequest) {
           name: true,
           avatar: true,
           role: true,
-          githubId: true,
+          github_id: true,
           linkedin_id: true,
-          subscriptionTier: true,
-          subscriptionStatus: true,
+          subscription_tier: true,
+          subscription_status: true,
           credits_remaining: true,
           credits_total: true,
           credits_reset_date: true,
-          emailVerified: true,
-          onboardingCompleted: true,
-          lastLoginAt: true,
+          email_verified: true,
+          onboarding_completed: true,
+          last_login_at: true,
           password: true,
         },
       });
@@ -200,7 +200,8 @@ export async function GET(req: NextRequest) {
         console.log('[GitHub Callback] Logging account linking activity');
         await prisma.activity_logs.create({
           data: {
-            userId: user.id,
+            id: crypto.randomUUID(),
+            user_id: user.id,
             action: 'github_account_linked',
             metadata: JSON.stringify({
               email: user.email,
@@ -210,20 +211,22 @@ export async function GET(req: NextRequest) {
         });
       }
       
-      console.log('[GitHub Callback] User updated successfully, onboarding status:', user.onboardingCompleted);
+      console.log('[GitHub Callback] User updated successfully, onboarding status:', user.onboarding_completed);
     } else {
       console.log('[GitHub Callback] Creating new user...');
       // Create new user
       isNewUser = true;
       user = await prisma.users.create({
         data: {
+          id: crypto.randomUUID(),
           email: primaryEmail,
-          githubId: String(githubUser.id),
+          github_id: String(githubUser.id),
           name: githubUser.name || githubUser.login,
           avatar: githubUser.avatar_url,
-          emailVerified: true, // GitHub already verified the email
+          email_verified: true, // GitHub already verified the email
           onboarding_completed: false,
-          lastLoginAt: new Date(),
+          last_login_at: new Date(),
+          updated_at: new Date(),
         },
         select: {
           id: true,
@@ -231,16 +234,16 @@ export async function GET(req: NextRequest) {
           name: true,
           avatar: true,
           role: true,
-          githubId: true,
+          github_id: true,
           linkedin_id: true,
-          subscriptionTier: true,
-          subscriptionStatus: true,
+          subscription_tier: true,
+          subscription_status: true,
           credits_remaining: true,
           credits_total: true,
           credits_reset_date: true,
-          emailVerified: true,
-          onboardingCompleted: true,
-          lastLoginAt: true,
+          email_verified: true,
+          onboarding_completed: true,
+          last_login_at: true,
           password: true,
         },
       });

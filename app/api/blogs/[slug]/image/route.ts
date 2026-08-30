@@ -8,21 +8,21 @@ export async function GET(
   const { slug } = await params;
 
   try {
-    const blog = await prisma.blog.findUnique({
+    const blog = await prisma.blogs.findUnique({
       where: { slug },
       select: {
-        coverImage: true,
-        imageType: true,
+        cover_image: true,
+        image_type: true,
       },
     });
 
-    if (!blog || !blog.coverImage || !blog.imageType) {
+    if (!blog || !blog.cover_image || !blog.image_type) {
       return new NextResponse('Image not found', { status: 404 });
     }
 
-    return new NextResponse(blog.coverImage, {
+    return new NextResponse(blog.cover_image, {
       headers: {
-        'Content-Type': blog.imageType,
+        'Content-Type': blog.image_type,
         'Cache-Control': 'public, max-age=31536000, immutable',
       },
     });

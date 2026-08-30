@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
-import { createId } from '@paralleldrive/cuid2';
-import { logActivity } from '@/lib/activity-logger';
+import { logActivity } from '@/lib/admin-auth';
 
 function getUserIdFromRequest(req: NextRequest): string | null {
   const authHeader = req.headers.get('authorization');
@@ -96,7 +95,7 @@ export async function POST(req: NextRequest) {
 
     // Upload to S3
     const buffer = Buffer.from(await file.arrayBuffer());
-    const fileName = `media/${userId}/${createId()}-${file.name}`;
+    const fileName = `media/${userId}/${crypto.randomUUID()}-${file.name}`;
     
     const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
     const s3Client = new S3Client({
@@ -140,7 +139,7 @@ export async function POST(req: NextRequest) {
     // Save to database
     const media = await prisma.media_library.create({
       data: {
-        id: createId(),
+        id: crypto.randomUUID(),
         user_id: userId,
         file_name: file.name,
         file_type: fileType,

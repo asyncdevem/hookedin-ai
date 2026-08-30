@@ -14,19 +14,19 @@ export async function GET(req: NextRequest) {
       email: true,
       name: true,
       niche: true,
-      defaultTone: true,
+      default_tone: true,
       role: true,
-      isActive: true,
-      lastLoginAt: true,
-      createdAt: true,
+      is_active: true,
+      last_login_at: true,
+      created_at: true,
       _count: {
         select: {
           posts: true,
-          apiKeys: true,
+          api_keys: true,
         },
       },
     },
-    orderBy: { createdAt: 'desc' },
+    orderBy: { created_at: 'desc' },
   });
 
   return NextResponse.json(users);

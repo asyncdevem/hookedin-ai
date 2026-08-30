@@ -66,8 +66,13 @@ export async function POST(req: NextRequest) {
     const post = await prisma.posts.create({
       data: {
         id: crypto.randomUUID(),
-        ...data,
         user_id: userId,
+        title: data.title,
+        raw_content: data.rawContent,
+        formatted_content: data.formattedContent,
+        post_type: data.postType,
+        tone: data.tone,
+        updated_at: new Date(),
       },
     });
 

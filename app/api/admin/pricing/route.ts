@@ -28,8 +28,8 @@ export async function GET(req: NextRequest) {
     }
 
     // Get pricing from database
-    const dbPricing = await prisma.pricingConfig.findMany({
-      where: { isActive: true },
+    const dbPricing = await prisma.pricing_config.findMany({
+      where: { is_active: true },
       orderBy: { tier: 'asc' },
     });
 
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
       tier: p.tier,
       price: p.price,
       credits: p.credits,
-      updatedAt: p.updatedAt,
+      updatedAt: p.updated_at,
       isDefault: false,
     }));
 
@@ -123,18 +123,22 @@ export async function POST(req: NextRequest) {
     // Update pricing in database
     const updates = [];
     for (const item of pricing) {
-      const update = prisma.pricingConfig.upsert({
+      const update = prisma.pricing_config.upsert({
         where: { tier: item.tier },
         create: {
+          id: crypto.randomUUID(),
           tier: item.tier,
           price: item.price,
           credits: item.credits,
-          updatedBy: decoded.userId,
+          updated_by: decoded.userId,
+          created_at: new Date(),
+          updated_at: new Date(),
         },
         update: {
           price: item.price,
           credits: item.credits,
-          updatedBy: decoded.userId,
+          updated_by: decoded.userId,
+          updated_at: new Date(),
         },
       });
       updates.push(update);
@@ -145,7 +149,8 @@ export async function POST(req: NextRequest) {
     // Log activity
     await prisma.activity_logs.create({
       data: {
-        userId: decoded.userId,
+        id: crypto.randomUUID(),
+        user_id: decoded.userId,
         action: 'update_pricing',
         metadata: JSON.stringify({ pricing }),
       },
@@ -189,12 +194,13 @@ export async function DELETE(req: NextRequest) {
     }
 
     // Delete all custom pricing
-    await prisma.pricingConfig.deleteMany({});
+    await prisma.pricing_config.deleteMany({});
 
     // Log activity
     await prisma.activity_logs.create({
       data: {
-        userId: decoded.userId,
+        id: crypto.randomUUID(),
+        user_id: decoded.userId,
         action: 'reset_pricing',
         metadata: JSON.stringify({ message: 'Reset to default pricing' }),
       },

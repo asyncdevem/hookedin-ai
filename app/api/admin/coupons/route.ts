@@ -26,17 +26,17 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const coupons = await prisma.coupon.findMany({
+    const coupons = await prisma.coupons.findMany({
       include: {
-        creator: {
+        users: {
           select: {
             name: true,
             email: true,
           },
         },
-        usages: {
+        coupon_usages: {
           include: {
-            user: {
+            users: {
               select: {
                 email: true,
                 name: true,
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
         },
       },
       orderBy: {
-        createdAt: 'desc',
+        created_at: 'desc',
       },
     });
 
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if code already exists
-    const existing = await prisma.coupon.findUnique({
+    const existing = await prisma.coupons.findUnique({
       where: { code: code.toUpperCase() },
     });
 
@@ -122,18 +122,20 @@ export async function POST(req: NextRequest) {
     }
 
     // Create coupon
-    const coupon = await prisma.coupon.create({
+    const coupon = await prisma.coupons.create({
       data: {
+        id: crypto.randomUUID(),
         code: code.toUpperCase(),
         description,
         tier,
-        durationMonths: parseInt(durationMonths),
-        maxUses: maxUses ? parseInt(maxUses) : null,
-        expiresAt: expiresAt ? new Date(expiresAt) : null,
-        createdBy: decoded.userId,
+        duration_months: parseInt(durationMonths),
+        max_uses: maxUses ? parseInt(maxUses) : null,
+        expires_at: expiresAt ? new Date(expiresAt) : null,
+        created_by: decoded.userId,
+        updated_at: new Date(),
       },
       include: {
-        creator: {
+        users: {
           select: {
             name: true,
             email: true,
@@ -145,7 +147,8 @@ export async function POST(req: NextRequest) {
     // Log activity
     await prisma.activity_logs.create({
       data: {
-        userId: decoded.userId,
+        id: crypto.randomUUID(),
+        user_id: decoded.userId,
         action: 'create_coupon',
         metadata: JSON.stringify({
           couponId: coupon.id,

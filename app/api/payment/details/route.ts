@@ -7,21 +7,21 @@ import { prisma } from '@/lib/prisma';
  */
 export async function GET(req: NextRequest) {
   try {
-    const settings = await prisma.paymentSettings.findFirst({
-      where: { isActive: true },
-      orderBy: { createdAt: 'desc' },
+    const settings = await prisma.payment_settings.findFirst({
+      where: { is_active: true },
+      orderBy: { created_at: 'desc' },
       select: {
-        bankName: true,
-        accountHolderName: true,
+        bank_name: true,
+        account_holder_name: true,
         iban: true,
-        swiftBic: true,
-        accountNumber: true,
-        routingNumber: true,
+        swift_bic: true,
+        account_number: true,
+        routing_number: true,
         country: true,
         currency: true,
-        paypalEmail: true,
-        upiId: true,
-        additionalInfo: true,
+        paypal_email: true,
+        upi_id: true,
+        additional_info: true,
       },
     });
 

@@ -38,12 +38,14 @@ export async function POST(req: NextRequest) {
       imageType = coverImageFile.type;
     }
 
-    const blog = await prisma.blog.create({
+    const blog = await prisma.blogs.create({
       data: {
+        id: crypto.randomUUID(),
         ...data,
-        coverImage: coverImageBuffer as any,
-        imageType,
-        authorId: adminId,
+        cover_image: coverImageBuffer as any,
+        image_type: imageType,
+        author_id: adminId,
+        updated_at: new Date(),
       },
     });
 
@@ -65,19 +67,19 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const blogs = await prisma.blog.findMany({
-    orderBy: { createdAt: 'desc' },
+  const blogs = await prisma.blogs.findMany({
+    orderBy: { created_at: 'desc' },
     select: {
       id: true,
       title: true,
       slug: true,
       excerpt: true,
       content: true,
-      imageType: true,
+      image_type: true,
       published: true,
-      createdAt: true,
-      updatedAt: true,
-      author: {
+      created_at: true,
+      updated_at: true,
+      users: {
         select: {
           name: true,
           email: true,

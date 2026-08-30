@@ -195,7 +195,7 @@ async function uploadImageToLinkedIn(
       'Content-Type': mimeType,
       'Content-Length': binaryData.length.toString(),
     },
-    body: binaryData,
+    body: new Uint8Array(binaryData),
   });
 
   if (!uploadResponse.ok) {

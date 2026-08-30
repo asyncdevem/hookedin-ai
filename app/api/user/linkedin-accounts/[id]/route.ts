@@ -31,7 +31,7 @@ const updateLinkedInAccountSchema = z.object({
  */
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const userId = getUserIdFromRequest(req);
   
@@ -40,7 +40,7 @@ export async function GET(
   }
 
   try {
-    const accountId = params.id;
+    const { id: accountId } = await params;
 
     // Verify account belongs to user
     const account = await prisma.$queryRaw<Array<{
@@ -103,7 +103,7 @@ export async function GET(
  */
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const userId = getUserIdFromRequest(req);
   
@@ -112,7 +112,7 @@ export async function PATCH(
   }
 
   try {
-    const accountId = params.id;
+    const { id: accountId } = await params;
     const body = await req.json();
     const data = updateLinkedInAccountSchema.parse(body);
 
@@ -282,7 +282,7 @@ export async function PATCH(
  */
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const userId = getUserIdFromRequest(req);
   
@@ -291,7 +291,7 @@ export async function DELETE(
   }
 
   try {
-    const accountId = params.id;
+    const { id: accountId } = await params;
 
     // Verify account belongs to user
     const account = await prisma.$queryRaw<Array<{

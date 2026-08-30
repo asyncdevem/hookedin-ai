@@ -31,7 +31,7 @@ export async function GET(
     }
 
     // Check if user is admin
-    const user = await prisma.user.findUnique({
+    const user = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: { role: true },
     });
@@ -40,11 +40,11 @@ export async function GET(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const paymentProof = await prisma.paymentProof.findUnique({
+    const paymentProof = await prisma.payment_proofs.findUnique({
       where: { id },
       select: {
-        proofImage: true,
-        imageType: true,
+        proof_image: true,
+        image_type: true,
       },
     });
 
@@ -52,9 +52,9 @@ export async function GET(
       return NextResponse.json({ error: 'Payment proof not found' }, { status: 404 });
     }
 
-    return new NextResponse(paymentProof.proofImage, {
+    return new NextResponse(paymentProof.proof_image, {
       headers: {
-        'Content-Type': paymentProof.imageType,
+        'Content-Type': paymentProof.image_type,
         'Cache-Control': 'public, max-age=31536000',
       },
     });
@@ -87,7 +87,7 @@ export async function PATCH(
     }
 
     // Check if user is admin
-    const admin = await prisma.user.findUnique({
+    const admin = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: { role: true },
     });
@@ -102,9 +102,9 @@ export async function PATCH(
       return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
     }
 
-    const paymentProof = await prisma.paymentProof.findUnique({
+    const paymentProof = await prisma.payment_proofs.findUnique({
       where: { id },
-      include: { user: true },
+      include: { users_payment_proofs_user_idTousers: true },
     });
 
     if (!paymentProof) {
@@ -119,13 +119,13 @@ export async function PATCH(
     }
 
     // Update payment proof status
-    const updatedProof = await prisma.paymentProof.update({
+    const updatedProof = await prisma.payment_proofs.update({
       where: { id },
       data: {
         status: action === 'approve' ? 'approved' : 'rejected',
-        adminComment: comment,
-        reviewedBy: decoded.userId,
-        reviewedAt: new Date(),
+        admin_comment: comment,
+        reviewed_by: decoded.userId,
+        reviewed_at: new Date(),
       },
     });
 
@@ -134,19 +134,20 @@ export async function PATCH(
       const subscriptionEndsAt = new Date();
       subscriptionEndsAt.setMonth(subscriptionEndsAt.getMonth() + 1); // 1 month subscription
 
-      await prisma.user.update({
-        where: { id: paymentProof.userId },
+      await prisma.users.update({
+        where: { id: paymentProof.user_id },
         data: {
-          subscriptionTier: 'pro',
-          subscriptionStatus: 'active',
-          subscriptionEndsAt,
+          subscription_tier: 'pro',
+          subscription_status: 'active',
+          subscription_ends_at: subscriptionEndsAt,
         },
       });
 
       // Log activity
-      await prisma.activityLog.create({
+      await prisma.activity_logs.create({
         data: {
-          userId: paymentProof.userId,
+          id: crypto.randomUUID(),
+          user_id: paymentProof.user_id,
           action: 'subscription_activated',
           metadata: JSON.stringify({
             paymentProofId: id,

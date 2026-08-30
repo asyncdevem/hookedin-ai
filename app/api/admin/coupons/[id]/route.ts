@@ -22,7 +22,7 @@ export async function PATCH(
     }
 
     // Check if user is admin
-    const admin = await prisma.user.findUnique({
+    const admin = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: { role: true },
     });
@@ -33,15 +33,16 @@ export async function PATCH(
 
     const { isActive } = await req.json();
 
-    const coupon = await prisma.coupon.update({
+    const coupon = await prisma.coupons.update({
       where: { id },
-      data: { isActive },
+      data: { is_active: isActive },
     });
 
     // Log activity
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
-        userId: decoded.userId,
+        id: crypto.randomUUID(),
+        user_id: decoded.userId,
         action: isActive ? 'activate_coupon' : 'deactivate_coupon',
         metadata: JSON.stringify({
           couponId: coupon.id,
@@ -83,7 +84,7 @@ export async function DELETE(
     }
 
     // Check if user is admin
-    const admin = await prisma.user.findUnique({
+    const admin = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: { role: true },
     });
@@ -92,14 +93,15 @@ export async function DELETE(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const coupon = await prisma.coupon.delete({
+    const coupon = await prisma.coupons.delete({
       where: { id },
     });
 
     // Log activity
-    await prisma.activityLog.create({
+    await prisma.activity_logs.create({
       data: {
-        userId: decoded.userId,
+        id: crypto.randomUUID(),
+        user_id: decoded.userId,
         action: 'delete_coupon',
         metadata: JSON.stringify({
           couponId: coupon.id,

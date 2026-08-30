@@ -26,10 +26,10 @@ export async function POST(req: NextRequest) {
     }
 
     // Find coupon
-    const coupon = await prisma.coupon.findUnique({
+    const coupon = await prisma.coupons.findUnique({
       where: { code: code.toUpperCase() },
       include: {
-        usages: true,
+        coupon_usages: true,
       },
     });
 
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if coupon is active
-    if (!coupon.isActive) {
+    if (!coupon.is_active) {
       return NextResponse.json(
         { error: 'This coupon is no longer active' },
         { status: 400 }
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if coupon has expired
-    if (coupon.expiresAt && new Date() > coupon.expiresAt) {
+    if (coupon.expires_at && new Date() > coupon.expires_at) {
       return NextResponse.json(
         { error: 'This coupon has expired' },
         { status: 400 }
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if max uses reached
-    if (coupon.maxUses && coupon.usedCount >= coupon.maxUses) {
+    if (coupon.max_uses && coupon.used_count >= coupon.max_uses) {
       return NextResponse.json(
         { error: 'This coupon has reached its maximum usage limit' },
         { status: 400 }
@@ -65,11 +65,11 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if user already used this coupon
-    const existingUsage = await prisma.couponUsage.findUnique({
+    const existingUsage = await prisma.coupon_usages.findUnique({
       where: {
-        couponId_userId: {
-          couponId: coupon.id,
-          userId: decoded.userId,
+        coupon_id_user_id: {
+          coupon_id: coupon.id,
+          user_id: decoded.userId,
         },
       },
     });
@@ -88,36 +88,37 @@ export async function POST(req: NextRequest) {
     // Calculate subscription end date
     const now = new Date();
     const subscriptionEndDate = new Date(now);
-    subscriptionEndDate.setMonth(subscriptionEndDate.getMonth() + coupon.durationMonths);
+    subscriptionEndDate.setMonth(subscriptionEndDate.getMonth() + coupon.duration_months);
 
     // Apply coupon - grant access
     const user = await prisma.users.update({
       where: { id: decoded.userId },
       data: {
-        subscriptionTier: coupon.tier,
-        subscriptionStatus: 'active',
-        subscriptionStartDate: now,
-        subscriptionEndDate,
-        creditsRemaining: credits,
-        creditsTotal: credits,
-        creditsResetDate: subscriptionEndDate,
-        usedCouponCode: coupon.code,
+        subscription_tier: coupon.tier,
+        subscription_status: 'active',
+        subscription_start_date: now,
+        subscription_end_date: subscriptionEndDate,
+        credits_remaining: credits,
+        credits_total: credits,
+        credits_reset_date: subscriptionEndDate,
+        used_coupon_code: coupon.code,
       },
     });
 
     // Record coupon usage
-    await prisma.couponUsage.create({
+    await prisma.coupon_usages.create({
       data: {
-        couponId: coupon.id,
-        userId: decoded.userId,
+        id: crypto.randomUUID(),
+        coupon_id: coupon.id,
+        user_id: decoded.userId,
       },
     });
 
     // Increment used count
-    await prisma.coupon.update({
+    await prisma.coupons.update({
       where: { id: coupon.id },
       data: {
-        usedCount: {
+        used_count: {
           increment: 1,
         },
       },
@@ -126,24 +127,25 @@ export async function POST(req: NextRequest) {
     // Log activity
     await prisma.activity_logs.create({
       data: {
-        userId: decoded.userId,
+        id: crypto.randomUUID(),
+        user_id: decoded.userId,
         action: 'redeem_coupon',
         metadata: JSON.stringify({
           couponCode: coupon.code,
           tier: coupon.tier,
-          durationMonths: coupon.durationMonths,
+          durationMonths: coupon.duration_months,
         }),
       },
     });
 
     return NextResponse.json({
       success: true,
-      message: `Coupon redeemed successfully! You now have ${coupon.durationMonths} month(s) of ${coupon.tier} access.`,
+      message: `Coupon redeemed successfully! You now have ${coupon.duration_months} month(s) of ${coupon.tier} access.`,
       subscription: {
-        tier: user.subscriptionTier,
-        status: user.subscriptionStatus,
-        endsAt: user.subscriptionEndDate,
-        credits: user.creditsRemaining,
+        tier: user.subscription_tier,
+        status: user.subscription_status,
+        endsAt: user.subscription_end_date,
+        credits: user.credits_remaining,
       },
     });
   } catch (error) {

@@ -22,7 +22,7 @@ export async function GET(
   }
 
   const { id } = await params;
-  const blog = await prisma.blog.findUnique({
+  const blog = await prisma.blogs.findUnique({
     where: { id },
     select: {
       id: true,
@@ -30,11 +30,11 @@ export async function GET(
       slug: true,
       excerpt: true,
       content: true,
-      imageType: true,
+      image_type: true,
       published: true,
-      createdAt: true,
-      updatedAt: true,
-      author: {
+      created_at: true,
+      updated_at: true,
+      users: {
         select: {
           name: true,
           email: true,
@@ -84,11 +84,11 @@ export async function PATCH(
     // Handle image upload
     if (coverImageFile) {
       const bytes = await coverImageFile.arrayBuffer();
-      updateData.coverImage = Buffer.from(bytes);
-      updateData.imageType = coverImageFile.type;
+      updateData.cover_image = Buffer.from(bytes);
+      updateData.image_type = coverImageFile.type;
     } else if (data.removeImage === 'true') {
-      updateData.coverImage = null;
-      updateData.imageType = null;
+      updateData.cover_image = null;
+      updateData.image_type = null;
     }
 
     // Remove undefined values
@@ -96,7 +96,7 @@ export async function PATCH(
       updateData[key] === undefined && delete updateData[key]
     );
 
-    const blog = await prisma.blog.update({
+    const blog = await prisma.blogs.update({
       where: { id },
       data: updateData,
     });
@@ -123,7 +123,7 @@ export async function DELETE(
   }
 
   const { id } = await params;
-  await prisma.blog.delete({ where: { id } });
+  await prisma.blogs.delete({ where: { id } });
   await logActivity(adminId, 'delete_blog', { blogId: id }, req);
 
   return NextResponse.json({ success: true });

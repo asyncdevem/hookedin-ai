@@ -18,19 +18,19 @@ export async function GET(
   }
 
   const { id } = await params;
-  const user = await prisma.user.findUnique({
+  const user = await prisma.users.findUnique({
     where: { id },
     select: {
       id: true,
       email: true,
       name: true,
       niche: true,
-      defaultTone: true,
+      default_tone: true,
       role: true,
-      isActive: true,
-      lastLoginAt: true,
-      createdAt: true,
-      updatedAt: true,
+      is_active: true,
+      last_login_at: true,
+      created_at: true,
+      updated_at: true,
       posts: {
         select: {
           id: true,
@@ -40,14 +40,14 @@ export async function GET(
         orderBy: { created_at: 'desc' },
         take: 10,
       },
-      apiKeys: {
+      api_keys: {
         select: {
           id: true,
           provider: true,
-          createdAt: true,
+          created_at: true,
         },
       },
-      activityLogs: {
+      activity_logs: {
         select: {
           id: true,
           action: true,
@@ -80,13 +80,13 @@ export async function PATCH(
     const body = await req.json();
     const data = updateUserSchema.parse(body);
 
-    const user = await prisma.user.update({
+    const user = await prisma.users.update({
       where: { id },
       data,
       select: {
         id: true,
         email: true,
-        isActive: true,
+        is_active: true,
         role: true,
       },
     });
@@ -117,7 +117,7 @@ export async function DELETE(
     return NextResponse.json({ error: 'Cannot delete yourself' }, { status: 400 });
   }
 
-  await prisma.user.delete({ where: { id } });
+  await prisma.users.delete({ where: { id } });
   await logActivity(adminId, 'admin_delete_user', { targetUserId: id }, req);
 
   return NextResponse.json({ success: true });

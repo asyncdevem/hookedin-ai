@@ -135,35 +135,35 @@ export async function handleMCPToolCall(
             select: {
               id: true,
               personality: true,
-              systemPrompt: true,
+              system_prompt: true,
               bio: true,
               expertise: true,
-              targetAudience: true,
-              writingStyle: true,
-              keyTopics: true,
-              apiKeys: {
+              target_audience: true,
+              writing_style: true,
+              key_topics: true,
+              api_keys: {
                 select: {
-                  encryptedKey: true,
+                  encrypted_key: true,
                 },
               },
             },
           });
 
           if (user) {
-            if (user.apiKeys?.[0]?.encryptedKey) {
+            if (user.api_keys?.[0]?.encrypted_key) {
               try {
-                apiKey = decrypt(user.apiKeys[0].encryptedKey);
+                apiKey = decrypt(user.api_keys[0].encrypted_key);
               } catch {}
             }
 
             personalization = {
               personality: user.personality || undefined,
-              systemPrompt: user.systemPrompt || undefined,
+              systemPrompt: user.system_prompt || undefined,
               bio: user.bio || undefined,
               expertise: user.expertise || undefined,
-              targetAudience: user.targetAudience || undefined,
-              writingStyle: user.writingStyle || undefined,
-              keyTopics: user.keyTopics || undefined,
+              targetAudience: user.target_audience || undefined,
+              writingStyle: user.writing_style || undefined,
+              keyTopics: user.key_topics || undefined,
             };
           }
         }

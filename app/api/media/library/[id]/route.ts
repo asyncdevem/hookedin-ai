@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
-import { logActivity } from '@/lib/activity-logger';
+import { logActivity } from '@/lib/admin-auth';
 
 function getUserIdFromRequest(req: NextRequest): string | null {
   const authHeader = req.headers.get('authorization');
@@ -15,7 +15,7 @@ function getUserIdFromRequest(req: NextRequest): string | null {
 // GET - Get single media item
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const userId = getUserIdFromRequest(req);
   if (!userId) {
@@ -23,9 +23,10 @@ export async function GET(
   }
 
   try {
+    const { id } = await params;
     const media = await prisma.media_library.findFirst({
       where: {
-        id: params.id,
+        id,
         user_id: userId,
       },
     });
@@ -44,7 +45,7 @@ export async function GET(
 // PATCH - Update media metadata
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const userId = getUserIdFromRequest(req);
   if (!userId) {
@@ -52,13 +53,14 @@ export async function PATCH(
   }
 
   try {
+    const { id } = await params;
     const body = await req.json();
     const { description, altText, tags } = body;
 
     // Verify ownership
     const existing = await prisma.media_library.findFirst({
       where: {
-        id: params.id,
+        id,
         user_id: userId,
       },
     });
@@ -69,7 +71,7 @@ export async function PATCH(
 
     // Update media
     const media = await prisma.media_library.update({
-      where: { id: params.id },
+      where: { id },
       data: {
         description,
         alt_text: altText,
@@ -94,7 +96,7 @@ export async function PATCH(
 // DELETE - Delete media
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const userId = getUserIdFromRequest(req);
   if (!userId) {
@@ -102,10 +104,11 @@ export async function DELETE(
   }
 
   try {
+    const { id } = await params;
     // Verify ownership
     const media = await prisma.media_library.findFirst({
       where: {
-        id: params.id,
+        id,
         user_id: userId,
       },
     });
@@ -137,7 +140,7 @@ export async function DELETE(
 
     // Delete from database
     await prisma.media_library.delete({
-      where: { id: params.id },
+      where: { id },
     });
 
     // Log activity

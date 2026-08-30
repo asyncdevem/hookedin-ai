@@ -33,10 +33,12 @@ export async function POST(req: NextRequest) {
     const hashedPassword = await hashPassword(password);
     const user = await prisma.users.create({
       data: {
+        id: crypto.randomUUID(),
         email,
         password: hashedPassword,
         name,
         email_verified: false,
+        updated_at: new Date(),
       },
     });
 

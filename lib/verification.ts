@@ -21,8 +21,8 @@ export async function createVerificationToken(userId: string): Promise<string> {
   await prisma.users.update({
     where: { id: userId },
     data: {
-      verificationToken: token,
-      verificationTokenExpiry: expiry,
+      verification_token: token,
+      verification_token_expiry: expiry,
     },
   });
 
@@ -55,7 +55,7 @@ export async function verifyEmailToken(token: string): Promise<{
 }> {
   try {
     const user = await prisma.users.findUnique({
-      where: { verificationToken: token },
+      where: { verification_token: token },
     });
 
     if (!user) {
@@ -63,12 +63,12 @@ export async function verifyEmailToken(token: string): Promise<{
     }
 
     // Check if already verified
-    if (user.emailVerified) {
+    if (user.email_verified) {
       return { success: true, userId: user.id, alreadyVerified: true };
     }
 
     // Check if token is expired
-    if (user.verificationTokenExpiry && new Date() > user.verificationTokenExpiry) {
+    if (user.verification_token_expiry && new Date() > user.verification_token_expiry) {
       return { success: false, error: 'Verification token has expired' };
     }
 
@@ -76,9 +76,9 @@ export async function verifyEmailToken(token: string): Promise<{
     await prisma.users.update({
       where: { id: user.id },
       data: {
-        emailVerified: true,
-        verificationToken: null,
-        verificationTokenExpiry: null,
+        email_verified: true,
+        verification_token: null,
+        verification_token_expiry: null,
       },
     });
 
@@ -104,7 +104,7 @@ export async function resendVerificationEmail(email: string): Promise<{
       return { success: true, message: 'If an account exists, a verification email has been sent' };
     }
 
-    if (user.emailVerified) {
+    if (user.email_verified) {
       return { success: false, error: 'Email is already verified' };
     }
 
@@ -115,8 +115,8 @@ export async function resendVerificationEmail(email: string): Promise<{
     await prisma.users.update({
       where: { id: user.id },
       data: {
-        verificationToken: token,
-        verificationTokenExpiry: expiry,
+        verification_token: token,
+        verification_token_expiry: expiry,
       },
     });
 

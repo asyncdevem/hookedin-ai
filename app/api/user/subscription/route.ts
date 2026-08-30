@@ -28,16 +28,16 @@ export async function GET(req: NextRequest) {
         id: true,
         email: true,
         name: true,
-        subscriptionTier: true,
-        subscriptionStatus: true,
-        creditsRemaining: true,
-        creditsTotal: true,
-        creditsResetDate: true,
-        subscriptionStartDate: true,
-        subscriptionEndDate: true,
-        stripeCustomerId: true,
-        stripeSubscriptionId: true,
-        createdAt: true,
+        subscription_tier: true,
+        subscription_status: true,
+        credits_remaining: true,
+        credits_total: true,
+        credits_reset_date: true,
+        subscription_start_date: true,
+        subscription_end_date: true,
+        stripe_customer_id: true,
+        stripe_subscription_id: true,
+        created_at: true,
       },
     });
 
@@ -52,8 +52,8 @@ export async function GET(req: NextRequest) {
 
     const userData = {
       ...user,
-      subscriptionStartDate: user.subscriptionStartDate || user.createdAt,
-      creditsResetDate: user.creditsResetDate || (user.subscriptionTier !== 'free' ? nextMonth : null),
+      subscriptionStartDate: user.subscription_start_date || user.created_at,
+      creditsResetDate: user.credits_reset_date || (user.subscription_tier !== 'free' ? nextMonth : null),
     };
 
     return NextResponse.json({ user: userData });
@@ -92,15 +92,15 @@ export async function POST(req: NextRequest) {
 
     const updateData: any = {};
     
-    if (tier) updateData.subscriptionTier = tier;
-    if (status) updateData.subscriptionStatus = status;
-    if (creditsTotal !== undefined) updateData.creditsTotal = creditsTotal;
-    if (creditsRemaining !== undefined) updateData.creditsRemaining = creditsRemaining;
-    if (creditsResetDate) updateData.creditsResetDate = new Date(creditsResetDate);
-    if (subscriptionStartDate) updateData.subscriptionStartDate = new Date(subscriptionStartDate);
-    if (subscriptionEndDate) updateData.subscriptionEndDate = new Date(subscriptionEndDate);
-    if (stripeCustomerId) updateData.stripeCustomerId = stripeCustomerId;
-    if (stripeSubscriptionId) updateData.stripeSubscriptionId = stripeSubscriptionId;
+    if (tier) updateData.subscription_tier = tier;
+    if (status) updateData.subscription_status = status;
+    if (creditsTotal !== undefined) updateData.credits_total = creditsTotal;
+    if (creditsRemaining !== undefined) updateData.credits_remaining = creditsRemaining;
+    if (creditsResetDate) updateData.credits_reset_date = new Date(creditsResetDate);
+    if (subscriptionStartDate) updateData.subscription_start_date = new Date(subscriptionStartDate);
+    if (subscriptionEndDate) updateData.subscription_end_date = new Date(subscriptionEndDate);
+    if (stripeCustomerId) updateData.stripe_customer_id = stripeCustomerId;
+    if (stripeSubscriptionId) updateData.stripe_subscription_id = stripeSubscriptionId;
 
     const user = await prisma.users.update({
       where: { id: userId },
@@ -110,10 +110,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ 
       success: true,
       user: {
-        subscriptionTier: user.subscriptionTier,
-        subscriptionStatus: user.subscriptionStatus,
-        creditsRemaining: user.creditsRemaining,
-        creditsTotal: user.creditsTotal,
+        subscriptionTier: user.subscription_tier,
+        subscriptionStatus: user.subscription_status,
+        creditsRemaining: user.credits_remaining,
+        creditsTotal: user.credits_total,
       }
     });
   } catch (error) {
@@ -139,9 +139,9 @@ export async function DELETE(req: NextRequest) {
     const user = await prisma.users.findUnique({
       where: { id: userId },
       select: {
-        subscriptionTier: true,
-        subscriptionStatus: true,
-        creditsResetDate: true,
+        subscription_tier: true,
+        subscription_status: true,
+        credits_reset_date: true,
       },
     });
 
@@ -149,14 +149,14 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    if (user.subscriptionTier === 'free') {
+    if (user.subscription_tier === 'free') {
       return NextResponse.json(
         { error: 'Cannot cancel free tier' },
         { status: 400 }
       );
     }
 
-    if (user.subscriptionStatus === 'canceled') {
+    if (user.subscription_status === 'canceled') {
       return NextResponse.json(
         { error: 'Subscription already canceled' },
         { status: 400 }
@@ -164,22 +164,23 @@ export async function DELETE(req: NextRequest) {
     }
 
     // Set subscription end date to the next reset date (end of current billing period)
-    const subscriptionEndDate = user.creditsResetDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const subscriptionEndDate = user.credits_reset_date || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     await prisma.users.update({
       where: { id: userId },
       data: {
-        subscriptionStatus: 'canceled',
-        subscriptionEndDate,
+        subscription_status: 'canceled',
+        subscription_end_date: subscriptionEndDate,
       },
     });
 
     // Log the cancellation
     await prisma.activity_logs.create({
       data: {
-        userId,
+        id: crypto.randomUUID(),
+        user_id: userId,
         action: 'subscription_canceled',
-        metadata: `User canceled ${user.subscriptionTier} subscription`,
+        metadata: `User canceled ${user.subscription_tier} subscription`,
       },
     });
 
