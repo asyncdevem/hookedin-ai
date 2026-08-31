@@ -23,18 +23,19 @@ export async function GET(req: NextRequest) {
   // Request OpenID Connect scopes (now available with "Sign In with LinkedIn using OpenID Connect" product)
   // and posting permissions from "Share on LinkedIn" product
   // 
-  // ANALYTICS SCOPE:
+  // ANALYTICS SCOPE (REMOVED):
   // r_member_postAnalytics: Read post analytics (requires "Creator Analytics" product)
+  // This scope has been removed as the app no longer uses it.
   // 
   // OPTIONAL SCOPES (require "Community Management API" product approval):
   // w_organization_social: Post to organization pages
   // r_organization_social: Read organization data
   // 
-  // For now, request basic scopes + analytics. Add organization scopes after LinkedIn approval.
-  const scope = 'openid profile email w_member_social r_member_postAnalytics';
+  // For now, request basic scopes only. Add organization scopes after LinkedIn approval.
+  const scope = 'openid profile email w_member_social';
   
   // Uncomment the line below after LinkedIn approves "Community Management API" product:
-  // const scope = 'openid profile email w_member_social r_member_postAnalytics w_organization_social r_organization_social';
+  // const scope = 'openid profile email w_member_social w_organization_social r_organization_social';
   
   const linkedinAuthUrl = `https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=${LINKEDIN_CLIENT_ID}&redirect_uri=${encodeURIComponent(LINKEDIN_REDIRECT_URI)}&scope=${encodeURIComponent(scope)}&state=${state}`;
 
