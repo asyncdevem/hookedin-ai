@@ -28,7 +28,8 @@ export default function PaymentUploadPage() {
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<string>('starter');
-  const [planPrice, setPlanPrice] = useState<number>(19);
+  const [billingPeriod, setBillingPeriod] = useState<string>('monthly');
+  const [planPrice, setPlanPrice] = useState<number>(9);
   
   const [amount, setAmount] = useState('19');
   const [currency, setCurrency] = useState('USD');
@@ -46,20 +47,34 @@ export default function PaymentUploadPage() {
     }
     setIsAuthenticated(true);
     
-    // Get plan from URL
+    // Get plan and period from URL
     const params = new URLSearchParams(window.location.search);
     const plan = params.get('plan') || 'starter';
+    const period = params.get('period') || 'monthly';
     setSelectedPlan(plan);
+    setBillingPeriod(period);
     
-    // Set amount based on plan
-    const prices: Record<string, number> = {
-      starter: 19,
-      pro: 49,
-      business: 99,
+    // Set amount based on plan and billing period
+    const monthlyPrices: Record<string, number> = {
+      byok: 5,
+      starter: 9,
+      pro: 19,
+      business: 39,
     };
-    const price = prices[plan] || 19;
-    setPlanPrice(price);
-    setAmount(price.toString());
+    
+    const periodMultiplier: Record<string, number> = {
+      monthly: 1,
+      quarterly: 3,
+      biannual: 6,
+      annual: 12,
+    };
+    
+    const monthlyPrice = monthlyPrices[plan] || 9;
+    const multiplier = periodMultiplier[period] || 1;
+    const totalPrice = monthlyPrice * multiplier;
+    
+    setPlanPrice(totalPrice);
+    setAmount(totalPrice.toString());
     
     fetchPaymentDetails();
   }, [router]);
@@ -118,7 +133,7 @@ export default function PaymentUploadPage() {
       formData.append('currency', currency);
       formData.append('paymentMethod', paymentMethod);
       formData.append('transactionId', transactionId);
-      formData.append('notes', `Plan: ${selectedPlan}\n${notes}`);
+      formData.append('notes', `Plan: ${selectedPlan}\nBilling Period: ${billingPeriod}\n${notes}`);
       formData.append('proofImage', proofImage);
 
       const token = localStorage.getItem('token');

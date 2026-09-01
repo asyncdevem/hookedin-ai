@@ -3,6 +3,7 @@ import Footer from '@/components/Footer';
 import Link from 'next/link';
 import { Sparkles, Layout, Zap, ArrowRight, Check, ShieldCheck, ThumbsUp, Heart, MessageSquare, Repeat, Send, CheckCircle2 } from 'lucide-react';
 import { getCurrentPricing } from '@/lib/dynamic-pricing';
+import PricingSelector from '@/components/PricingSelector';
 
 export default async function Home() {
   const pricingPlans = await getCurrentPricing();
@@ -269,7 +270,7 @@ export default async function Home() {
                       </h3>
                       <div className="mt-2 flex items-baseline gap-1">
                         <span className="text-3xl font-extrabold tracking-tight">
-                          ${plan.price}
+                          ${plan.monthlyPrice}
                         </span>
                         <span className={`text-xs ${isPro ? 'text-slate-300' : 'text-slate-500'}`}>
                           /month
@@ -279,7 +280,7 @@ export default async function Home() {
 
                     <div className="mb-5 pb-5 border-b border-slate-100 dark:border-slate-800">
                       <div className="text-xs font-bold uppercase tracking-wider text-[#0a66c2] mb-1">
-                        {plan.credits} {plan.id === 'free' ? 'one-time' : ''} credits
+                        {plan.monthlyCredits === 'unlimited' ? 'Unlimited' : plan.monthlyCredits} {plan.id === 'free' ? 'one-time' : ''} credits
                       </div>
                       <p className={`text-xs ${isPro ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'}`}>
                         {plan.description}

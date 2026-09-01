@@ -83,7 +83,11 @@ export async function POST(req: NextRequest) {
 
     // Get tier credits
     const tierConfig = getPlanById(coupon.tier as any);
-    const credits = tierConfig?.credits || 0;
+    const credits = typeof tierConfig?.monthlyCredits === 'number' 
+      ? tierConfig.monthlyCredits 
+      : tierConfig?.monthlyCredits === 'unlimited' 
+        ? 999999 // Large number for unlimited
+        : 0;
 
     // Calculate subscription end date
     const now = new Date();

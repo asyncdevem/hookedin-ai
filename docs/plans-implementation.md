@@ -2,12 +2,14 @@
 
 ## Overview
 
-HookedIn uses a credits-based subscription model with four tiers. This document explains the implementation details of the plans system, credit management, and access control.
+HookedIn uses a credits-based subscription model with **five tiers** and **multi-period billing**. This document explains the implementation details of the plans system, credit management, and access control.
 
 ## Table of Contents
 
 - [Pricing Tiers](#pricing-tiers)
+- [Multi-Period Billing](#multi-period-billing)
 - [Credit System](#credit-system)
+- [Scheduling System](#scheduling-system)
 - [Feature Access Control](#feature-access-control)
 - [Credit Consumption](#credit-consumption)
 - [Credit Reset & Rollover](#credit-reset--rollover)
@@ -18,29 +20,138 @@ HookedIn uses a credits-based subscription model with four tiers. This document 
 
 ## Pricing Tiers
 
-### Four-Tier System
+### Five-Tier System ⭐ UPDATED
 
-| Tier | Price | Credits | Scheduling | API Access |
-|------|-------|---------|------------|------------|
-| **Free** | $0 | 10 (one-time) | ❌ | ❌ |
-| **Starter** | $19/mo | 100/mo | 10/month | ❌ |
-| **Pro** | $49/mo | 300/mo | Unlimited | ✅ |
-| **Business** | $99/mo | 750/mo | Unlimited | ✅ |
+| Tier | Monthly | Quarterly | Biannual | Annual | Credits/Mo | Scheduling |
+|------|---------|-----------|----------|--------|------------|------------|
+| **Free** | $0 | $0 | $0 | $0 | 10 (one-time) | 10/month |
+| **BYOK** | $5 | $15 | $30 | $60 | Unlimited* | 50/month |
+| **Starter** | $9 | $27 | $54 | $108 | 150 | 50/month |
+| **Pro** | $19 | $57 | $114 | $228 | 300 | Unlimited |
+| **Business** | $39 | $117 | $234 | $468 | 750 | Unlimited |
+
+*BYOK = Bring Your Own (Gemini API) Key - requires user's personal API key
+
+### Key Changes from Previous Pricing
+
+1. **New BYOK Tier**: $5/month for unlimited AI (user provides Gemini key)
+2. **Multi-Period Billing**: Monthly, quarterly (3mo), biannual (6mo), annual (12mo)
+3. **Lower Starting Price**: Starter reduced from $19 to $9
+4. **Scheduling Emphasis**: Added scheduling limits as core feature
+5. **Flat Pricing**: No progressive discounts, simple per-month calculation
 
 ### Dynamic Pricing
 
-Admins can override default prices via the database:
+Admins can adjust pricing via Admin Panel (`/admin/pricing`):
 
 ```typescript
 // config/pricing.ts
 export const PRICING_PLANS: PricingPlan[] = [
-  { id: 'free', price: 0, credits: 10, ... },
-  { id: 'starter', price: 19, credits: 100, ... },
+  { 
+    id: 'free', 
+    monthlyPrice: 0, 
+    quarterlyPrice: 0,
+    biannualPrice: 0,
+    annualPrice: 0,
+    monthlyCredits: 10,
+    schedulingLimit: 10,
+    ...
+  },
   // ...
 ];
 ```
 
-Admin panel: `/admin/pricing`
+---
+
+## Multi-Period Billing ⭐ NEW
+
+### Billing Periods
+
+Users can choose from four billing periods:
+
+- **Monthly**: Pay per month, cancel anytime
+- **Quarterly**: Pay for 3 months (flat rate: monthly × 3)
+- **Biannual**: Pay for 6 months (flat rate: monthly × 6)
+- **Annual**: Pay for 12 months (flat rate: monthly × 12)
+
+### Pricing Philosophy
+
+**Flat Per-Month Pricing** - No confusing discount tiers:
+- Quarterly = Monthly × 3
+- Biannual = Monthly × 6
+- Annual = Monthly × 12
+
+Example: Pro tier
+- Monthly: $19
+- Quarterly: $57 (not $51 with "10% discount")
+- Biannual: $114 (not $102 with "20% discount")
+- Annual: $228 (not $182 with "30% discount")
+
+**Why?** Simplifies decision-making. Users choose commitment length, not discount optimization.
+
+### Credit Distribution
+
+Credits are distributed **monthly**, not upfront:
+- Annual subscriber gets 300 credits/month for 12 months
+- NOT 3,600 credits upfront
+
+**Why?**
+- Prevents gaming (users can't burn through year's credits in month 1)
+- Matches natural usage patterns
+- Simplifies accounting and refunds
+
+### Database Fields
+
+```typescript
+// Users table
+billing_period: 'monthly' | 'quarterly' | 'biannual' | 'annual'
+creditsResetDate: DateTime  // Next credit refresh date
+
+// pricing_config table
+monthly_price: number
+quarterly_price: number
+biannual_price: number
+annual_price: number
+monthly_credits: number  // Credits distributed per month
+```
+
+---
+
+## Scheduling System ⭐ NEW
+
+### Scheduling Limits by Tier
+
+| Tier | Scheduled Posts/Month | Reset Cycle |
+|------|-----------------------|-------------|
+| Free | 10 | Monthly |
+| BYOK | 50 | Monthly |
+| Starter | 50 | Monthly |
+| Pro | Unlimited (999999) | N/A |
+| Business | Unlimited (999999) | N/A |
+
+### Database Fields
+
+```typescript
+// Users table
+scheduling_limit: number       // Max posts this user can schedule per month
+scheduled_posts_count: number  // Current month's usage (resets monthly)
+```
+
+### Enforcement
+
+Scheduling limit checked at:
+- `/api/schedule/create` - Blocks if `scheduled_posts_count >= scheduling_limit`
+- `/api/ideas` - Shows remaining quota in UI
+
+### Monthly Reset
+
+Cron job runs at month start:
+```typescript
+// Reset all users' scheduled_posts_count to 0
+await prisma.user.updateMany({
+  data: { scheduled_posts_count: 0 }
+});
+```
 
 ---
 

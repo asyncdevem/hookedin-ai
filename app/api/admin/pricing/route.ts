@@ -37,8 +37,11 @@ export async function GET(req: NextRequest) {
     if (dbPricing.length === 0) {
       const defaultPricing = PRICING_PLANS.map(plan => ({
         tier: plan.id,
-        price: plan.price,
-        credits: plan.credits,
+        monthlyPrice: plan.monthlyPrice,
+        quarterlyPrice: plan.quarterlyPrice,
+        biannualPrice: plan.biannualPrice,
+        annualPrice: plan.annualPrice,
+        monthlyCredits: plan.monthlyCredits,
         isDefault: true,
       }));
       return NextResponse.json({ pricing: defaultPricing });
@@ -98,7 +101,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Validate pricing data
-    const validTiers = ['free', 'starter', 'pro', 'business'];
+    const validTiers = ['free', 'byok', 'starter', 'pro', 'business'];
     for (const item of pricing) {
       if (!validTiers.includes(item.tier)) {
         return NextResponse.json(
@@ -106,13 +109,24 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      if (typeof item.price !== 'number' || item.price < 0) {
+      
+      // For now, we'll store monthly price as 'price' for backward compatibility
+      const priceToStore = item.monthlyPrice !== undefined ? item.monthlyPrice : item.price;
+      const creditsToStore = item.monthlyCredits !== undefined ? item.monthlyCredits : item.credits;
+      
+      if (typeof priceToStore !== 'number' || priceToStore < 0) {
         return NextResponse.json(
           { error: `Invalid price for ${item.tier}` },
           { status: 400 }
         );
       }
-      if (typeof item.credits !== 'number' || item.credits < 0) {
+      
+      // Handle unlimited credits for BYOK
+      if (item.tier === 'byok' && creditsToStore === 'unlimited') {
+        continue; // Skip validation for unlimited
+      }
+      
+      if (typeof creditsToStore !== 'number' || creditsToStore < 0) {
         return NextResponse.json(
           { error: `Invalid credits for ${item.tier}` },
           { status: 400 }
@@ -123,20 +137,26 @@ export async function POST(req: NextRequest) {
     // Update pricing in database
     const updates = [];
     for (const item of pricing) {
+      // For backward compatibility, store monthly price and credits
+      const priceToStore = item.monthlyPrice !== undefined ? item.monthlyPrice : item.price;
+      const creditsToStore = item.tier === 'byok' && item.monthlyCredits === 'unlimited' 
+        ? 999999 // Store large number for unlimited in database
+        : (item.monthlyCredits !== undefined ? item.monthlyCredits : item.credits);
+      
       const update = prisma.pricing_config.upsert({
         where: { tier: item.tier },
         create: {
           id: crypto.randomUUID(),
           tier: item.tier,
-          price: item.price,
-          credits: item.credits,
+          price: priceToStore,
+          credits: creditsToStore,
           updated_by: decoded.userId,
           created_at: new Date(),
           updated_at: new Date(),
         },
         update: {
-          price: item.price,
-          credits: item.credits,
+          price: priceToStore,
+          credits: creditsToStore,
           updated_by: decoded.userId,
           updated_at: new Date(),
         },

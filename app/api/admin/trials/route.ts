@@ -124,7 +124,11 @@ export async function POST(req: NextRequest) {
 
     // Get tier credits
     const tierConfig = getPlanById(tier);
-    const credits = tierConfig?.credits || 0;
+    const credits = typeof tierConfig?.monthlyCredits === 'number' 
+      ? tierConfig.monthlyCredits 
+      : tierConfig?.monthlyCredits === 'unlimited' 
+        ? 999999 // Large number for unlimited
+        : 0;
 
     // Grant trial
     const user = await prisma.users.update({

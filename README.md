@@ -4,12 +4,44 @@ Generate LinkedIn posts that stop the scroll. AI-powered content creation with p
 
 ## Features
 
-- AI-powered post generation using your own Gemini API key
-- LinkedIn-optimized formatting (hooks, line breaks, hashtags)
+### 🤖 AI-Powered Generation
+- Smart post generation using Google Gemini AI
+- 6 personality types (Thought Leader, Storyteller, Educator, etc.)
+- Custom system prompts for personalized voice
 - Multiple post types (educational, story, opinion, hook-based)
 - Customizable tone and length
-- Draft management
-- One-click copy to LinkedIn
+- Profile-based context (bio, expertise, target audience)
+
+### 📅 Smart Scheduling System ⭐ NEW
+- Tier-based scheduling limits (10-50 posts/month for Free-Starter, unlimited for Pro+)
+- Calendar view with drag-and-drop
+- Optimal posting time suggestions
+- Monthly quota tracking
+- Bulk scheduling (Pro+)
+
+### 💰 Flexible Pricing ⭐ NEW
+- **Free**: $0 - 10 AI credits, 10 scheduled posts/month
+- **BYOK**: $5/mo - Unlimited AI with your Gemini key, 50 scheduled posts
+- **Starter**: $9/mo - 150 credits/month, 50 scheduled posts
+- **Pro**: $19/mo - 300 credits/month, unlimited scheduling
+- **Business**: $39/mo - 750 credits/month, unlimited scheduling
+- Multi-period billing (monthly, quarterly, biannual, annual)
+- Flat per-month pricing (no confusing discounts)
+
+### 🎨 LinkedIn Optimization
+- Advanced formatting (hooks, line breaks, hashtags, emojis)
+- **Format tool always FREE** - unlimited access for all users
+- Media integration (images/documents)
+- Preview mode
+- One-click publishing to LinkedIn
+- Organization page support
+
+### 📊 Content Management
+- Draft system with versioning
+- Content ideas library
+- Media library (100-unlimited files per tier)
+- Post history and analytics
+- Multi-account support (Business tier)
 
 ## Tech Stack
 
@@ -88,10 +120,15 @@ npx tsx scripts/make-admin.ts user@example.com
 ```
 
 Admin features:
-- User management (view, activate/deactivate, delete)
-- Platform analytics and metrics
-- Activity tracking and logs
-- CSV export for users and posts
+- **User Management**: View, activate/deactivate, delete users
+- **Trials & Coupons**: Grant free trials (1 week/1 month), create coupon codes
+- **Dynamic Pricing**: Adjust pricing and credits for all tiers (plan features stay fixed)
+- **Credit Management**: Manually adjust user credits for support issues
+- **Payment Proofs**: Review and approve manual payment submissions
+- **Analytics**: Platform metrics, user activity, revenue tracking
+- **Activity Logs**: Track all admin actions with timestamps
+- **Blog Management**: Create and edit blog posts
+- **CSV Export**: Export users, posts, and analytics data
 - Access at `/admin` (admin role required)
 
 ## Development

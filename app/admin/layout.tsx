@@ -11,8 +11,9 @@ export default function AdminLayout({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [user, setUser] = useState<{ name?: string; email?: string } | null>(null);
+  const [user, setUser] = useState<{ name?: string; email?: string; isPlatformAdmin?: boolean } | null>(null);
   const [authorized, setAuthorized] = useState(false);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -31,6 +32,10 @@ export default function AdminLayout({
       }
       setUser(userData);
       setAuthorized(true);
+      
+      // Check if user is platform admin (info.adnansultan@gmail.com)
+      const platformAdminCheck = userData.email?.toLowerCase() === 'info.adnansultan@gmail.com';
+      setIsPlatformAdmin(platformAdminCheck);
     } catch {
       router.push('/login');
     }
@@ -63,6 +68,12 @@ export default function AdminLayout({
     { href: '/admin/trials', label: 'Trials' },
     { href: '/admin/credits', label: 'Credits' },
     { href: '/admin/settings', label: 'Settings' },
+  ];
+
+  // Platform Admin exclusive links
+  const platformAdminLinks = [
+    { href: '/platform-admin', label: '🔐 Platform Admin', exact: true },
+    { href: '/platform-admin/subscriptions', label: 'Subscriptions' },
   ];
 
   return (
@@ -98,6 +109,31 @@ export default function AdminLayout({
                   </Link>
                 );
               })}
+              
+              {/* Platform Admin Section - Only visible to platform admin */}
+              {isPlatformAdmin && (
+                <>
+                  <div className="h-6 w-px bg-zinc-300 dark:bg-zinc-600 mx-2" />
+                  {platformAdminLinks.map((link) => {
+                    const isActive = link.exact 
+                      ? pathname === link.href 
+                      : pathname.startsWith(link.href);
+                    return (
+                      <Link
+                        key={link.href}
+                        href={link.href}
+                        className={`px-3 py-2 text-sm rounded-lg transition-colors ${
+                          isActive
+                            ? 'bg-blue-100 dark:bg-blue-900 text-blue-900 dark:text-blue-100 font-medium'
+                            : 'text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30'
+                        }`}
+                      >
+                        {link.label}
+                      </Link>
+                    );
+                  })}
+                </>
+              )}
             </nav>
 
             {/* Right Side */}

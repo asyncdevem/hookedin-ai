@@ -1,16 +1,20 @@
 // Centralized pricing configuration for HookedIn
 // Update this file to change pricing across the entire app
 
-export type SubscriptionTier = 'free' | 'starter' | 'pro' | 'business';
+export type SubscriptionTier = 'free' | 'byok' | 'starter' | 'pro' | 'business';
+export type BillingPeriod = 'monthly' | 'quarterly' | 'biannually' | 'annually';
 
 export interface PricingPlan {
   id: SubscriptionTier;
   name: string;
   displayName: string;
-  price: number;
-  billingPeriod: 'month' | 'year';
-  credits: number;
+  monthlyPrice: number;      // Base monthly price
+  quarterlyPrice: number;    // 3-month total price
+  biannualPrice: number;     // 6-month total price  
+  annualPrice: number;       // 12-month total price
+  monthlyCredits: number | 'unlimited';    // Credits per month (unlimited for BYOK)
   description: string;
+  requiresApiKey?: boolean;  // For BYOK plans
   features: {
     name: string;
     included: boolean;
@@ -21,113 +25,212 @@ export interface PricingPlan {
     scheduling: number | 'unlimited';
     drafts: number | 'unlimited';
     creditRollover: number;
+    mediaLibrary: number | 'unlimited';
   };
+  addons?: {
+    name: string;
+    price: number;
+    description: string;
+  }[];
   popular?: boolean;
   badge?: string;
+  savings?: {
+    quarterly: string;    // % saved vs monthly
+    biannual: string;     // % saved vs monthly
+    annual: string;       // % saved vs monthly
+  };
 }
 
 export const PRICING_PLANS: PricingPlan[] = [
   {
     id: 'free',
     name: 'Free',
-    displayName: 'Free Tier',
-    price: 0,
-    billingPeriod: 'month',
-    credits: 10, // One-time trial credits
-    description: 'Perfect for trying out HookedIn',
+    displayName: 'Free Forever',
+    monthlyPrice: 0,
+    quarterlyPrice: 0,
+    biannualPrice: 0,
+    annualPrice: 0,
+    monthlyCredits: 10, // One-time only
+    description: 'Try AI generation + scheduling',
     features: [
       { name: 'Unlimited Format Tool Access', included: true },
       { name: 'AI Post Generation', included: true, value: '10 one-time credits' },
-      { name: 'Basic Post Types', included: true },
-      { name: 'Draft Management', included: true, value: 'View only' },
-      { name: 'Post Scheduling', included: false },
-      { name: 'Analytics Dashboard', included: false },
-      { name: 'API Access', included: false },
+      { name: 'Smart Post Scheduling', included: true, value: '10 scheduled posts' },
+      { name: 'All Post Types', included: true },
+      { name: 'Content Ideas Library', included: true },
+      { name: 'Media Library', included: false },
       { name: 'Priority Support', included: false },
     ],
     limits: {
-      aiGeneration: 10, // One-time only
-      scheduling: 0, // No scheduling
-      drafts: 0,
+      aiGeneration: 10,
+      scheduling: 10,
+      drafts: 'unlimited',
       creditRollover: 0,
+      mediaLibrary: 0,
+    },
+  },
+  {
+    id: 'byok',
+    name: 'BYOK',
+    displayName: 'Bring Your Own Key',
+    monthlyPrice: 5,          // Ultra-affordable
+    quarterlyPrice: 15,       // $5/mo × 3 = $15
+    biannualPrice: 30,        // $5/mo × 6 = $30
+    annualPrice: 60,          // $5/mo × 12 = $60
+    monthlyCredits: 'unlimited', // No credit limits
+    requiresApiKey: true,
+    description: 'Unlimited AI + scheduling power',
+    features: [
+      { name: 'Everything in Free', included: true },
+      { name: 'Unlimited AI Generation', included: true, value: 'Use your own API key' },
+      { name: 'Smart Post Scheduling', included: true, value: '50 posts/month' },
+      { name: 'All Post Types & Tones', included: true },
+      { name: 'Content Ideas Library', included: true, value: 'Unlimited' },
+      { name: 'Media Library', included: true, value: 'Up to 100 files' },
+      { name: 'Calendar View', included: true },
+      { name: 'Email Support', included: true },
+      { name: 'API Access', included: false },
+    ],
+    limits: {
+      aiGeneration: 'unlimited', // They pay Google directly
+      scheduling: 50,
+      drafts: 'unlimited',
+      creditRollover: 0, // Not applicable
+      mediaLibrary: 100,
+    },
+    savings: {
+      quarterly: '0%',
+      biannual: '0%',
+      annual: '0%',
     },
   },
   {
     id: 'starter',
     name: 'Starter',
     displayName: 'Starter Plan',
-    price: 19,
-    billingPeriod: 'month',
-    credits: 100,
-    description: 'For individual creators and side hustlers',
+    monthlyPrice: 9,          // Base for monthly users
+    quarterlyPrice: 27,       // $9 × 3 = $27
+    biannualPrice: 54,        // $9 × 6 = $54
+    annualPrice: 108,         // $9 × 12 = $108
+    monthlyCredits: 150,      // Doubled for monthly users only
+    description: 'AI + smart scheduling for consistency',
     features: [
       { name: 'Everything in Free', included: true },
-      { name: 'AI Post Generation', included: true, value: '100 credits/month' },
+      { name: 'AI Post Generation', included: true, value: '150 credits/month' },
+      { name: 'Smart Post Scheduling', included: true, value: '50 posts/month' },
       { name: 'All Post Types & Tones', included: true },
-      { name: 'Post Scheduling', included: true, value: 'Up to 10 posts/month' },
-      { name: 'Draft Management', included: true, value: 'Unlimited' },
-      { name: 'Credit Rollover', included: true, value: 'Up to 50 credits' },
-      { name: 'Priority Email Support', included: true },
-      { name: 'Analytics Dashboard', included: false },
+      { name: 'Content Ideas Library', included: true, value: 'Unlimited' },
+      { name: 'Media Library', included: true, value: 'Up to 200 files' },
+      { name: 'Calendar View', included: true },
+      { name: 'Optimal Time Suggestions', included: true },
+      { name: 'Credit Rollover', included: true, value: 'Up to 75 credits' },
+      { name: 'Email Support', included: true },
+      { name: 'API Access', included: false },
     ],
     limits: {
-      aiGeneration: 100,
-      scheduling: 10,
+      aiGeneration: 150,
+      scheduling: 50,
       drafts: 'unlimited',
-      creditRollover: 50,
+      creditRollover: 75,
+      mediaLibrary: 200,
+    },
+    addons: [
+      { name: 'Extra 100 Credits', price: 5, description: 'One-time top-up' },
+      { name: 'Priority Support', price: 3, description: 'Chat + Email' },
+    ],
+    savings: {
+      quarterly: '0%',
+      biannual: '0%',
+      annual: '0%',
     },
   },
   {
     id: 'pro',
     name: 'Pro',
     displayName: 'Pro Plan',
-    price: 49,
-    billingPeriod: 'month',
-    credits: 300,
-    description: 'Most popular for active content creators',
+    monthlyPrice: 19,         // Base for monthly users
+    quarterlyPrice: 57,       // $19 × 3 = $57
+    biannualPrice: 114,       // $19 × 6 = $114
+    annualPrice: 228,         // $19 × 12 = $228
+    monthlyCredits: 300,      // Standard credits (not doubled)
+    description: 'Unlimited scheduling + advanced AI',
     popular: true,
-    badge: 'MOST POPULAR',
+    badge: 'BEST VALUE',
     features: [
       { name: 'Everything in Starter', included: true },
       { name: 'AI Post Generation', included: true, value: '300 credits/month' },
       { name: 'Unlimited Post Scheduling', included: true },
+      { name: 'Media Library', included: true, value: 'Up to 1,000 files' },
       { name: 'Advanced Post Templates', included: true },
+      { name: 'Calendar View with Drag & Drop', included: true },
+      { name: 'Optimal Time Suggestions', included: true },
+      { name: 'Bulk Scheduling', included: true, value: 'Schedule 5+ posts at once' },
       { name: 'Analytics Dashboard', included: true },
       { name: 'API Access', included: true },
       { name: 'Credit Rollover', included: true, value: 'Up to 150 credits' },
-      { name: 'Priority AI Processing', included: true, value: 'Faster generation' },
+      { name: 'Priority Support', included: true, value: 'Email + Chat' },
     ],
     limits: {
       aiGeneration: 300,
       scheduling: 'unlimited',
       drafts: 'unlimited',
       creditRollover: 150,
+      mediaLibrary: 1000,
+    },
+    addons: [
+      { name: 'Extra 200 Credits', price: 8, description: 'One-time top-up' },
+      { name: 'White-Label Branding', price: 10, description: 'Remove HookedIn branding' },
+    ],
+    savings: {
+      quarterly: '0%',
+      biannual: '0%',
+      annual: '0%',
     },
   },
   {
     id: 'business',
     name: 'Business',
     displayName: 'Business Plan',
-    price: 99,
-    billingPeriod: 'month',
-    credits: 750,
-    description: 'For agencies and power users',
+    monthlyPrice: 39,         // Base for monthly users
+    quarterlyPrice: 117,      // $39 × 3 = $117
+    biannualPrice: 234,       // $39 × 6 = $234
+    annualPrice: 468,         // $39 × 12 = $468
+    monthlyCredits: 750,      // Standard credits (not doubled)
+    description: 'Enterprise scheduling + team AI',
     features: [
       { name: 'Everything in Pro', included: true },
       { name: 'AI Post Generation', included: true, value: '750 credits/month' },
       { name: 'Unlimited Post Scheduling', included: true },
-      { name: 'Bulk Generation', included: true, value: 'Up to 10 posts at once' },
+      { name: 'Multi-Account Scheduling', included: true, value: 'Manage multiple LinkedIn profiles' },
+      { name: 'Media Library', included: true, value: 'Unlimited' },
+      { name: 'Bulk Scheduling', included: true, value: 'Schedule 15+ posts at once' },
+      { name: 'Calendar View with Drag & Drop', included: true },
+      { name: 'Optimal Time Suggestions', included: true },
+      { name: 'Content Calendar Export', included: true },
       { name: 'Custom Templates & Brand Voice', included: true },
       { name: 'White-Label Options', included: true },
-      { name: 'Dedicated Support', included: true, value: 'Chat + Email' },
-      { name: 'Credit Rollover', included: true, value: 'Up to 300 credits' },
+      { name: 'Dedicated Support', included: true, value: 'Priority + Phone' },
+      { name: 'Credit Rollover', included: true, value: 'Up to 375 credits' },
       { name: 'Advanced Analytics', included: true },
+      { name: 'Team Collaboration', included: true, value: 'Up to 3 users' },
+      { name: 'API Access', included: true },
     ],
     limits: {
       aiGeneration: 750,
       scheduling: 'unlimited',
       drafts: 'unlimited',
-      creditRollover: 300,
+      creditRollover: 375,
+      mediaLibrary: 'unlimited',
+    },
+    addons: [
+      { name: 'Extra 500 Credits', price: 15, description: 'One-time top-up' },
+      { name: 'Additional Team Member', price: 10, description: 'Per user/month' },
+      { name: 'Custom AI Training', price: 49, description: 'One-time setup' },
+    ],
+    savings: {
+      quarterly: '0%',
+      biannual: '0%',
+      annual: '0%',
     },
   },
 ];
@@ -150,6 +253,89 @@ export function getPlanByName(name: string): PricingPlan | undefined {
   return PRICING_PLANS.find(plan => 
     plan.name.toLowerCase() === name.toLowerCase()
   );
+}
+
+export function getPlanPrice(planId: SubscriptionTier, billingPeriod: BillingPeriod): number {
+  const plan = getPlanById(planId);
+  if (!plan) return 0;
+  
+  switch (billingPeriod) {
+    case 'monthly':
+      return plan.monthlyPrice;
+    case 'quarterly':
+      return plan.quarterlyPrice;
+    case 'biannually':
+      return plan.biannualPrice;
+    case 'annually':
+      return plan.annualPrice;
+    default:
+      return plan.monthlyPrice;
+  }
+}
+
+export function getTotalCredits(planId: SubscriptionTier, billingPeriod: BillingPeriod): number | 'unlimited' {
+  const plan = getPlanById(planId);
+  if (!plan) return 0;
+  
+  const monthlyCredits = plan.monthlyCredits;
+  
+  // Handle unlimited credits (BYOK plan)
+  if (monthlyCredits === 'unlimited') {
+    return 'unlimited';
+  }
+  
+  switch (billingPeriod) {
+    case 'monthly':
+      return monthlyCredits;
+    case 'quarterly':
+      return monthlyCredits * 3;
+    case 'biannually':
+      return monthlyCredits * 6;
+    case 'annually':
+      return monthlyCredits * 12;
+    default:
+      return monthlyCredits;
+  }
+}
+
+export function getBillingPeriodMonths(billingPeriod: BillingPeriod): number {
+  switch (billingPeriod) {
+    case 'monthly':
+      return 1;
+    case 'quarterly':
+      return 3;
+    case 'biannually':
+      return 6;
+    case 'annually':
+      return 12;
+    default:
+      return 1;
+  }
+}
+
+export function formatBillingPeriod(billingPeriod: BillingPeriod): string {
+  switch (billingPeriod) {
+    case 'monthly':
+      return 'Monthly';
+    case 'quarterly':
+      return '3 Months';
+    case 'biannually':
+      return '6 Months';
+    case 'annually':
+      return 'Yearly';
+    default:
+      return 'Monthly';
+  }
+}
+
+export function calculateSavings(planId: SubscriptionTier, billingPeriod: BillingPeriod): number {
+  const plan = getPlanById(planId);
+  if (!plan || billingPeriod === 'monthly') return 0;
+  
+  const monthlyTotal = plan.monthlyPrice * getBillingPeriodMonths(billingPeriod);
+  const actualPrice = getPlanPrice(planId, billingPeriod);
+  
+  return Math.round(((monthlyTotal - actualPrice) / monthlyTotal) * 100);
 }
 
 export function canAccessFeature(

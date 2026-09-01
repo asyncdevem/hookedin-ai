@@ -254,14 +254,19 @@ model posts {
 }
 
 model pricing_config {
-  id         String   @id
-  tier       String   @unique
-  price      Float
-  credits    Int
-  is_active  Boolean  @default(true)
-  updated_by String?
-  created_at DateTime @default(now())
-  updated_at DateTime
+  id              String   @id
+  tier            String   @unique
+  price           Float
+  credits         Int
+  monthly_price   Float?
+  quarterly_price Float?
+  biannual_price  Float?
+  annual_price    Float?
+  monthly_credits Int?
+  is_active       Boolean  @default(true)
+  updated_by      String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime
 }
 
 model scheduled_posts {
@@ -345,6 +350,10 @@ model users {
   reset_token_expiry                               DateTime?
   timezone                                         String?                  @default("UTC") @db.VarChar(100)
   country                                          String?                  @db.VarChar(100)
+  billing_period                                   String?                  @default("monthly") @db.VarChar(20)
+  scheduling_limit                                 Int?
+  scheduled_posts_count                            Int?                     @default(0)
+  is_platform_admin                                Boolean                  @default(false)
   activity_logs                                    activity_logs[]
   api_keys                                         api_keys[]
   blogs                                            blogs[]

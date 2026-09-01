@@ -162,7 +162,7 @@ export default function SubscriptionPage() {
             </div>
             <div className="text-right">
               <div className="text-4xl font-bold text-[#2B2B6F] dark:text-white">
-                ${currentPlan?.price}
+                ${currentPlan?.monthlyPrice}
                 <span className="text-xl text-[#74739E] dark:text-[#9493b8]">/mo</span>
               </div>
               {user.subscriptionStatus === 'active' && (
@@ -314,14 +314,14 @@ export default function SubscriptionPage() {
                       {plan.name}
                     </h3>
                     <div className="text-3xl font-bold text-[#2B2B6F] dark:text-white">
-                      ${plan.price}
+                      ${plan.monthlyPrice}
                       <span className="text-sm text-[#74739E] dark:text-[#9493b8]">/mo</span>
                     </div>
                   </div>
 
                   <div className="mb-6">
                     <div className="text-sm text-[#74739E] dark:text-[#9493b8] mb-2">
-                      {plan.credits} credits/month
+                      {plan.monthlyCredits === 'unlimited' ? 'Unlimited' : plan.monthlyCredits} credits/month
                     </div>
                     <div className="text-xs text-[#74739E] dark:text-[#9493b8]">
                       {plan.description}
