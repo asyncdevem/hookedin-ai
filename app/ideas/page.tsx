@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import Cookies from 'js-cookie';
 import DashboardLayout from '@/components/DashboardLayout';
 
 interface ContentIdea {
@@ -37,7 +36,13 @@ export default function IdeasPage() {
 
   const fetchIdeas = async () => {
     try {
-      const token = Cookies.get('token');
+      const token = localStorage.getItem('token');
+      if (!token) {
+        router.push('/login');
+        setLoading(false);
+        return;
+      }
+
       const response = await fetch('/api/ideas', {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -47,6 +52,10 @@ export default function IdeasPage() {
       if (response.ok) {
         const data = await response.json();
         setIdeas(data.ideas || []);
+      } else {
+        if (response.status === 401) {
+          router.push('/login');
+        }
       }
     } catch (error) {
       console.error('Error fetching ideas:', error);
@@ -59,7 +68,7 @@ export default function IdeasPage() {
     e.preventDefault();
 
     try {
-      const token = Cookies.get('token');
+      const token = localStorage.getItem('token');
       const response = await fetch('/api/ideas', {
         method: 'POST',
         headers: {
@@ -93,7 +102,7 @@ export default function IdeasPage() {
     if (!confirm('Are you sure you want to delete this idea?')) return;
 
     try {
-      const token = Cookies.get('token');
+      const token = localStorage.getItem('token');
       const response = await fetch(`/api/ideas?id=${ideaId}`, {
         method: 'DELETE',
         headers: {

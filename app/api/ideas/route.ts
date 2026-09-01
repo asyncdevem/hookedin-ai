@@ -29,11 +29,9 @@ export async function GET(req: NextRequest) {
         ...(status !== 'all' && { status }),
         ...(priority && { priority }),
       },
-      orderBy: [
-        { scheduled_for: 'asc' },
-        { priority: 'desc' },
-        { created_at: 'desc' },
-      ],
+      orderBy: {
+        created_at: 'desc',
+      },
     });
 
     return NextResponse.json({ ideas });
