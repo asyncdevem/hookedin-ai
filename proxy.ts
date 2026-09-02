@@ -26,6 +26,9 @@ const publicPaths = [
   '/api/auth/linkedin/callback',
   '/api/blogs',
   '/api/coupons/redeem',
+  '/api/mcp', // MCP server endpoint - uses API key authentication
+  '/api/pricing', // Public pricing information
+  '/api/webhooks/qstash', // QStash webhook - uses signature verification
 ];
 
 // Cron endpoints (protected by QStash signature verification in route)

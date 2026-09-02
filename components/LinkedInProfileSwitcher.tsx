@@ -33,16 +33,9 @@ export default function LinkedInProfileSwitcher({
     fetchAccounts();
   }, []);
 
-  useEffect(() => {
-    // Set primary account as default if no account is selected
-    if (!selectedAccount && accounts.length > 0) {
-      const primaryAccount = accounts.find(acc => acc.isPrimary);
-      if (primaryAccount) {
-        setSelectedAccount(primaryAccount.id);
-        onAccountChange?.(primaryAccount.id);
-      }
-    }
-  }, [accounts, selectedAccount, onAccountChange]);
+  // Removed auto-selection of primary account
+  // Default to "All Profiles" (null) to show posts without linkedin_account_id filter
+  // User can manually select specific account if needed
 
   const fetchAccounts = async () => {
     try {
@@ -138,12 +131,18 @@ export default function LinkedInProfileSwitcher({
 
   if (accounts.length === 0) {
     return (
-      <div className="bg-white dark:bg-[#161f30] p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div className="text-center py-2">
-          <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">No LinkedIn account connected</p>
+      <div className="bg-white dark:bg-[#161f30] p-4 rounded-xl border-2 border-dashed border-blue-300 dark:border-blue-700 shadow-sm hover:border-blue-400 dark:hover:border-blue-600 transition-colors">
+        <div className="text-center py-3">
+          <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-full flex items-center justify-center mx-auto mb-3">
+            <svg className="w-6 h-6 text-blue-600 dark:text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+            </svg>
+          </div>
+          <p className="text-sm font-medium text-slate-900 dark:text-white mb-1">No LinkedIn Account Connected</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mb-4">Connect your LinkedIn to start posting</p>
           <button
             onClick={handleAddAccount}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#0a66c2] text-white text-sm font-medium rounded-lg hover:bg-[#004182] transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#0a66c2] text-white text-sm font-medium rounded-lg hover:bg-[#004182] transition-all shadow-sm hover:shadow-md"
           >
             <Plus size={16} />
             Connect LinkedIn
@@ -157,35 +156,59 @@ export default function LinkedInProfileSwitcher({
     <div className="bg-white dark:bg-[#161f30] p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
       <div className="relative">
         {/* Selected Account Display */}
-        <button
-          onClick={() => setIsOpen(!isOpen)}
-          className="w-full flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 p-2 rounded-lg transition-colors"
-        >
-          <div className="w-10 h-10 bg-gradient-to-br from-[#0a66c2] to-[#004182] rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
-            {currentAccount?.avatar ? (
-              <img src={currentAccount.avatar} alt={currentAccount.name} className="w-full h-full rounded-full object-cover" />
-            ) : (
-              currentAccount?.name?.charAt(0).toUpperCase() || 'L'
-            )}
-          </div>
-          <div className="flex-1 text-left">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              LinkedIn Profile
-            </p>
-            <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-              {currentAccount?.name || 'Select Account'}
-            </p>
-            {currentAccount?.email && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {currentAccount.email}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsOpen(!isOpen)}
+            className="flex-1 flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 p-2 rounded-lg transition-colors"
+          >
+            <div className="w-10 h-10 bg-gradient-to-br from-[#0a66c2] to-[#004182] rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+              {currentAccount?.avatar ? (
+                <img src={currentAccount.avatar} alt={currentAccount.name} className="w-full h-full rounded-full object-cover" />
+              ) : (
+                currentAccount?.name?.charAt(0).toUpperCase() || 'L'
+              )}
+            </div>
+            <div className="flex-1 text-left">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                LinkedIn Profile
               </p>
-            )}
+              <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                {currentAccount?.name || 'Select Account'}
+              </p>
+              {currentAccount?.email && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {currentAccount.email}
+                </p>
+              )}
+            </div>
+            <ChevronDown 
+              size={20} 
+              className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} 
+            />
+          </button>
+        </div>
+        
+        {/* Quick Action Buttons - Below Profile */}
+        {currentAccount && (
+          <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 flex items-center justify-center gap-3">
+            <button
+              onClick={() => handleReconnect(currentAccount.id)}
+              className="flex items-center gap-2 px-4 py-2 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors text-blue-600 dark:text-blue-400 text-sm font-medium"
+              title="Reconnect LinkedIn"
+            >
+              <RefreshCw size={16} />
+              <span>Reconnect</span>
+            </button>
+            <button
+              onClick={(e) => handleRemove(currentAccount.id, e)}
+              className="flex items-center gap-2 px-4 py-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors text-red-600 dark:text-red-400 text-sm font-medium"
+              title="Disconnect LinkedIn"
+            >
+              <Trash2 size={16} />
+              <span>Disconnect</span>
+            </button>
           </div>
-          <ChevronDown 
-            size={20} 
-            className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} 
-          />
-        </button>
+        )}
 
         {/* Dropdown Menu */}
         {isOpen && (
@@ -262,17 +285,17 @@ export default function LinkedInProfileSwitcher({
                           e.stopPropagation();
                           handleReconnect(account.id);
                         }}
-                        className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                        className="p-2 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors opacity-60 hover:opacity-100"
                         title="Reconnect"
                       >
-                        <RefreshCw size={16} className="text-slate-600 dark:text-slate-400" />
+                        <RefreshCw size={16} className="text-blue-600 dark:text-blue-400" />
                       </button>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           handleRemove(account.id, e);
                         }}
-                        className="p-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                        className="p-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors opacity-60 hover:opacity-100"
                         title="Remove"
                       >
                         <Trash2 size={16} className="text-red-600 dark:text-red-400" />

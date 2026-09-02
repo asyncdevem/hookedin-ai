@@ -164,20 +164,24 @@ function DashboardContent() {
   // Refetch posts when LinkedIn account changes
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (token && !loading) {
+    if (token) {
+      console.log('[Dashboard useEffect] LinkedInAccountId changed to:', linkedInAccountId);
       fetchPosts(token);
     }
-  }, [linkedInAccountId]);
+  }, [linkedInAccountId]); // Re-fetch whenever account changes
 
   const fetchPosts = async (token: string) => {
+    setLoading(true); // Show loading state when fetching
     try {
-      // Add accountId filter if a specific account is selected
-      // null = show all profiles (including posts with NULL linkedin_account_id)
+      // Build URL based on selected account:
+      // - null (All Profiles): accountId=all → shows only NULL linkedin_account_id posts
+      // - specific ID: accountId={id} → shows only that account's posts
+      // - undefined/not set: no param → shows all posts (this shouldn't happen anymore)
       const url = linkedInAccountId 
         ? `/api/posts?accountId=${linkedInAccountId}`
-        : '/api/posts?accountId=all';
+        : '/api/posts?accountId=all'; // null means "All Profiles" → legacy NULL posts
         
-      console.log('[Dashboard] Fetching posts with accountId:', linkedInAccountId || 'all');
+      console.log('[Dashboard] Fetching posts with accountId:', linkedInAccountId || 'all (NULL posts)');
         
       const res = await fetch(url, {
         headers: { 'Authorization': `Bearer ${token}` },
@@ -187,6 +191,7 @@ function DashboardContent() {
       setPosts(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Failed to fetch posts:', error);
+      setPosts([]); // Clear posts on error
     } finally {
       setLoading(false);
     }

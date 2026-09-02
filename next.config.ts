@@ -45,24 +45,37 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Content-Security-Policy',
-            value: [
-              "default-src 'self'",
-              // SECURITY: Removed 'unsafe-inline' and 'unsafe-eval' for better XSS protection
-              // Next.js automatically adds nonces in production for inline scripts
-              "script-src 'self' 'unsafe-eval'", // unsafe-eval needed for Next.js development
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // unsafe-inline needed for Tailwind
-              "img-src 'self' blob: data: https://*.linkedin.com https://*.githubusercontent.com https://*.amazonaws.com https://hookedin-media.s3.amazonaws.com",
-              "font-src 'self' data: https://fonts.gstatic.com",
-              "connect-src 'self' https://*.linkedin.com https://api.resend.com https://qstash.upstash.io https://www.google.com https://www.googletagmanager.com",
-              "frame-ancestors 'self'",
-              "base-uri 'self'",
-              "form-action 'self'",
-              "object-src 'none'",
-              "media-src 'self' blob: https://hookedin-media.s3.amazonaws.com",
-              "worker-src 'self' blob:",
-              "manifest-src 'self'",
-              "upgrade-insecure-requests",
-            ].join('; ')
+            value: process.env.NODE_ENV === 'development' 
+              ? [
+                  // Development: Allow unsafe-inline for Next.js hot reload and dev tools
+                  "default-src 'self'",
+                  "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://va.vercel-scripts.com",
+                  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+                  "img-src 'self' blob: data: https://*.linkedin.com https://*.licdn.com https://*.githubusercontent.com https://*.amazonaws.com",
+                  "font-src 'self' data: https://fonts.gstatic.com",
+                  "connect-src 'self' https://*.linkedin.com https://api.resend.com https://qstash.upstash.io https://vitals.vercel-insights.com ws://localhost:* wss://localhost:*",
+                  "frame-ancestors 'self'",
+                  "base-uri 'self'",
+                  "form-action 'self'",
+                  "object-src 'none'",
+                ].join('; ')
+              : [
+                  // Production: Stricter CSP with nonce support
+                  "default-src 'self'",
+                  "script-src 'self' 'unsafe-eval' https://va.vercel-scripts.com", // Next.js requires unsafe-eval, Vercel Analytics
+                  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // Tailwind requires unsafe-inline
+                  "img-src 'self' blob: data: https://*.linkedin.com https://*.licdn.com https://*.githubusercontent.com https://*.amazonaws.com https://hookedin-media.s3.amazonaws.com",
+                  "font-src 'self' data: https://fonts.gstatic.com",
+                  "connect-src 'self' https://*.linkedin.com https://api.resend.com https://qstash.upstash.io https://www.google.com https://www.googletagmanager.com https://vitals.vercel-insights.com",
+                  "frame-ancestors 'self'",
+                  "base-uri 'self'",
+                  "form-action 'self'",
+                  "object-src 'none'",
+                  "media-src 'self' blob: https://hookedin-media.s3.amazonaws.com",
+                  "worker-src 'self' blob:",
+                  "manifest-src 'self'",
+                  "upgrade-insecure-requests",
+                ].join('; ')
           },
           {
             key: 'X-XSS-Protection',

@@ -18,11 +18,21 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'LinkedIn OAuth not configured' }, { status: 500 });
   }
 
+  // Check if user is already logged in (from Authorization header or cookie)
+  const authHeader = req.headers.get('authorization');
+  const cookieToken = req.cookies.get('auth-token')?.value;
+  const userToken = authHeader?.replace('Bearer ', '') || cookieToken;
+  
+  console.log('[LinkedIn OAuth] User token found:', !!userToken);
+
   // Ensure returnTo is a valid path
   const validReturnTo = returnTo.startsWith('/') ? returnTo : '/dashboard';
-  const state = Buffer.from(JSON.stringify({ returnTo: validReturnTo })).toString('base64');
+  const state = Buffer.from(JSON.stringify({ 
+    returnTo: validReturnTo,
+    userToken: userToken || null, // Pass existing user token if adding account
+  })).toString('base64');
   
-  console.log('[LinkedIn OAuth] State created:', { returnTo: validReturnTo, state });
+  console.log('[LinkedIn OAuth] State created:', { returnTo: validReturnTo, hasUserToken: !!userToken });
   
   // Request OpenID Connect scopes (now available with "Sign In with LinkedIn using OpenID Connect" product)
   // and posting permissions from "Share on LinkedIn" product

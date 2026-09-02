@@ -472,6 +472,10 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
               <div className="w-3 h-3 rounded-full bg-red-500" />
               <span className="text-gray-600 dark:text-gray-400">Failed</span>
             </div>
+            <div className="flex items-center gap-2">
+              <div className="w-3 h-3 rounded-full bg-gray-500" />
+              <span className="text-gray-600 dark:text-gray-400">Cancelled</span>
+            </div>
           </div>
         </div>
       )}
@@ -492,8 +496,7 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
             getFilteredPosts().map((post) => (
               <div
                 key={post.id}
-                onClick={() => onPostClick?.(post)}
-                className="bg-white dark:bg-[#2A2950] rounded-xl border border-gray-200 dark:border-gray-700 p-6 cursor-pointer hover:border-[#0077b5] transition-colors"
+                className="bg-white dark:bg-[#2A2950] rounded-xl border border-gray-200 dark:border-gray-700 p-6 hover:border-[#0077b5] transition-colors"
               >
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-2">
@@ -511,27 +514,92 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
                   </span>
                 </div>
 
-                <p className="text-[#2A2950] dark:text-white mb-3 line-clamp-3">
+                <p 
+                  onClick={() => onPostClick?.(post)}
+                  className="text-[#2A2950] dark:text-white mb-3 line-clamp-3 cursor-pointer hover:text-[#0077b5] transition-colors"
+                >
                   {post.postContent}
                 </p>
 
-                <div className="flex items-center gap-4 text-sm text-gray-600 dark:text-gray-400">
-                  {post.postAsPage ? (
-                    <div className="flex items-center gap-1">
-                      <Building2 size={14} />
-                      <span>{post.organizationName}</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1">
-                      <User size={14} />
-                      <span>Personal Profile</span>
-                    </div>
-                  )}
-                  {post.hasMedia && (
-                    <span className="text-xs bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">
-                      📷 Media
-                    </span>
-                  )}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-4 text-sm text-gray-600 dark:text-gray-400">
+                    {post.postAsPage ? (
+                      <div className="flex items-center gap-1">
+                        <Building2 size={14} />
+                        <span>{post.organizationName}</span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <User size={14} />
+                        <span>Personal Profile</span>
+                      </div>
+                    )}
+                    {post.hasMedia && (
+                      <span className="text-xs bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">
+                        📷 Media
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Action buttons */}
+                  <div className="flex items-center gap-2">
+                    {(post.status === 'pending' || post.status === 'failed' || post.status === 'cancelled') && (
+                      <>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onEditPost) {
+                              onEditPost(post);
+                            }
+                          }}
+                          className="p-2 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded-lg text-blue-600 dark:text-blue-400 transition-colors"
+                          title="Edit post"
+                        >
+                          <Edit3 size={16} />
+                        </button>
+                        <button
+                          onClick={(e) => handleDeletePost(post, e)}
+                          disabled={deletingId === post.id}
+                          className="p-2 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg text-red-600 dark:text-red-400 transition-colors disabled:opacity-50"
+                          title="Delete post"
+                        >
+                          {deletingId === post.id ? (
+                            <div className="w-4 h-4 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
+                          ) : (
+                            <Trash2 size={16} />
+                          )}
+                        </button>
+                      </>
+                    )}
+                    {post.status === 'posted' && (
+                      <>
+                        {post.linkedinPostId && (
+                          <a
+                            href={`https://www.linkedin.com/feed/update/${post.linkedinPostId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="p-2 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded-lg text-blue-600 dark:text-blue-400 transition-colors"
+                            title="View on LinkedIn"
+                          >
+                            <ExternalLink size={16} />
+                          </a>
+                        )}
+                        <button
+                          onClick={(e) => handleDeletePost(post, e)}
+                          disabled={deletingId === post.id}
+                          className="p-2 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg text-red-600 dark:text-red-400 transition-colors disabled:opacity-50"
+                          title="Delete"
+                        >
+                          {deletingId === post.id ? (
+                            <div className="w-4 h-4 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
+                          ) : (
+                            <Trash2 size={16} />
+                          )}
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 {post.status === 'failed' && post.errorMessage && (
@@ -637,7 +705,7 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
                           📷 Has media
                         </span>
                       )}
-                      {(post.status === 'pending' || post.status === 'failed') && (
+                      {(post.status === 'pending' || post.status === 'failed' || post.status === 'cancelled') && (
                         <div className="flex items-center gap-1 ml-auto">
                           <button
                             onClick={(e) => {

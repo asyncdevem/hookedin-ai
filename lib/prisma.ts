@@ -7,7 +7,6 @@ const connectionString = process.env.DATABASE_URL;
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
   pool: Pool | undefined;
-  adapter: PrismaPg | undefined;
   initialized: boolean;
 };
 
@@ -20,38 +19,35 @@ function initializePrisma(): PrismaClient {
   if (!globalForPrisma.initialized) {
     globalForPrisma.initialized = true;
 
-    if (connectionString) {
-      try {
-        const pool = new Pool({
-          connectionString,
-          ssl: {
-            rejectUnauthorized: false
-          },
-          max: 20,
-          idleTimeoutMillis: 30000,
-          connectionTimeoutMillis: 5000,
-        });
+    if (!connectionString) {
+      throw new Error('[Prisma] DATABASE_URL environment variable is required');
+    }
 
-        const adapter = new PrismaPg(pool);
+    try {
+      // Create Pool instance first
+      const pool = globalForPrisma.pool ?? new Pool({
+        connectionString,
+        ssl: {
+          rejectUnauthorized: false
+        },
+      });
+
+      if (process.env.NODE_ENV !== 'production') {
         globalForPrisma.pool = pool;
-        globalForPrisma.adapter = adapter;
-
-        globalForPrisma.prisma = new PrismaClient({
-          adapter,
-          log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
-        });
-      } catch (error) {
-        console.error('[Prisma] Failed to initialize with adapter:', error);
-        // Fallback to client without adapter (will fail at runtime but allows build)
-        globalForPrisma.prisma = new PrismaClient({
-          log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
-        });
       }
-    } else {
-      console.warn('[Prisma] DATABASE_URL not set');
+
+      // Pass Pool instance to PrismaPg adapter
+      const adapter = new PrismaPg(pool);
+
       globalForPrisma.prisma = new PrismaClient({
+        adapter,
         log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
       });
+
+      console.log('[Prisma] Successfully initialized with PrismaPg adapter');
+    } catch (error) {
+      console.error('[Prisma] Failed to initialize:', error);
+      throw error;
     }
   }
 

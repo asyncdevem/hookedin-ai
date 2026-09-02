@@ -92,9 +92,206 @@ export async function GET(req: NextRequest) {
     // Calculate token expiry
     const tokenExpiry = new Date(Date.now() + (tokenData.expires_in * 1000));
 
+    // Parse return URL from state and check for existing user token
+    let returnTo = '/dashboard';
+    let existingUserToken: string | null = null;
+    let existingUserId: string | null = null;
+    
+    if (state) {
+      try {
+        const stateData = JSON.parse(Buffer.from(state, 'base64').toString());
+        returnTo = stateData.returnTo || '/dashboard';
+        existingUserToken = stateData.userToken || null;
+        console.log('[LinkedIn Callback] Parsed state, returnTo:', returnTo, 'hasExistingUserToken:', !!existingUserToken);
+      } catch (e) {
+        console.error('[LinkedIn Callback] Error parsing state:', e);
+        returnTo = '/dashboard';
+      }
+    } else {
+      console.log('[LinkedIn Callback] No state provided, using default returnTo');
+    }
+    
+    // If user is already logged in (adding another account), verify token
+    if (existingUserToken) {
+      try {
+        const { verifyToken } = await import('@/lib/auth');
+        const payload = verifyToken(existingUserToken);
+        existingUserId = payload?.userId || null;
+        console.log('[LinkedIn Callback] Existing user detected:', existingUserId);
+      } catch (e) {
+        console.error('[LinkedIn Callback] Error verifying existing token:', e);
+      }
+    }
+
     console.log('[LinkedIn Callback] Checking if user exists...');
-    // Check if user exists by email or LinkedIn ID
-    let user = await prisma.users.findFirst({
+    
+    // If adding account to existing logged-in user, skip user lookup by email
+    let user = null;
+    
+    if (existingUserId) {
+      // Adding account to existing logged-in user
+      console.log('[LinkedIn Callback] Adding LinkedIn account to existing user:', existingUserId);
+      
+      user = await prisma.users.findUnique({
+        where: { id: existingUserId },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          avatar: true,
+          role: true,
+          linkedin_id: true,
+          linkedin_access_token: true,
+          linkedin_refresh_token: true,
+          linkedin_token_expiry: true,
+          subscription_tier: true,
+          subscription_status: true,
+          credits_remaining: true,
+          credits_total: true,
+          credits_reset_date: true,
+          email_verified: true,
+          onboarding_completed: true,
+          last_login_at: true,
+          password: true,
+        },
+      });
+      
+      if (!user) {
+        console.error('[LinkedIn Callback] Existing user not found:', existingUserId);
+        return NextResponse.redirect(new URL('/dashboard?error=user_not_found', baseUrl));
+      }
+      
+      // Check if this LinkedIn account is already connected to this user
+      const existingLinkedInAccount = await prisma.linkedin_accounts.findFirst({
+        where: {
+          user_id: user.id,
+          linkedin_id: linkedinUser.sub,
+        },
+      });
+      
+      if (existingLinkedInAccount) {
+        console.log('[LinkedIn Callback] LinkedIn account already connected, updating tokens and profile');
+        // Update tokens AND refresh profile data (name, email, avatar)
+        await prisma.linkedin_accounts.update({
+          where: { id: existingLinkedInAccount.id },
+          data: {
+            name: profileDataToCache.name,
+            email: linkedinUser.email,
+            avatar: profileDataToCache.avatar,
+            access_token: tokenData.access_token,
+            refresh_token: tokenData.refresh_token,
+            token_expiry: tokenExpiry,
+            is_active: true,
+            updated_at: new Date(),
+          },
+        });
+        
+        // Generate new token and redirect
+        const token = generateToken(user.id);
+        const redirectUrl = new URL('/settings?tab=accounts&success=account_reconnected', baseUrl);
+        redirectUrl.searchParams.set('token', token);
+        
+        const response = NextResponse.redirect(redirectUrl);
+        response.cookies.set('auth-token', token, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: 'strict',
+          maxAge: 7 * 24 * 60 * 60,
+          path: '/',
+        });
+        
+        return response;
+      }
+      
+      // Check account limit based on subscription tier
+      const accountCount = await prisma.linkedin_accounts.count({
+        where: { 
+          user_id: user.id,
+          is_active: true,
+        },
+      });
+      
+      const accountLimit = await prisma.linkedin_account_limits.findUnique({
+        where: { tier: user.subscription_tier },
+      });
+      
+      if (accountLimit && accountCount >= accountLimit.max_accounts) {
+        console.log('[LinkedIn Callback] Account limit reached:', accountCount, '/', accountLimit.max_accounts);
+        return NextResponse.redirect(
+          new URL(`/settings?tab=accounts&error=account_limit_reached&limit=${accountLimit.max_accounts}`, baseUrl)
+        );
+      }
+      
+      // Check if this LinkedIn account is connected to a different user
+      const linkedInAccountOnDifferentUser = await prisma.linkedin_accounts.findFirst({
+        where: {
+          linkedin_id: linkedinUser.sub,
+          user_id: { not: user.id },
+        },
+      });
+      
+      if (linkedInAccountOnDifferentUser) {
+        console.log('[LinkedIn Callback] LinkedIn account already connected to different user');
+        return NextResponse.redirect(
+          new URL('/settings?tab=accounts&error=account_already_connected', baseUrl)
+        );
+      }
+      
+      // Add new LinkedIn account to existing user
+      await prisma.linkedin_accounts.create({
+        data: {
+          id: crypto.randomUUID(),
+          user_id: user.id,
+          linkedin_id: linkedinUser.sub,
+          name: profileDataToCache.name,
+          email: linkedinUser.email,
+          avatar: profileDataToCache.avatar,
+          access_token: tokenData.access_token,
+          refresh_token: tokenData.refresh_token,
+          token_expiry: tokenExpiry,
+          is_primary: false, // Additional accounts are never primary
+          is_active: true,
+          account_type: 'personal',
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      });
+      
+      // Log activity
+      await prisma.activity_logs.create({
+        data: {
+          id: crypto.randomUUID(),
+          user_id: user.id,
+          action: 'linkedin_account_added',
+          metadata: JSON.stringify({
+            linkedin_id: linkedinUser.sub,
+            account_name: profileDataToCache.name,
+            account_email: linkedinUser.email,
+          }),
+        },
+      });
+      
+      console.log('[LinkedIn Callback] New LinkedIn account added to existing user');
+      
+      // Generate new token and redirect to settings
+      const token = generateToken(user.id);
+      const redirectUrl = new URL('/settings?tab=accounts&success=account_added', baseUrl);
+      redirectUrl.searchParams.set('token', token);
+      
+      const response = NextResponse.redirect(redirectUrl);
+      response.cookies.set('auth-token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+        maxAge: 7 * 24 * 60 * 60,
+        path: '/',
+      });
+      
+      return response;
+    }
+    
+    // Normal flow: Check if user exists by email or LinkedIn ID
+    user = await prisma.users.findFirst({
       where: {
         OR: [
           { email: linkedinUser.email },
@@ -175,6 +372,59 @@ export async function GET(req: NextRequest) {
         },
       });
       
+      // Create or update entry in linkedin_accounts table
+      console.log('[LinkedIn Callback] Creating/updating linkedin_accounts entry...');
+      const existingLinkedInAccount = await prisma.linkedin_accounts.findFirst({
+        where: {
+          user_id: user.id,
+          linkedin_id: linkedinUser.sub,
+        },
+      });
+
+      if (existingLinkedInAccount) {
+        // Update existing account
+        await prisma.linkedin_accounts.update({
+          where: { id: existingLinkedInAccount.id },
+          data: {
+            name: profileDataToCache.name,
+            email: linkedinUser.email,
+            avatar: profileDataToCache.avatar,
+            access_token: tokenData.access_token,
+            refresh_token: tokenData.refresh_token,
+            token_expiry: tokenExpiry,
+            is_active: true,
+            updated_at: new Date(),
+          },
+        });
+      } else {
+        // Check if this should be the primary account (first account for user)
+        const accountCount = await prisma.linkedin_accounts.count({
+          where: { user_id: user.id },
+        });
+
+        const isPrimaryAccount = accountCount === 0;
+
+        // Create new linkedin_accounts entry
+        await prisma.linkedin_accounts.create({
+          data: {
+            id: crypto.randomUUID(),
+            user_id: user.id,
+            linkedin_id: linkedinUser.sub,
+            name: profileDataToCache.name,
+            email: linkedinUser.email,
+            avatar: profileDataToCache.avatar,
+            access_token: tokenData.access_token,
+            refresh_token: tokenData.refresh_token,
+            token_expiry: tokenExpiry,
+            is_primary: isPrimaryAccount,
+            is_active: true,
+            account_type: 'personal',
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        });
+      }
+      
       if (accountLinked) {
         // Log account linking
         await prisma.activity_logs.create({
@@ -190,7 +440,7 @@ export async function GET(req: NextRequest) {
         });
       }
       
-      console.log('[LinkedIn Callback] User updated successfully, onboarding status:', user.onboarding_completed);
+      console.log('[LinkedIn Callback] User and linkedin_accounts updated successfully');
     } else {
       console.log('[LinkedIn Callback] Creating new user...');
       // Create new user with cached LinkedIn profile data
@@ -232,7 +482,29 @@ export async function GET(req: NextRequest) {
           password: true,
         },
       });
-      console.log('[LinkedIn Callback] New user created successfully');
+      
+      // Create linkedin_accounts entry for new user (will be primary)
+      console.log('[LinkedIn Callback] Creating linkedin_accounts entry for new user...');
+      await prisma.linkedin_accounts.create({
+        data: {
+          id: crypto.randomUUID(),
+          user_id: user.id,
+          linkedin_id: linkedinUser.sub,
+          name: profileDataToCache.name,
+          email: linkedinUser.email,
+          avatar: profileDataToCache.avatar,
+          access_token: tokenData.access_token,
+          refresh_token: tokenData.refresh_token,
+          token_expiry: tokenExpiry,
+          is_primary: true, // First account is always primary
+          is_active: true,
+          account_type: 'personal',
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      });
+      
+      console.log('[LinkedIn Callback] New user and linkedin_accounts created successfully');
     }
 
     if (!user) {
@@ -242,21 +514,6 @@ export async function GET(req: NextRequest) {
     // Generate JWT token
     const token = generateToken(user.id);
     console.log('[LinkedIn Callback] JWT token generated, length:', token.length);
-
-    // Parse return URL from state
-    let returnTo = '/dashboard';
-    if (state) {
-      try {
-        const stateData = JSON.parse(Buffer.from(state, 'base64').toString());
-        returnTo = stateData.returnTo || '/dashboard';
-        console.log('[LinkedIn Callback] Parsed state, returnTo:', returnTo);
-      } catch (e) {
-        console.error('[LinkedIn Callback] Error parsing state:', e);
-        returnTo = '/dashboard';
-      }
-    } else {
-      console.log('[LinkedIn Callback] No state provided, using default returnTo');
-    }
 
     // Determine final redirect based on user state
     // If user hasn't completed onboarding, redirect there

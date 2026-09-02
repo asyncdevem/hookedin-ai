@@ -109,17 +109,21 @@ export async function GET(req: NextRequest) {
   let whereClause: any = { user_id: userId };
   
   if (accountId && accountId !== 'all') {
-    // IMPORTANT: When filtering by specific account, also include NULL posts (legacy posts)
-    // This ensures users see their old posts even when filtering by profile
+    // Filter by specific LinkedIn account only
     whereClause = {
       user_id: userId,
-      OR: [
-        { linkedin_account_id: accountId },
-        { linkedin_account_id: null }
-      ]
+      linkedin_account_id: accountId
     };
-    console.log('[API /posts GET] Filtering by account (including NULL):', accountId);
+    console.log('[API /posts GET] Filtering by specific account:', accountId);
+  } else if (accountId === 'all') {
+    // "All Profiles" - show ALL posts from ALL accounts (including NULL)
+    whereClause = {
+      user_id: userId
+    };
+    console.log('[API /posts GET] Showing all posts from all accounts (All Profiles)');
   } else {
+    // No filter - show all posts from all accounts
+    whereClause = { user_id: userId };
     console.log('[API /posts GET] Showing all posts (no filter)');
   }
 

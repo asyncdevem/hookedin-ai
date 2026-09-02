@@ -207,6 +207,14 @@ export default function SettingsPage() {
   // GitHub connection state
   const [githubConnected, setGithubConnected] = useState(false);
   const [hasPassword, setHasPassword] = useState(true); // Assume true by default
+  
+  // Password setup state
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [settingPassword, setSettingPassword] = useState(false);
 
   // MCP API Keys state
   interface McpApiKey {
@@ -649,6 +657,54 @@ export default function SettingsPage() {
       }
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to revoke API key' });
+    }
+  };
+
+  const handleSetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError('');
+    setPasswordSuccess('');
+
+    // Validation
+    if (newPassword.length < 8) {
+      setPasswordError('Password must be at least 8 characters long');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Passwords do not match');
+      return;
+    }
+
+    setSettingPassword(true);
+    const token = localStorage.getItem('token');
+
+    try {
+      const res = await fetch('/api/user/set-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ password: newPassword }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        setPasswordSuccess('Password set successfully! You can now login with email and password.');
+        setHasPassword(true);
+        setShowPasswordForm(false);
+        setNewPassword('');
+        setConfirmPassword('');
+        setMessage({ type: 'success', text: 'Password set successfully!' });
+      } else {
+        setPasswordError(data.error || 'Failed to set password');
+      }
+    } catch (error) {
+      setPasswordError('Network error. Please try again.');
+    } finally {
+      setSettingPassword(false);
     }
   };
 
@@ -2079,16 +2135,95 @@ export default function SettingsPage() {
                       </>
                     ) : (
                       <>
-                        <p className="text-xs text-[#74739E] dark:text-[#9493b8] mb-2">
-                          You currently use OAuth to login. To enable password login, use the forgot password flow to set a password.
-                        </p>
-                        <Link
-                          href="/forgot-password"
-                          className="inline-flex items-center gap-2 px-4 py-2 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all font-medium text-sm"
-                        >
-                          <Key size={16} />
-                          <span>Set Up Password</span>
-                        </Link>
+                        {!showPasswordForm ? (
+                          <>
+                            <p className="text-xs text-[#74739E] dark:text-[#9493b8] mb-3">
+                              You currently use OAuth to login. Add a password as an alternative login method.
+                            </p>
+                            <button
+                              onClick={() => setShowPasswordForm(true)}
+                              className="inline-flex items-center gap-2 px-4 py-2 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all font-medium text-sm"
+                            >
+                              <Key size={16} />
+                              <span>Set Up Password</span>
+                            </button>
+                          </>
+                        ) : (
+                          <form onSubmit={handleSetPassword} className="space-y-4">
+                            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3 mb-4">
+                              <p className="text-xs text-blue-900 dark:text-blue-300">
+                                <strong>Create a password</strong> to enable email + password login as an alternative to OAuth.
+                              </p>
+                            </div>
+
+                            {passwordError && (
+                              <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 px-3 py-2 rounded-lg text-sm">
+                                {passwordError}
+                              </div>
+                            )}
+
+                            {passwordSuccess && (
+                              <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-green-800 dark:text-green-300 px-3 py-2 rounded-lg text-sm">
+                                {passwordSuccess}
+                              </div>
+                            )}
+
+                            <div>
+                              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-1">
+                                New Password
+                              </label>
+                              <input
+                                type="password"
+                                value={newPassword}
+                                onChange={(e) => setNewPassword(e.target.value)}
+                                className="w-full px-3 py-2 bg-white dark:bg-[#0f1629] border border-[#E8E8F5] dark:border-[#3a3a5a] rounded-lg focus:outline-none focus:border-[#22AEAF] text-[#2B2B6F] dark:text-white text-sm"
+                                placeholder="Enter new password (min 8 characters)"
+                                required
+                                minLength={8}
+                                disabled={settingPassword}
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-1">
+                                Confirm Password
+                              </label>
+                              <input
+                                type="password"
+                                value={confirmPassword}
+                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                className="w-full px-3 py-2 bg-white dark:bg-[#0f1629] border border-[#E8E8F5] dark:border-[#3a3a5a] rounded-lg focus:outline-none focus:border-[#22AEAF] text-[#2B2B6F] dark:text-white text-sm"
+                                placeholder="Confirm your password"
+                                required
+                                minLength={8}
+                                disabled={settingPassword}
+                              />
+                            </div>
+
+                            <div className="flex gap-2">
+                              <button
+                                type="submit"
+                                disabled={settingPassword}
+                                className="flex-1 px-4 py-2 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                              >
+                                {settingPassword ? 'Setting Password...' : 'Set Password'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowPasswordForm(false);
+                                  setNewPassword('');
+                                  setConfirmPassword('');
+                                  setPasswordError('');
+                                }}
+                                disabled={settingPassword}
+                                className="px-4 py-2 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 transition-all font-medium text-sm"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        )}
                       </>
                     )}
                   </div>
