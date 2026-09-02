@@ -7,6 +7,9 @@ import {
   deleteApiKey,
 } from '@/lib/mcp-api-keys';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
 /**
  * GET /api/user/mcp-api-keys
  * List all MCP API keys for the authenticated user
@@ -27,7 +30,19 @@ export async function GET(req: NextRequest) {
 
     const keys = await listUserApiKeys(payload.userId);
 
-    return NextResponse.json({ keys });
+    // Transform snake_case to camelCase for frontend
+    const transformedKeys = keys.map(key => ({
+      id: key.id,
+      keyName: key.key_name,
+      keyPrefix: key.key_prefix,
+      lastUsedAt: key.last_used_at,
+      expiresAt: key.expires_at,
+      isActive: key.is_active,
+      createdAt: key.created_at,
+      updatedAt: key.updated_at,
+    }));
+
+    return NextResponse.json({ apiKeys: transformedKeys });
   } catch (error: any) {
     console.error('Error listing MCP API keys:', error);
     return NextResponse.json(
@@ -56,16 +71,16 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { keyName, expiresInDays } = body;
+    const { name, expiresInDays } = body;
 
-    if (!keyName || typeof keyName !== 'string' || keyName.trim().length === 0) {
+    if (!name || typeof name !== 'string' || name.trim().length === 0) {
       return NextResponse.json(
         { error: 'Key name is required and must be a non-empty string' },
         { status: 400 }
       );
     }
 
-    if (keyName.length > 100) {
+    if (name.length > 100) {
       return NextResponse.json(
         { error: 'Key name must be less than 100 characters' },
         { status: 400 }
@@ -87,7 +102,7 @@ export async function POST(req: NextRequest) {
 
     const result = await createMcpApiKey(
       payload.userId,
-      keyName.trim(),
+      name.trim(),
       validExpiresInDays
     );
 
@@ -96,8 +111,8 @@ export async function POST(req: NextRequest) {
       apiKey: {
         id: result.id,
         key: result.key, // Only returned once!
-        prefix: result.prefix,
-        keyName: result.keyName,
+        key_prefix: result.prefix,
+        name: result.keyName,
       },
       message: 'API key created successfully. Save it now - you won\'t be able to see it again!',
     });
@@ -134,6 +149,12 @@ export async function DELETE(req: NextRequest) {
 
     if (!keyId) {
       return NextResponse.json({ error: 'keyId is required' }, { status: 400 });
+    }
+
+    // Validate keyId format (UUID)
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(keyId)) {
+      return NextResponse.json({ error: 'Invalid keyId format' }, { status: 400 });
     }
 
     let success: boolean;

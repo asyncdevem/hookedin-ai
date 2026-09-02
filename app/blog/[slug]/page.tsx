@@ -5,6 +5,7 @@ import { Calendar, User, ArrowLeft } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { notFound } from 'next/navigation';
 import { marked } from 'marked';
+import DOMPurify from 'isomorphic-dompurify';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,7 +47,25 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
     gfm: true,
   });
 
-  const htmlContent = marked(blog.content);
+  const htmlContent = await marked(blog.content);
+  
+  // SECURITY: Sanitize HTML to prevent XSS attacks
+  const sanitizedHtml = DOMPurify.sanitize(htmlContent, {
+    ALLOWED_TAGS: [
+      'p', 'br', 'strong', 'em', 'u', 'strike', 'del', 's',
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      'ul', 'ol', 'li',
+      'a', 'code', 'pre', 'blockquote',
+      'img', 'hr',
+      'table', 'thead', 'tbody', 'tr', 'th', 'td',
+      'div', 'span'
+    ],
+    ALLOWED_ATTR: ['href', 'target', 'rel', 'class', 'src', 'alt', 'title', 'width', 'height'],
+    ALLOW_DATA_ATTR: false,
+    ADD_ATTR: ['target'], // Allow target for links
+    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed'],
+    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover'],
+  });
 
   return (
     <>
@@ -96,7 +115,7 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
             <div className="prose prose-lg max-w-none">
               <div 
                 className="markdown-content text-[#2B2B6F] dark:text-white leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: htmlContent }}
+                dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
               />
             </div>
 

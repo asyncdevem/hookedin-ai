@@ -3,6 +3,10 @@ import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { getPlanById } from '@/config/pricing';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 export async function POST(req: NextRequest) {
   try {
     const authHeader = req.headers.get('authorization');

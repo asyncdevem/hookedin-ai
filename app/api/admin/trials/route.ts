@@ -3,6 +3,10 @@ import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { getPlanById } from '@/config/pricing';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 // GET - List all users with trial information
 export async function GET(req: NextRequest) {
   try {

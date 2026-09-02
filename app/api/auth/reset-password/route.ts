@@ -4,6 +4,10 @@ import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 /**
  * POST /api/auth/reset-password
  * Reset password using secure token

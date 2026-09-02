@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 function getUserIdFromRequest(req: NextRequest): string | null {
   const authHeader = req.headers.get('authorization');
   if (!authHeader?.startsWith('Bearer ')) return null;

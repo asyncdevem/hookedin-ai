@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifySignatureAppRouter } from '@upstash/qstash/nextjs';
 import { prisma } from '@/lib/prisma';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 /**
  * QStash Cron Job: Monthly Credit Reset
  * 
@@ -172,16 +176,6 @@ async function handler(req: NextRequest) {
 // Wrap handler with QStash signature verification
 export const POST = verifySignatureAppRouter(handler);
 
-// Allow GET for manual testing (remove in production)
-export async function GET(req: NextRequest) {
-  // Only allow in development
-  if (process.env.NODE_ENV === 'production') {
-    return NextResponse.json(
-      { error: 'Manual trigger not allowed in production' },
-      { status: 403 }
-    );
-  }
-
-  console.log('⚠️ Manual trigger of credit reset (development only)');
-  return handler(req);
-}
+// SECURITY: GET method removed - use QStash dashboard for manual testing
+// Manual testing in development should be done through POST with valid signature
+// or by temporarily enabling GET with CRON_SECRET authentication

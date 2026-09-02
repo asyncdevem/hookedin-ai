@@ -4,6 +4,10 @@ import { verifyEmailToken } from '@/lib/verification';
 import { generateToken } from '@/lib/auth';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 const verifySchema = z.object({
   token: z.string().uuid(),
 });

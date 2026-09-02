@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
+
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
+// SECURITY: Schema with UUID validation
+const paramsSchema = z.object({
+  id: z.string().uuid('Invalid coupon ID format'),
+});
 
 // PATCH - Update coupon (activate/deactivate)
 export async function PATCH(
@@ -9,6 +19,15 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
+    
+    // SECURITY: Validate UUID format
+    const paramValidation = paramsSchema.safeParse({ id });
+    if (!paramValidation.success) {
+      return NextResponse.json({ 
+        error: 'Invalid coupon ID format',
+        details: paramValidation.error.issues 
+      }, { status: 400 });
+    }
     
     const authHeader = req.headers.get('authorization');
     if (!authHeader?.startsWith('Bearer ')) {

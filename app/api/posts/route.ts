@@ -5,12 +5,17 @@ import { verifyToken } from '@/lib/auth';
 import { logActivity } from '@/lib/admin-auth';
 import { isPaidUser } from '@/lib/subscription';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 const createPostSchema = z.object({
   title: z.string().optional(),
   rawContent: z.string(),
   formattedContent: z.string(),
   postType: z.string().optional(),
   tone: z.string().optional(),
+  linkedInAccountId: z.string().optional(),
 });
 
 function getUserIdFromRequest(req: NextRequest): string | null {
@@ -67,6 +72,7 @@ export async function POST(req: NextRequest) {
       data: {
         id: crypto.randomUUID(),
         user_id: userId,
+        linkedin_account_id: data.linkedInAccountId || null,
         title: data.title,
         raw_content: data.rawContent,
         formatted_content: data.formattedContent,
@@ -93,18 +99,39 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // Get optional accountId filter from query params
+  const { searchParams } = new URL(req.url);
+  const accountId = searchParams.get('accountId');
+
+  console.log('[API /posts GET] User:', userId, 'AccountId filter:', accountId);
+
+  // Build where clause for filtering
+  let whereClause: any = { user_id: userId };
+  
+  if (accountId && accountId !== 'all') {
+    // IMPORTANT: When filtering by specific account, also include NULL posts (legacy posts)
+    // This ensures users see their old posts even when filtering by profile
+    whereClause = {
+      user_id: userId,
+      OR: [
+        { linkedin_account_id: accountId },
+        { linkedin_account_id: null }
+      ]
+    };
+    console.log('[API /posts GET] Filtering by account (including NULL):', accountId);
+  } else {
+    console.log('[API /posts GET] Showing all posts (no filter)');
+  }
+
   // Fetch both draft posts and ALL scheduled posts (not just archived)
   const [draftPosts, scheduledPosts] = await Promise.all([
     prisma.posts.findMany({
-      where: { user_id: userId },
+      where: whereClause,
       orderBy: { created_at: 'desc' },
       take: 20,
     }),
     prisma.scheduled_posts.findMany({
-      where: {
-        user_id: userId,
-        // Show ALL scheduled posts: pending, posted, and failed
-      },
+      where: whereClause,
       orderBy: { updated_at: 'desc' },
       take: 20,
     }),
@@ -114,6 +141,7 @@ export async function GET(req: NextRequest) {
   const transformedDraftPosts = draftPosts.map((post) => ({
     id: post.id,
     userId: post.user_id,
+    linkedInAccountId: post.linkedin_account_id,
     title: post.title,
     rawContent: post.raw_content,
     formattedContent: post.formatted_content,
@@ -134,6 +162,7 @@ export async function GET(req: NextRequest) {
   const transformedScheduledPosts = scheduledPosts.map((post) => ({
     id: post.id,
     userId: post.user_id,
+    linkedInAccountId: post.linkedin_account_id,
     title: undefined, // scheduled posts don't have titles
     rawContent: post.post_content,
     formattedContent: post.post_content,
@@ -158,6 +187,8 @@ export async function GET(req: NextRequest) {
   const allPosts = [...transformedDraftPosts, ...transformedScheduledPosts].sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
   );
+
+  console.log('[API /posts GET] Returning:', allPosts.length, 'posts (', draftPosts.length, 'drafts,', scheduledPosts.length, 'scheduled)');
 
   return NextResponse.json(allPosts);
 }

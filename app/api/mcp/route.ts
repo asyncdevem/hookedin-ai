@@ -3,6 +3,10 @@ import { HOOKEDIN_MCP_TOOLS, handleMCPToolCall } from '@/lib/mcp';
 import { verifyToken } from '@/lib/auth';
 import { authenticateApiKey } from '@/lib/mcp-api-keys';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 export async function POST(req: NextRequest) {
   try {
     const authHeader = req.headers.get('authorization');

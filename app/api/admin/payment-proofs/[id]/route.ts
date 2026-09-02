@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
+
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
+// SECURITY: Schema with UUID validation
+const paramsSchema = z.object({
+  id: z.string().uuid('Invalid payment proof ID format'),
+});
 
 // Get payment proof image
 export async function GET(
@@ -9,6 +19,15 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    
+    // SECURITY: Validate UUID format
+    const paramValidation = paramsSchema.safeParse({ id });
+    if (!paramValidation.success) {
+      return NextResponse.json({ 
+        error: 'Invalid payment proof ID format',
+        details: paramValidation.error.issues 
+      }, { status: 400 });
+    }
     
     // Verify authentication - support both header and query param for image viewing
     let token: string | null = null;

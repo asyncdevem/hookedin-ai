@@ -1,52 +1,137 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { verifyToken } from '@/lib/auth';
 
-// CORS configuration
-const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [
-  'http://localhost:3000',
-  'https://hookedin.app',
+/**
+ * Next.js Proxy for Global Authentication
+ * 
+ * This proxy intercepts API requests and enforces authentication
+ * across all protected routes. Uses the newer proxy.ts approach
+ * instead of middleware.ts.
+ * 
+ * SECURITY: Centralized auth enforcement prevents missing auth checks
+ */
+
+// Public routes that don't require authentication
+const publicPaths = [
+  '/api/auth/login',
+  '/api/auth/signup',
+  '/api/auth/forgot-password',
+  '/api/auth/reset-password',
+  '/api/auth/verify-email',
+  '/api/auth/resend-verification',
+  '/api/auth/github',
+  '/api/auth/github/callback',
+  '/api/auth/linkedin',
+  '/api/auth/linkedin/callback',
+  '/api/blogs',
+  '/api/coupons/redeem',
 ];
 
-// This proxy runs on every request
-export function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname.startsWith('/api/')) {
-    // Handle preflight requests
-    if (request.method === 'OPTIONS') {
-      const origin = request.headers.get('origin') || '';
-      const isAllowed = allowedOrigins.some(allowed => 
-        origin === allowed || origin.endsWith(allowed.replace('https://', '').replace('http://', ''))
-      );
+// Cron endpoints (protected by QStash signature verification in route)
+const cronPaths = [
+  '/api/cron/reset-credits',
+  '/api/cron/reset-scheduling-count',
+];
 
-      const headers = new Headers();
-      return new NextResponse(null, {
-        status: 204,
-        headers: {
-          'Access-Control-Allow-Origin': isAllowed || process.env.NODE_ENV === 'development' ? origin || '*' : allowedOrigins[0],
-          'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-          'Access-Control-Max-Age': '86400',
-        },
-      });
+// Admin-only routes (require admin role)
+const adminPaths = [
+  '/api/admin',
+  '/api/platform-admin',
+];
+
+/**
+ * Check if a path matches any pattern in the list
+ */
+function matchesPath(pathname: string, paths: string[]): boolean {
+  return paths.some(path => {
+    if (path.endsWith('*')) {
+      // Wildcard matching
+      return pathname.startsWith(path.slice(0, -1));
     }
-
-    // Set CORS headers
-    const origin = request.headers.get('origin') || '';
-    const isAllowed = allowedOrigins.some(allowed =>
-      origin === allowed || origin.endsWith(allowed.replace('https://', '').replace('http://', ''))
-    );
-
-    const response = NextResponse.next();
-
-    response.headers.set('Access-Control-Allow-Origin', isAllowed || process.env.NODE_ENV === 'development' ? origin || '*' : allowedOrigins[0]);
-    response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-    return response;
-  }
-
-  return NextResponse.next();
+    return pathname === path || pathname.startsWith(`${path}/`);
+  });
 }
 
+/**
+ * Extract user ID from JWT token in Authorization header or cookie
+ */
+function getUserFromRequest(request: NextRequest): { userId: string } | null {
+  // Try Authorization header first (Bearer token)
+  const authHeader = request.headers.get('authorization');
+  if (authHeader?.startsWith('Bearer ')) {
+    const token = authHeader.substring(7);
+    const payload = verifyToken(token);
+    if (payload?.userId) {
+      return { userId: payload.userId };
+    }
+  }
+
+  // Fallback to auth-token cookie (httpOnly cookie set by login)
+  const cookieToken = request.cookies.get('auth-token')?.value;
+  if (cookieToken) {
+    const payload = verifyToken(cookieToken);
+    if (payload?.userId) {
+      return { userId: payload.userId };
+    }
+  }
+
+  return null;
+}
+
+export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Skip authentication for non-API routes
+  if (!pathname.startsWith('/api')) {
+    return NextResponse.next();
+  }
+
+  // Allow public paths
+  if (matchesPath(pathname, publicPaths)) {
+    return NextResponse.next();
+  }
+
+  // Allow cron endpoints (they have their own QStash verification)
+  if (matchesPath(pathname, cronPaths)) {
+    return NextResponse.next();
+  }
+
+  // Check authentication for protected routes
+  const user = getUserFromRequest(request);
+
+  if (!user) {
+    console.warn(`[Proxy] Unauthorized request to ${pathname}`);
+    return NextResponse.json(
+      { error: 'Unauthorized. Please provide a valid authentication token.' },
+      { status: 401 }
+    );
+  }
+
+  // Check admin access for admin routes
+  if (matchesPath(pathname, adminPaths)) {
+    // Admin check will be done in the route handler itself
+    // Here we just ensure they're authenticated
+    // (Admin role verification requires DB lookup which we avoid in proxy)
+  }
+
+  // Add user ID to request headers for downstream handlers
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-user-id', user.userId);
+  requestHeaders.set('x-authenticated', 'true');
+
+  // Continue with authenticated request
+  return NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    },
+  });
+}
+
+/**
+ * Matcher configuration
+ * Only apply proxy to API routes
+ */
 export const config = {
   matcher: '/api/:path*',
 };

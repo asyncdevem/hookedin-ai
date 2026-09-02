@@ -17,6 +17,7 @@ interface DraftPostModalProps {
   onClose: () => void;
   initialContent?: string;
   initialTitle?: string;
+  linkedInAccountId?: string | null;
   onRefresh?: () => void;
   onSchedule?: (content: string, media: MediaData | null) => void;
 }
@@ -26,6 +27,7 @@ export default function DraftPostModal({
   onClose,
   initialContent = '',
   initialTitle = '',
+  linkedInAccountId = null,
   onRefresh,
   onSchedule,
 }: DraftPostModalProps) {
@@ -128,6 +130,7 @@ export default function DraftPostModal({
           title: title.trim() || 'Untitled Post',
           rawContent: postContent,
           formattedContent: postContent,
+          linkedInAccountId: linkedInAccountId,
           hasMedia: !!media,
           mediaType: media?.type,
           mediaUrl: media?.url,

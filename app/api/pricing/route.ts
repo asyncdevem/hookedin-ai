@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getCurrentPricing } from '@/lib/dynamic-pricing';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 /**
  * Public endpoint to fetch current pricing
  * Used by landing page, upgrade page, and other public pages

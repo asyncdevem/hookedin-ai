@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withPlatformAdmin, logPlatformAdminAction } from '@/lib/platform-admin-auth';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 /**
  * GET /api/platform-admin/subscriptions
  * Fetch all users with subscription details

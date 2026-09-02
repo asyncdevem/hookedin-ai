@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyToken } from '@/lib/auth';
 import { uploadToS3, generateFileKey } from '@/lib/s3';
+import { fileTypeFromBuffer } from 'file-type';
+import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
+import { logError, createErrorResponse } from '@/lib/error-handler';
+
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
 
 function getUserIdFromRequest(req: NextRequest): string | null {
   const authHeader = req.headers.get('authorization');
@@ -17,9 +24,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // SECURITY: Rate limiting - 20 uploads per minute
+  const rateLimitResult = await checkRateLimit(req, 'upload');
+  if (!rateLimitResult.allowed && rateLimitResult.retryAfter) {
+    return createRateLimitResponse(rateLimitResult.retryAfter);
+  }
+
+  let file: File | null = null;
+  
   try {
     const formData = await req.formData();
-    const file = formData.get('file') as File;
+    file = formData.get('file') as File;
 
     console.log('[Media Upload] Received request:', {
       hasFile: !!file,
@@ -32,23 +47,50 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
     }
 
-    // Validate file type
-    const validImageTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
-    const validVideoTypes = ['video/mp4', 'video/quicktime', 'video/x-msvideo'];
-    const validDocTypes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
-    
-    const allValidTypes = [...validImageTypes, ...validVideoTypes, ...validDocTypes];
+    // Convert file to buffer first for magic byte validation
+    console.log('[Media Upload] Converting file to buffer...');
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
 
-    if (!allValidTypes.includes(file.type)) {
-      console.log('[Media Upload] Invalid file type:', file.type);
+    // SECURITY: Validate file type using magic bytes (not just MIME type)
+    const detectedType = await fileTypeFromBuffer(buffer);
+    
+    if (!detectedType) {
+      console.log('[Media Upload] Unable to detect file type from magic bytes');
       return NextResponse.json(
-        { error: 'Invalid file type. Supported: images (JPEG, PNG, GIF, WebP), videos (MP4, MOV), documents (PDF, DOC, DOCX)' },
+        { error: 'Unable to verify file type. File may be corrupted or invalid.' },
         { status: 400 }
       );
     }
 
+    console.log('[Media Upload] Detected file type:', detectedType.mime, 'Client claimed:', file.type);
+
+    // Validate file type against whitelist
+    const validImageTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    const validVideoTypes = ['video/mp4', 'video/quicktime'];
+    const validDocTypes = ['application/pdf'];
+    
+    const allValidTypes = [...validImageTypes, ...validVideoTypes, ...validDocTypes];
+
+    // Check actual file type (magic bytes), not client-provided MIME type
+    if (!allValidTypes.includes(detectedType.mime)) {
+      console.log('[Media Upload] Invalid file type detected:', detectedType.mime);
+      return NextResponse.json(
+        { 
+          error: `Invalid file type detected: ${detectedType.mime}. Supported: images (JPEG, PNG, GIF, WebP), videos (MP4, MOV), documents (PDF)` 
+        },
+        { status: 400 }
+      );
+    }
+
+    // Additional security: Check if client MIME type matches detected type (warn about spoofing)
+    if (file.type && file.type !== detectedType.mime) {
+      console.warn('[Media Upload] ⚠️  MIME type mismatch! Client:', file.type, 'Detected:', detectedType.mime);
+      // Continue but use detected type for upload
+    }
+
     // Validate file size
-    const isVideo = validVideoTypes.includes(file.type);
+    const isVideo = validVideoTypes.includes(detectedType.mime);
     const maxSize = isVideo ? 100 * 1024 * 1024 : 10 * 1024 * 1024; // 100MB for video, 10MB for images/docs
 
     if (file.size > maxSize) {
@@ -59,18 +101,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Convert file to buffer
-    console.log('[Media Upload] Converting file to buffer...');
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
     // Generate unique key
+    console.log('[Media Upload] Generating file key...');
     const fileKey = generateFileKey(file.name);
     console.log('[Media Upload] Generated file key:', fileKey);
 
-    // Upload to S3
+    // Upload to S3 (use detected MIME type, not client-provided)
     console.log('[Media Upload] Uploading to S3...');
-    const fileUrl = await uploadToS3(buffer, fileKey, file.type);
+    const fileUrl = await uploadToS3(buffer, fileKey, detectedType.mime);
 
     console.log(`[Media Upload] ✅ Success! Uploaded file: ${fileKey} -> ${fileUrl}`);
 
@@ -78,17 +116,14 @@ export async function POST(req: NextRequest) {
       success: true,
       url: fileUrl,
       key: fileKey,
-      type: file.type,
+      type: detectedType.mime, // Return actual detected type
       size: file.size,
       name: file.name,
     });
   } catch (error: any) {
-    console.error('[Media Upload] ❌ Error:', error);
-    console.error('[Media Upload] Error stack:', error.stack);
-    return NextResponse.json(
-      { error: error.message || 'Failed to upload media' },
-      { status: 500 }
-    );
+    // SECURITY: Sanitize error messages in production
+    logError('Media Upload', error, { fileName: file?.name, fileSize: file?.size });
+    return createErrorResponse(error, 500, 'Failed to upload media');
   }
 }
 

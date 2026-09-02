@@ -4,6 +4,10 @@ import { testApiKey } from '@/lib/ai-generator';
 import { verifyToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 const testSchema = z.object({
   apiKey: z.string().min(1),
 });

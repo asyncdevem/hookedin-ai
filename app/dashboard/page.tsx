@@ -24,6 +24,8 @@ import {
   Edit3
 } from 'lucide-react';
 
+import LinkedInProfileSwitcher from '@/components/LinkedInProfileSwitcher';
+
 interface Post {
   id: string;
   title?: string;
@@ -32,6 +34,7 @@ interface Post {
   postType?: string;
   tone?: string;
   hasMedia?: boolean;
+  linkedInAccountId?: string | null;
   createdAt: string;
   source?: 'draft' | 'scheduled';
   status?: string;
@@ -69,6 +72,7 @@ function DashboardContent() {
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [editingScheduledPost, setEditingScheduledPost] = useState<{ id: string; content: string; scheduledFor: Date } | null>(null);
 
+  const [linkedInAccountId, setLinkedInAccountId] = useState<string | null>(null);
   const [linkedInAccount, setLinkedInAccount] = useState<{
     connected: boolean;
     name?: string;
@@ -157,15 +161,32 @@ function DashboardContent() {
     fetchLinkedInAccount(token);
   }, [router, searchParams]);
 
+  // Refetch posts when LinkedIn account changes
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (token && !loading) {
+      fetchPosts(token);
+    }
+  }, [linkedInAccountId]);
+
   const fetchPosts = async (token: string) => {
     try {
-      const res = await fetch('/api/posts', {
+      // Add accountId filter if a specific account is selected
+      // null = show all profiles (including posts with NULL linkedin_account_id)
+      const url = linkedInAccountId 
+        ? `/api/posts?accountId=${linkedInAccountId}`
+        : '/api/posts?accountId=all';
+        
+      console.log('[Dashboard] Fetching posts with accountId:', linkedInAccountId || 'all');
+        
+      const res = await fetch(url, {
         headers: { 'Authorization': `Bearer ${token}` },
       });
       const data = await res.json();
+      console.log('[Dashboard] Received posts:', data.length, 'posts');
       setPosts(Array.isArray(data) ? data : []);
-    } catch {
-      console.error('Failed to fetch posts');
+    } catch (error) {
+      console.error('Failed to fetch posts:', error);
     } finally {
       setLoading(false);
     }
@@ -445,23 +466,11 @@ function DashboardContent() {
             </div>
 
             {/* LinkedIn Connection */}
-            <div className="bg-white dark:bg-[#161f30] p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">LinkedIn Profile</p>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-1 truncate max-w-[140px]">
-                  {linkedInAccount?.connected ? (linkedInAccount.name || 'Connected') : 'Not Connected'}
-                </h3>
-                <button
-                  onClick={() => window.location.href = '/api/auth/linkedin'}
-                  className="text-[11px] text-[#0a66c2] font-bold hover:underline bg-transparent border-none cursor-pointer p-0"
-                >
-                  {linkedInAccount?.connected ? 'Reconnect' : 'Connect Account →'}
-                </button>
-              </div>
-              <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#0a66c2] flex items-center justify-center">
-                <Share2 className="w-5 h-5" />
-              </div>
-            </div>
+            {/* LinkedIn Profile Switcher */}
+            <LinkedInProfileSwitcher 
+              onAccountChange={(accountId) => setLinkedInAccountId(accountId)}
+              currentAccountId={linkedInAccountId}
+            />
 
             {/* Saved Drafts */}
             <div className="bg-white dark:bg-[#161f30] p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
@@ -768,6 +777,7 @@ function DashboardContent() {
       <DraftPostModal
         isOpen={isDraftModalOpen}
         onClose={() => setIsDraftModalOpen(false)}
+        linkedInAccountId={linkedInAccountId}
         initialTitle={editingDraft?.title}
         initialContent={editingDraft?.content}
         onRefresh={() => {
@@ -793,6 +803,7 @@ function DashboardContent() {
           setIsScheduleModalOpen(false);
           setEditingScheduledPost(null);
         }}
+        linkedInAccountId={linkedInAccountId}
         onSuccess={() => {
           const token = localStorage.getItem('token');
           if (token) fetchPosts(token);

@@ -21,7 +21,8 @@ import {
   Plus,
   Shield,
   Star,
-  Edit3
+  Edit3,
+  ExternalLink
 } from 'lucide-react';
 
 const NICHES = ['Tech', 'Career', 'Marketing', 'Sales', 'Leadership', 'Entrepreneurship', 'Finance', 'Healthcare', 'Education', 'Design', 'Other'];
@@ -191,7 +192,7 @@ export default function SettingsPage() {
   const [testing, setTesting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [welcomeMessage, setWelcomeMessage] = useState('');
-  const [activeTab, setActiveTab] = useState<'profile' | 'ai' | 'api' | 'accounts' | 'mcp' | 'knowledge'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'ai' | 'api' | 'accounts' | 'mcp' | 'knowledge' | 'security'>('profile');
   
   // Profile picture state
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -202,6 +203,10 @@ export default function SettingsPage() {
   const [linkedInAccounts, setLinkedInAccounts] = useState<LinkedInAccount[]>([]);
   const [accountLimit, setAccountLimit] = useState<AccountLimit | null>(null);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
+  
+  // GitHub connection state
+  const [githubConnected, setGithubConnected] = useState(false);
+  const [hasPassword, setHasPassword] = useState(true); // Assume true by default
 
   // MCP API Keys state
   interface McpApiKey {
@@ -255,6 +260,12 @@ export default function SettingsPage() {
         avatar: data.avatar || null,
       });
       setAvatar(data.avatar || null);
+      
+      // Check if GitHub is connected
+      setGithubConnected(!!data.githubId || (data.avatar && data.avatar.includes('github')));
+      
+      // Check if user has password (not OAuth-only)
+      setHasPassword(!!data.hasPassword);
     } catch {
       console.error('Failed to fetch profile');
     }
@@ -564,7 +575,7 @@ export default function SettingsPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        setMcpApiKeys(data.keys || []);
+        setMcpApiKeys(data.apiKeys || []);
       }
     } catch (error) {
       console.error('Failed to fetch MCP API keys:', error);
@@ -592,7 +603,7 @@ export default function SettingsPage() {
           'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
-          keyName: newKeyName.trim(),
+          name: newKeyName.trim(),
           expiresInDays: newKeyExpireDays || undefined,
         }),
       });
@@ -692,86 +703,105 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {/* Tabs */}
-        <div className="flex gap-2 mb-6 border-b border-[#74739E]/20 overflow-x-auto scrollbar-hide">
-          <button
-            onClick={() => setActiveTab('profile')}
-            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
-              activeTab === 'profile'
-                ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <User size={18} />
-              <span>Profile</span>
-            </div>
-          </button>
-          <button
-            onClick={() => setActiveTab('accounts')}
-            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
-              activeTab === 'accounts'
-                ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <Linkedin size={18} />
-              <span>LinkedIn Accounts</span>
-            </div>
-          </button>
-          <button
-            onClick={() => setActiveTab('ai')}
-            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
-              activeTab === 'ai'
-                ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <Brain size={18} />
-              <span>AI Preferences</span>
-            </div>
-          </button>
-          <button
-            onClick={() => setActiveTab('api')}
-            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
-              activeTab === 'api'
-                ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <Key size={18} />
-              <span>API Key</span>
-            </div>
-          </button>
-          <button
-            onClick={() => setActiveTab('knowledge')}
-            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
-              activeTab === 'knowledge'
-                ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <Brain size={18} />
-              <span>Knowledge Base</span>
-            </div>
-          </button>
-          <button
-            onClick={() => setActiveTab('mcp')}
-            className={`px-6 py-3 font-medium transition-all whitespace-nowrap ${
-              activeTab === 'mcp'
-                ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <Sparkles size={18} />
-              <span>MCP Keys</span>
-            </div>
-          </button>
+        {/* Tabs - Responsive with scroll indicators */}
+        <div className="relative mb-6">
+          <div className="flex gap-1 border-b border-[#74739E]/20 overflow-x-auto pb-0 scrollbar-thin scrollbar-thumb-[#22AEAF]/20 scrollbar-track-transparent hover:scrollbar-thumb-[#22AEAF]/40">
+            <button
+              onClick={() => setActiveTab('profile')}
+              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
+                activeTab === 'profile'
+                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <User size={16} />
+                <span className="hidden sm:inline">Profile</span>
+              </div>
+            </button>
+            <button
+              onClick={() => setActiveTab('accounts')}
+              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
+                activeTab === 'accounts'
+                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <Linkedin size={16} />
+                <span className="hidden sm:inline">LinkedIn</span>
+              </div>
+            </button>
+            <button
+              onClick={() => setActiveTab('ai')}
+              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
+                activeTab === 'ai'
+                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <Brain size={16} />
+                <span className="hidden sm:inline">AI Prefs</span>
+              </div>
+            </button>
+            <button
+              onClick={() => setActiveTab('api')}
+              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
+                activeTab === 'api'
+                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <Key size={16} />
+                <span className="hidden sm:inline">API Key</span>
+              </div>
+            </button>
+            <button
+              onClick={() => setActiveTab('knowledge')}
+              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
+                activeTab === 'knowledge'
+                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <Brain size={16} />
+                <span className="hidden sm:inline">Knowledge</span>
+              </div>
+            </button>
+            <button
+              onClick={() => setActiveTab('mcp')}
+              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
+                activeTab === 'mcp'
+                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <Sparkles size={16} />
+                <span className="hidden sm:inline">MCP</span>
+              </div>
+            </button>
+            <button
+              onClick={() => setActiveTab('security')}
+              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
+                activeTab === 'security'
+                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
+                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <Shield size={16} />
+                <span className="hidden sm:inline">Security</span>
+              </div>
+            </button>
+          </div>
+          {/* Scroll hint for mobile */}
+          <div className="sm:hidden text-xs text-center text-[#74739E] dark:text-[#9493b8] mt-1 opacity-70">
+            ← Swipe to see more tabs →
+          </div>
         </div>
 
         {/* Profile Tab */}
@@ -1495,11 +1525,20 @@ export default function SettingsPage() {
           <div className="space-y-6">
             {/* Header Section */}
             <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
-              <div className="flex items-center gap-3 mb-6">
-                <Sparkles className="text-[#22AEAF]" size={24} />
-                <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
-                  MCP API Keys
-                </h3>
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-3">
+                  <Sparkles className="text-[#22AEAF]" size={24} />
+                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                    MCP API Keys
+                  </h3>
+                </div>
+                <a
+                  href="/mcp"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-sm font-semibold transition-colors"
+                >
+                  <ExternalLink size={16} />
+                  <span>View MCP Integration Guide</span>
+                </a>
               </div>
 
               <div className="mb-6 p-4 bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-950/20 dark:to-purple-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
@@ -1963,6 +2002,253 @@ export default function SettingsPage() {
                 <div className="flex items-start gap-3">
                   <CheckCircle className="text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" size={18} />
                   <p><strong>Idea Repository:</strong> Never run out of content - AI can expand your saved ideas into full posts</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Security & Authentication Tab */}
+        {activeTab === 'security' && (
+          <div className="space-y-6">
+            {/* Authentication Methods Section */}
+            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+              <div className="flex items-center gap-3 mb-6">
+                <Shield className="text-[#22AEAF]" size={24} />
+                <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                  Authentication Methods
+                </h3>
+              </div>
+
+              <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-6">
+                Configure how you can sign in to your HookedIn account. You can enable multiple authentication methods for added flexibility.
+              </p>
+
+              <div className="space-y-4">
+                {/* Email/Password Auth */}
+                <div className="p-6 border-2 border-[#E8E8F5] dark:border-[#3a3a5a] rounded-lg hover:border-[#22AEAF]/30 transition-all">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3 mb-2">
+                        <Key className="text-[#22AEAF]" size={20} />
+                        <h4 className="font-semibold text-[#2B2B6F] dark:text-white">
+                          Email & Password
+                        </h4>
+                        {hasPassword ? (
+                          <span className="px-2 py-1 text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 rounded">
+                            Active
+                          </span>
+                        ) : (
+                          <span className="px-2 py-1 text-xs font-medium bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300 rounded">
+                            Not Set
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-3">
+                        Sign in using your email address and password. This is the traditional authentication method.
+                      </p>
+                      {hasPassword ? (
+                        <div className="flex items-center gap-2 text-sm">
+                          <CheckCircle className="text-green-500" size={16} />
+                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                            Password authentication enabled
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 text-sm">
+                          <AlertCircle className="text-orange-500" size={16} />
+                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                            You signed up with LinkedIn/GitHub - no password set
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-4 pt-4 border-t border-[#E8E8F5] dark:border-[#3a3a5a]">
+                    {hasPassword ? (
+                      <>
+                        <p className="text-xs text-[#74739E] dark:text-[#9493b8] mb-2">
+                          Need to change your password? Use the forgot password flow to receive a secure reset link via email.
+                        </p>
+                        <Link
+                          href="/forgot-password"
+                          className="text-sm text-[#22AEAF] hover:text-[#1d9899] font-medium"
+                        >
+                          Reset Password via Email →
+                        </Link>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-xs text-[#74739E] dark:text-[#9493b8] mb-2">
+                          You currently use OAuth to login. To enable password login, use the forgot password flow to set a password.
+                        </p>
+                        <Link
+                          href="/forgot-password"
+                          className="inline-flex items-center gap-2 px-4 py-2 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all font-medium text-sm"
+                        >
+                          <Key size={16} />
+                          <span>Set Up Password</span>
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* LinkedIn OAuth */}
+                <div className="p-6 border-2 border-[#E8E8F5] dark:border-[#3a3a5a] rounded-lg hover:border-[#22AEAF]/30 transition-all">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3 mb-2">
+                        <Linkedin className="text-[#0077B5]" size={20} />
+                        <h4 className="font-semibold text-[#2B2B6F] dark:text-white">
+                          Continue with LinkedIn
+                        </h4>
+                        {linkedInAccounts.length > 0 ? (
+                          <span className="px-2 py-1 text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 rounded">
+                            Connected
+                          </span>
+                        ) : (
+                          <span className="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 rounded">
+                            Not Connected
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-3">
+                        Sign in with your LinkedIn account for seamless integration and posting capabilities.
+                      </p>
+                      {linkedInAccounts.length > 0 ? (
+                        <div className="flex items-center gap-2 text-sm">
+                          <CheckCircle className="text-green-500" size={16} />
+                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                            {linkedInAccounts.length} LinkedIn account(s) connected
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 text-sm">
+                          <AlertCircle className="text-orange-500" size={16} />
+                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                            Connect LinkedIn to post directly from HookedIn
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-4 pt-4 border-t border-[#E8E8F5] dark:border-[#3a3a5a]">
+                    {linkedInAccounts.length > 0 ? (
+                      <button
+                        onClick={() => setActiveTab('accounts')}
+                        className="text-sm text-[#22AEAF] hover:text-[#1d9899] font-medium"
+                      >
+                        Manage LinkedIn Accounts →
+                      </button>
+                    ) : (
+                      <a
+                        href="/api/auth/linkedin"
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-[#0077B5] text-white rounded-lg hover:bg-[#006399] transition-all font-medium text-sm"
+                      >
+                        <Linkedin size={18} />
+                        <span>Connect LinkedIn Account</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                {/* GitHub OAuth */}
+                <div className="p-6 border-2 border-[#E8E8F5] dark:border-[#3a3a5a] rounded-lg hover:border-[#22AEAF]/30 transition-all">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3 mb-2">
+                        <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
+                        </svg>
+                        <h4 className="font-semibold text-[#2B2B6F] dark:text-white">
+                          Continue with GitHub
+                        </h4>
+                        {githubConnected ? (
+                          <span className="px-2 py-1 text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 rounded">
+                            Connected
+                          </span>
+                        ) : (
+                          <span className="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 rounded">
+                            Not Connected
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-3">
+                        Sign in with your GitHub account for quick access. Perfect for developers.
+                      </p>
+                      {githubConnected ? (
+                        <div className="flex items-center gap-2 text-sm">
+                          <CheckCircle className="text-green-500" size={16} />
+                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                            GitHub account connected
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 text-sm">
+                          <AlertCircle className="text-orange-500" size={16} />
+                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                            Connect GitHub for alternative login method
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-4 pt-4 border-t border-[#E8E8F5] dark:border-[#3a3a5a]">
+                    {githubConnected ? (
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => {
+                            if (confirm('Are you sure you want to disconnect your GitHub account? You can still use email/password to login.')) {
+                              setMessage({ type: 'error', text: 'GitHub disconnect feature coming soon' });
+                            }
+                          }}
+                          className="text-sm text-red-500 hover:text-red-600 font-medium"
+                        >
+                          Disconnect GitHub
+                        </button>
+                        <span className="text-xs text-[#74739E] dark:text-[#9493b8]">
+                          • Email/password login will still work
+                        </span>
+                      </div>
+                    ) : (
+                      <a
+                        href="/api/auth/github"
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-[#24292e] text-white rounded-lg hover:bg-[#1b1f23] transition-all font-medium text-sm"
+                      >
+                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
+                        </svg>
+                        <span>Connect GitHub Account</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Security Recommendations */}
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 rounded-xl p-6 border border-blue-200 dark:border-blue-800">
+              <h4 className="text-lg font-bold text-blue-900 dark:text-blue-200 mb-4 flex items-center gap-2">
+                <Shield className="text-blue-600 dark:text-blue-400" size={20} />
+                Security Best Practices
+              </h4>
+              <div className="space-y-3 text-sm text-blue-800 dark:text-blue-300">
+                <div className="flex items-start gap-3">
+                  <CheckCircle className="text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" size={18} />
+                  <p><strong>Use strong passwords:</strong> Combine uppercase, lowercase, numbers, and special characters</p>
+                </div>
+                <div className="flex items-start gap-3">
+                  <CheckCircle className="text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" size={18} />
+                  <p><strong>Enable multiple auth methods:</strong> Connect LinkedIn for added security and convenience</p>
+                </div>
+                <div className="flex items-start gap-3">
+                  <CheckCircle className="text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" size={18} />
+                  <p><strong>Keep API keys secure:</strong> Never share your Gemini API keys or MCP keys publicly</p>
+                </div>
+                <div className="flex items-start gap-3">
+                  <CheckCircle className="text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" size={18} />
+                  <p><strong>Regular reviews:</strong> Check your connected accounts and revoke unused API keys</p>
                 </div>
               </div>
             </div>

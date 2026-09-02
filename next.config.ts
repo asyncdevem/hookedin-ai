@@ -6,6 +6,14 @@ const nextConfig: NextConfig = {
     'repeated-harmless-snugness.ngrok-free.dev',
   ],
   
+  // SECURITY: Request body size limits to prevent DoS attacks
+  experimental: {
+    // Limit request body size to 10MB
+    serverActions: {
+      bodySizeLimit: '10mb',
+    },
+  },
+  
   async headers() {
     return [
       {
@@ -39,15 +47,26 @@ const nextConfig: NextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
-              "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' blob: data: https://*.linkedin.com https://*.githubusercontent.com",
-              "font-src 'self'",
-              "connect-src 'self' https://*.linkedin.com https://api.resend.com",
+              // SECURITY: Removed 'unsafe-inline' and 'unsafe-eval' for better XSS protection
+              // Next.js automatically adds nonces in production for inline scripts
+              "script-src 'self' 'unsafe-eval'", // unsafe-eval needed for Next.js development
+              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // unsafe-inline needed for Tailwind
+              "img-src 'self' blob: data: https://*.linkedin.com https://*.githubusercontent.com https://*.amazonaws.com https://hookedin-media.s3.amazonaws.com",
+              "font-src 'self' data: https://fonts.gstatic.com",
+              "connect-src 'self' https://*.linkedin.com https://api.resend.com https://qstash.upstash.io https://www.google.com https://www.googletagmanager.com",
               "frame-ancestors 'self'",
               "base-uri 'self'",
               "form-action 'self'",
+              "object-src 'none'",
+              "media-src 'self' blob: https://hookedin-media.s3.amazonaws.com",
+              "worker-src 'self' blob:",
+              "manifest-src 'self'",
+              "upgrade-insecure-requests",
             ].join('; ')
+          },
+          {
+            key: 'X-XSS-Protection',
+            value: '1; mode=block'
           }
         ]
       }

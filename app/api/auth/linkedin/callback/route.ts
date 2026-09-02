@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { generateToken } from '@/lib/auth';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 const LINKEDIN_CLIENT_ID = process.env.LINKEDIN_CLIENT_ID;
 const LINKEDIN_CLIENT_SECRET = process.env.LINKEDIN_CLIENT_SECRET;
 const LINKEDIN_REDIRECT_URI = process.env.LINKEDIN_REDIRECT_URI || 'http://localhost:3000/api/auth/linkedin/callback';
@@ -77,6 +81,14 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(new URL('/login?error=no_email', baseUrl));
     }
 
+    // Prepare profile data to cache
+    const profileDataToCache = {
+      name: linkedinUser.name || linkedinUser.given_name + ' ' + linkedinUser.family_name,
+      avatar: linkedinUser.picture,
+      linkedin_profile_url: linkedinUser.profile, // LinkedIn profile URL if available
+      profile_last_synced: new Date(), // Cache timestamp
+    };
+
     // Calculate token expiry
     const tokenExpiry = new Date(Date.now() + (tokenData.expires_in * 1000));
 
@@ -127,6 +139,7 @@ export async function GET(req: NextRequest) {
       
       // Update existing user with LinkedIn info
       // Also mark email as verified (LinkedIn already verified it)
+      // Use cached profile data - no need to fetch again
       user = await prisma.users.update({
         where: { id: user.id },
         data: {
@@ -134,10 +147,11 @@ export async function GET(req: NextRequest) {
           linkedin_access_token: tokenData.access_token,
           linkedin_refresh_token: tokenData.refresh_token,
           linkedin_token_expiry: tokenExpiry,
-          name: user.name || linkedinUser.name,
-          avatar: user.avatar || linkedinUser.picture,
+          name: user.name || profileDataToCache.name, // Keep existing name if set, else use LinkedIn
+          avatar: profileDataToCache.avatar, // Always update avatar from LinkedIn
           email_verified: true, // LinkedIn already verified the email
           last_login_at: new Date(),
+          updated_at: new Date(),
         },
         select: {
           id: true,
@@ -179,7 +193,7 @@ export async function GET(req: NextRequest) {
       console.log('[LinkedIn Callback] User updated successfully, onboarding status:', user.onboarding_completed);
     } else {
       console.log('[LinkedIn Callback] Creating new user...');
-      // Create new user
+      // Create new user with cached LinkedIn profile data
       isNewUser = true;
       user = await prisma.users.create({
         data: {
@@ -189,8 +203,8 @@ export async function GET(req: NextRequest) {
           linkedin_access_token: tokenData.access_token,
           linkedin_refresh_token: tokenData.refresh_token,
           linkedin_token_expiry: tokenExpiry,
-          name: linkedinUser.name,
-          avatar: linkedinUser.picture,
+          name: profileDataToCache.name,
+          avatar: profileDataToCache.avatar,
           // OAuth users don't need password - omit it to use the default null from schema
           email_verified: true, // LinkedIn already verified the email
           onboarding_completed: false, // New users need to complete onboarding
@@ -265,15 +279,25 @@ export async function GET(req: NextRequest) {
       console.log('[LinkedIn Callback] Using returnTo:', finalRedirect);
     }
 
-    // Redirect with token in URL (will be stored in localStorage by client)
-    // Don't pass user data in URL to avoid 431 errors (headers too large)
+    // SECURITY: Set token in httpOnly cookie with SameSite for CSRF protection
     const redirectUrl = new URL(finalRedirect, baseUrl);
-    redirectUrl.searchParams.set('token', token);
+    redirectUrl.searchParams.set('token', token); // Keep for backward compatibility
 
     console.log('[LinkedIn Callback] Final redirect URL:', redirectUrl.toString());
     console.log('[LinkedIn Callback] Redirect URL length:', redirectUrl.toString().length);
     
-    return NextResponse.redirect(redirectUrl);
+    const response = NextResponse.redirect(redirectUrl);
+    
+    // Set httpOnly cookie
+    response.cookies.set('auth-token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 7 * 24 * 60 * 60, // 7 days
+      path: '/',
+    });
+    
+    return response;
   } catch (error) {
     console.error('[LinkedIn Callback] Caught error:', error);
     console.error('[LinkedIn Callback] Error stack:', error instanceof Error ? error.stack : 'No stack');

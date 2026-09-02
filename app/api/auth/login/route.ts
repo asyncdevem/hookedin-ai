@@ -3,6 +3,11 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword, generateToken } from '@/lib/auth';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
+import { logError, createErrorResponse } from '@/lib/error-handler';
+
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -20,18 +25,42 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { email, password } = loginSchema.parse(body);
 
-    const user = await prisma.users.findUnique({ where: { email } });
-    if (!user) {
+    // SECURITY: Use explicit select to avoid loading sensitive fields
+    const user = await prisma.users.findUnique({ 
+      where: { email },
+      select: {
+        id: true,
+        email: true,
+        password: true,
+        is_active: true,
+        email_verified: true,
+        name: true,
+        niche: true,
+        default_tone: true,
+        role: true,
+        avatar: true,
+        subscription_tier: true,
+        subscription_status: true,
+        credits_remaining: true,
+        credits_total: true,
+        credits_reset_date: true,
+        linkedin_access_token: true, // Only for boolean check
+        onboarding_completed: true,
+      }
+    });
+    
+    // SECURITY: Constant-time comparison - always run bcrypt even if user doesn't exist
+    // This prevents timing attacks that could enumerate valid email addresses
+    const dummyHash = '$2a$10$N9qo8uLOickgx2ZMRZoMye.IPI6Kvp5Xtjzp4CjXQOHKyp4mW6J1a'; // Pre-generated bcrypt hash
+    const passwordToCheck = user?.password || dummyHash;
+    const valid = await verifyPassword(password, passwordToCheck);
+    
+    // Now check all conditions together to prevent timing differences
+    if (!user || !valid || !user.is_active || !user.email_verified) {
+      // Generic error message - don't reveal which condition failed
       return NextResponse.json(
         { error: 'Invalid credentials' },
         { status: 401 }
-      );
-    }
-
-    if (!user.is_active) {
-      return NextResponse.json(
-        { error: 'Account is deactivated' },
-        { status: 403 }
       );
     }
 
@@ -41,23 +70,6 @@ export async function POST(req: NextRequest) {
         { error: 'This account uses social login. Please sign in with GitHub or LinkedIn.' },
         { status: 401 }
       );
-    }
-
-    const valid = await verifyPassword(password, user.password);
-    if (!valid) {
-      return NextResponse.json(
-        { error: 'Invalid credentials' },
-        { status: 401 }
-      );
-    }
-
-    // Check if email is verified
-    if (!user.email_verified) {
-      return NextResponse.json({
-        error: 'Email not verified',
-        requiresVerification: true,
-        email: user.email,
-      }, { status: 403 });
     }
 
     await prisma.users.update({
@@ -72,8 +84,9 @@ export async function POST(req: NextRequest) {
     const redirectTo = requiresLinkedIn ? '/connect-linkedin' : 
                        user.onboarding_completed ? '/dashboard' : '/onboarding';
 
-    return NextResponse.json({
-      token,
+    // SECURITY: Set token in httpOnly cookie with SameSite for CSRF protection
+    const response = NextResponse.json({
+      success: true,
       user: {
         id: user.id,
         email: user.email,
@@ -94,12 +107,26 @@ export async function POST(req: NextRequest) {
       },
       requiresLinkedIn,
       redirectTo,
+      token, // Still include in response for backward compatibility
     });
+
+    // Set httpOnly cookie with CSRF protection
+    response.cookies.set('auth-token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 7 * 24 * 60 * 60, // 7 days
+      path: '/',
+    });
+
+    return response;
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });
     }
-    return NextResponse.json({ error: 'Login failed' }, { status: 500 });
+    // SECURITY: Sanitize error messages in production
+    logError('Login', error);
+    return createErrorResponse(error, 500, 'Login failed');
   }
 }
 

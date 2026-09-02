@@ -3,6 +3,10 @@ import { verifyToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 /**
  * GET /api/ideas - List user's content ideas
  */

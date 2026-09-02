@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyToken } from '@/lib/auth';
 import { v4 as uuidv4 } from 'uuid';
+import { fileTypeFromBuffer } from 'file-type';
+
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
 
 function getUserIdFromRequest(req: NextRequest): string | null {
   const authHeader = req.headers.get('authorization');
@@ -59,13 +64,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
     }
 
-    // Validate file type
-    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
-    if (!allowedTypes.includes(file.type)) {
+    // Convert file to buffer for magic byte validation
+    const bytes = await file.arrayBuffer();
+    const buffer = Buffer.from(bytes);
+
+    // SECURITY: Validate file type using magic bytes (not just MIME type)
+    const detectedType = await fileTypeFromBuffer(buffer);
+    
+    if (!detectedType) {
       return NextResponse.json(
-        { error: 'Invalid file type. Only JPEG, PNG, WEBP, and GIF are allowed.' },
+        { error: 'Unable to verify file type. File may be corrupted or invalid.' },
         { status: 400 }
       );
+    }
+
+    // Validate file type against whitelist
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(detectedType.mime)) {
+      return NextResponse.json(
+        { error: `Invalid file type detected: ${detectedType.mime}. Only JPEG, PNG, WEBP, and GIF are allowed.` },
+        { status: 400 }
+      );
+    }
+
+    // Warn about MIME type spoofing
+    if (file.type && file.type !== detectedType.mime) {
+      console.warn('[Avatar Upload] ⚠️  MIME type mismatch! Client:', file.type, 'Detected:', detectedType.mime);
     }
 
     // Validate file size (max 5MB)
@@ -77,11 +101,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Convert file to base64 for storage (or upload to cloud storage in production)
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
+    // Convert buffer to base64 for storage (already converted above)
     const base64 = buffer.toString('base64');
-    const dataUrl = `data:${file.type};base64,${base64}`;
+    const dataUrl = `data:${detectedType.mime};base64,${base64}`; // Use detected MIME type
 
     // Use Prisma MCP to update user avatar
     const projectId = process.env.PRISMA_PROJECT_ID || 'proj_cmkjlk14q07ovywflrpozycy7';
@@ -111,7 +133,7 @@ export async function POST(req: NextRequest) {
         user_id: userId,
         action: 'profile_avatar_updated',
         metadata: JSON.stringify({
-          fileType: file.type,
+          fileType: detectedType.mime, // Log actual detected type
           fileSize: file.size,
           timestamp: new Date().toISOString(),
         }),

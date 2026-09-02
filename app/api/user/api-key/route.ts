@@ -5,6 +5,10 @@ import { verifyToken } from '@/lib/auth';
 import { encrypt, decrypt } from '@/lib/encryption';
 import { testApiKey } from '@/lib/ai-generator';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 const apiKeySchema = z.object({
   apiKey: z.string().min(1),
 });

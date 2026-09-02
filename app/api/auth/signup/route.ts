@@ -4,12 +4,24 @@ import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth';
 import { createVerificationToken, sendVerificationEmail } from '@/lib/verification';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
+import { logError, createErrorResponse } from '@/lib/error-handler';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
+// SECURITY: Strong password requirements and input validation
 const signupSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(8),
-  name: z.string().optional(),
-});
+  email: z.string().email('Invalid email format').max(254, 'Email too long'),
+  password: z.string()
+    .min(12, 'Password must be at least 12 characters')
+    .max(128, 'Password too long')
+    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+    .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+    .regex(/[0-9]/, 'Password must contain at least one number')
+    .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character'),
+  name: z.string().min(1, 'Name cannot be empty').max(100, 'Name too long').optional(),
+}).strict(); // Reject unknown fields
 
 export async function POST(req: NextRequest) {
   try {
@@ -60,7 +72,9 @@ export async function POST(req: NextRequest) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });
     }
-    return NextResponse.json({ error: 'Signup failed' }, { status: 500 });
+    // SECURITY: Sanitize error messages in production
+    logError('Signup', error);
+    return createErrorResponse(error, 500, 'Signup failed');
   }
 }
 

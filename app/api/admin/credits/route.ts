@@ -4,6 +4,10 @@ import { addCredits } from '@/lib/credits';
 import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 const addCreditsSchema = z.object({
   userId: z.string(),
   amount: z.number().int().positive(),

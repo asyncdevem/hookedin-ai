@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { generateToken } from '@/lib/auth';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID;
 const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET;
 const GITHUB_REDIRECT_URI = process.env.GITHUB_REDIRECT_URI || 'http://localhost:3000/api/auth/github/callback';
@@ -295,12 +299,23 @@ export async function GET(req: NextRequest) {
     // Redirect with token in URL (will be stored in localStorage by client)
     // Don't pass user data in URL to avoid 431 errors (headers too large)
     const redirectUrl = new URL(finalRedirect, baseUrl);
-    redirectUrl.searchParams.set('token', token);
+    redirectUrl.searchParams.set('token', token); // Keep for backward compatibility
 
     console.log('[GitHub Callback] Final redirect URL:', redirectUrl.toString());
     console.log('[GitHub Callback] Redirect URL length:', redirectUrl.toString().length);
 
-    return NextResponse.redirect(redirectUrl);
+    // SECURITY: Set token in httpOnly cookie with SameSite for CSRF protection
+    const response = NextResponse.redirect(redirectUrl);
+    
+    response.cookies.set('auth-token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 7 * 24 * 60 * 60, // 7 days
+      path: '/',
+    });
+
+    return response;
   } catch (error) {
     console.error('[GitHub Callback] Caught error:', error);
     console.error('[GitHub Callback] Error stack:', error instanceof Error ? error.stack : 'No stack');

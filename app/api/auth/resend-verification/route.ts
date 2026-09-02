@@ -3,6 +3,10 @@ import { z } from 'zod';
 import { resendVerificationEmail } from '@/lib/verification';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 const resendSchema = z.object({
   email: z.string().email(),
 });

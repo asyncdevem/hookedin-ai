@@ -13,6 +13,7 @@ interface Organization {
 interface ScheduleModalProps {
   isOpen: boolean;
   onClose: () => void;
+  linkedInAccountId?: string | null;
   onSuccess?: () => void;
   initialDate?: Date;
   initialContent?: string;
@@ -24,6 +25,7 @@ type CreationMode = 'write' | 'ai';
 export default function ScheduleModal({
   isOpen,
   onClose,
+  linkedInAccountId = null,
   onSuccess,
   initialDate,
   initialContent = '',
@@ -286,6 +288,7 @@ export default function ScheduleModal({
         body: JSON.stringify({
           postContent,
           scheduledFor: scheduledFor.toISOString(),
+          linkedInAccountId: linkedInAccountId,
           // Media fields
           hasMedia: !!mediaFile,
           mediaType: uploadedMediaType || mediaFile?.type,

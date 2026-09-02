@@ -14,6 +14,7 @@ export const RATE_LIMITS = {
   // API endpoints - moderate limits
   generate: { points: 10, duration: 60 },     // 10 AI generations per minute
   schedule: { points: 20, duration: 60 },     // 20 schedule operations per minute
+  upload: { points: 20, duration: 60 },       // 20 uploads per minute
   
   // General API - generous limit
   api: { points: 100, duration: 60 },         // 100 requests per minute

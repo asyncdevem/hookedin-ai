@@ -3,6 +3,10 @@ import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { PRICING_PLANS } from '@/config/pricing';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 // GET - Get current pricing configuration
 export async function GET(req: NextRequest) {
   try {

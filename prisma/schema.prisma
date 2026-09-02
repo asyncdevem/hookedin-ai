@@ -136,21 +136,23 @@ model coupons {
 }
 
 model linkedin_accounts {
-  id            String    @id @default(cuid())
-  user_id       String
-  linkedin_id   String
-  name          String
-  email         String?
-  avatar        String?
-  access_token  String
-  refresh_token String?
-  token_expiry  DateTime? @db.Timestamp(6)
-  is_primary    Boolean   @default(false)
-  is_active     Boolean   @default(true)
-  account_type  String    @default("personal")
-  created_at    DateTime  @default(now()) @db.Timestamp(6)
-  updated_at    DateTime  @default(now()) @updatedAt @db.Timestamp(6)
-  users         users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id              String             @id @default(cuid())
+  user_id         String
+  linkedin_id     String
+  name            String
+  email           String?
+  avatar          String?
+  access_token    String
+  refresh_token   String?
+  token_expiry    DateTime?          @db.Timestamp(6)
+  is_primary      Boolean            @default(false)
+  is_active       Boolean            @default(true)
+  account_type    String             @default("personal")
+  created_at      DateTime           @default(now()) @db.Timestamp(6)
+  updated_at      DateTime           @default(now()) @updatedAt @db.Timestamp(6)
+  users           users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  posts           posts[]
+  scheduled_posts scheduled_posts[]
 
   @@unique([user_id, linkedin_id])
   @@index([user_id])
@@ -229,28 +231,32 @@ model payment_settings {
 
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model posts {
-  id                String   @id
-  user_id           String
-  title             String?
-  raw_content       String
-  formatted_content String
-  post_type         String?
-  tone              String?
-  created_at        DateTime @default(now())
-  updated_at        DateTime
-  has_media         Boolean  @default(false)
-  media_description String?
-  media_thumbnail   String?
-  media_title       String?
-  media_type        String?
-  media_url         String?
-  users             users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  id                  String              @id
+  user_id             String
+  linkedin_account_id String?
+  title               String?
+  raw_content         String
+  formatted_content   String
+  post_type           String?
+  tone                String?
+  created_at          DateTime            @default(now())
+  updated_at          DateTime
+  has_media           Boolean             @default(false)
+  media_description   String?
+  media_thumbnail     String?
+  media_title         String?
+  media_type          String?
+  media_url           String?
+  users               users               @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  linkedin_accounts   linkedin_accounts?  @relation(fields: [linkedin_account_id], references: [id], onDelete: SetNull)
 
   @@index([user_id, created_at(sort: Desc)], map: "idx_posts_user_created")
   @@index([user_id], map: "idx_posts_user_id")
   @@index([user_id, tone], map: "idx_posts_user_tone")
   @@index([user_id, post_type], map: "idx_posts_user_type")
   @@index([user_id, updated_at(sort: Desc)], map: "idx_posts_user_updated")
+  @@index([linkedin_account_id], map: "idx_posts_linkedin_account")
+  @@index([user_id, linkedin_account_id], map: "idx_posts_user_account")
 }
 
 model pricing_config {
@@ -270,27 +276,29 @@ model pricing_config {
 }
 
 model scheduled_posts {
-  id                 String   @id
-  user_id            String
-  post_content       String
-  scheduled_for      DateTime
-  status             String   @default("pending")
-  linkedin_post_id   String?
-  error_message      String?
-  created_at         DateTime @default(now())
-  updated_at         DateTime
-  organization_id    String?
-  organization_name  String?
-  post_as_page       Boolean  @default(false)
-  has_media          Boolean  @default(false)
-  media_description  String?
-  media_thumbnail    String?
-  media_title        String?
-  media_type         String?
-  media_url          String?
-  qstash_message_id  String?  @unique
-  qstash_schedule_id String?
-  users              users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  id                  String              @id
+  user_id             String
+  linkedin_account_id String?
+  post_content        String
+  scheduled_for       DateTime
+  status              String              @default("pending")
+  linkedin_post_id    String?
+  error_message       String?
+  created_at          DateTime            @default(now())
+  updated_at          DateTime
+  organization_id     String?
+  organization_name   String?
+  post_as_page        Boolean             @default(false)
+  has_media           Boolean             @default(false)
+  media_description   String?
+  media_thumbnail     String?
+  media_title         String?
+  media_type          String?
+  media_url           String?
+  qstash_message_id   String?             @unique
+  qstash_schedule_id  String?
+  users               users               @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  linkedin_accounts   linkedin_accounts?  @relation(fields: [linkedin_account_id], references: [id], onDelete: SetNull)
 
   @@index([qstash_message_id])
   @@index([scheduled_for])
@@ -301,6 +309,8 @@ model scheduled_posts {
   @@index([user_id, scheduled_for(sort: Desc)], map: "idx_scheduled_posts_user_scheduled")
   @@index([user_id, status], map: "idx_scheduled_posts_user_status")
   @@index([user_id, updated_at(sort: Desc)], map: "idx_scheduled_posts_user_updated")
+  @@index([linkedin_account_id], map: "idx_scheduled_posts_linkedin_account")
+  @@index([user_id, linkedin_account_id], map: "idx_scheduled_posts_user_account")
 }
 
 model users {

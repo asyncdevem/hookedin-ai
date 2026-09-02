@@ -4,6 +4,10 @@ import { sendEmail, getPasswordResetEmailTemplate } from '@/lib/email';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import crypto from 'crypto';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 /**
  * POST /api/auth/forgot-password
  * Send password reset email with secure token

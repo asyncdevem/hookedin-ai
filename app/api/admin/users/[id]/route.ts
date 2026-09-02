@@ -3,6 +3,15 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyAdmin, logActivity } from '@/lib/admin-auth';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
+// SECURITY: Schema with UUID validation
+const paramsSchema = z.object({
+  id: z.string().uuid('Invalid user ID format'),
+});
+
 const updateUserSchema = z.object({
   isActive: z.boolean().optional(),
   role: z.enum(['user', 'admin']).optional(),
@@ -18,6 +27,16 @@ export async function GET(
   }
 
   const { id } = await params;
+  
+  // SECURITY: Validate UUID format
+  const validation = paramsSchema.safeParse({ id });
+  if (!validation.success) {
+    return NextResponse.json({ 
+      error: 'Invalid user ID format',
+      details: validation.error.issues 
+    }, { status: 400 });
+  }
+  
   const user = await prisma.users.findUnique({
     where: { id },
     select: {
@@ -77,6 +96,16 @@ export async function PATCH(
 
   try {
     const { id } = await params;
+    
+    // SECURITY: Validate UUID format
+    const paramValidation = paramsSchema.safeParse({ id });
+    if (!paramValidation.success) {
+      return NextResponse.json({ 
+        error: 'Invalid user ID format',
+        details: paramValidation.error.issues 
+      }, { status: 400 });
+    }
+    
     const body = await req.json();
     const data = updateUserSchema.parse(body);
 
@@ -112,6 +141,15 @@ export async function DELETE(
   }
 
   const { id } = await params;
+  
+  // SECURITY: Validate UUID format
+  const validation = paramsSchema.safeParse({ id });
+  if (!validation.success) {
+    return NextResponse.json({ 
+      error: 'Invalid user ID format',
+      details: validation.error.issues 
+    }, { status: 400 });
+  }
   
   if (id === adminId) {
     return NextResponse.json({ error: 'Cannot delete yourself' }, { status: 400 });

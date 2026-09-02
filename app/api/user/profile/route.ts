@@ -2,22 +2,28 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
+import { logError, createErrorResponse } from '@/lib/error-handler';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
+// SECURITY: Enhanced input validation with length limits and strict validation
 const updateProfileSchema = z.object({
-  name: z.string().optional(),
-  niche: z.string().optional(),
-  defaultTone: z.string().optional(),
-  personality: z.string().optional(),
-  systemPrompt: z.string().optional(),
-  bio: z.string().optional(),
-  expertise: z.string().optional(),
-  targetAudience: z.string().optional(),
-  writingStyle: z.string().optional(),
-  keyTopics: z.string().optional(),
-  timezone: z.string().optional(),
-  country: z.string().optional(),
+  name: z.string().min(1, 'Name cannot be empty').max(100, 'Name too long').optional(),
+  niche: z.string().max(50, 'Niche too long').optional(),
+  defaultTone: z.enum(['professional', 'conversational', 'bold', 'storytelling']).optional(),
+  personality: z.enum(['thought_leader', 'storyteller', 'educator', 'motivator', 'analyst', 'innovator']).optional(),
+  systemPrompt: z.string().max(2000, 'System prompt too long (max 2000 chars)').optional(),
+  bio: z.string().max(500, 'Bio too long (max 500 chars)').optional(),
+  expertise: z.string().max(200, 'Expertise too long (max 200 chars)').optional(),
+  targetAudience: z.string().max(200, 'Target audience too long (max 200 chars)').optional(),
+  writingStyle: z.string().max(100, 'Writing style too long (max 100 chars)').optional(),
+  keyTopics: z.string().max(500, 'Key topics too long (max 500 chars)').optional(),
+  timezone: z.string().max(50, 'Timezone too long').optional(),
+  country: z.string().max(100, 'Country too long').optional(),
   onboardingCompleted: z.boolean().optional(),
-});
+}).strict(); // Reject unknown fields
 
 function getUserIdFromRequest(req: NextRequest): string | null {
   const authHeader = req.headers.get('authorization');
@@ -52,7 +58,10 @@ export async function GET(req: NextRequest) {
       timezone: true,
       country: true,
       linkedin_id: true,
-      linkedin_access_token: true,
+      github_id: true,
+      // linkedin_access_token: true, // SECURITY: Never expose tokens to client
+      linkedin_access_token: true, // Only for boolean check below
+      password: true, // Only for boolean check below
       email_verified: true,
       onboarding_completed: true,
       avatar: true,
@@ -85,11 +94,13 @@ export async function GET(req: NextRequest) {
     timezone: user.timezone,
     country: user.country,
     linkedinId: user.linkedin_id,
-    linkedinAccessToken: user.linkedin_access_token,
+    githubId: user.github_id,
+    // linkedinAccessToken: user.linkedin_access_token, // SECURITY: Never expose OAuth tokens
     emailVerified: user.email_verified,
     onboardingCompleted: user.onboarding_completed,
     avatar: user.avatar,
     hasLinkedInAuth: !!user.linkedin_access_token,
+    hasPassword: !!user.password,
     subscriptionTier: user.subscription_tier,
     subscriptionStatus: user.subscription_status,
     creditsRemaining: user.credits_remaining || 0,
@@ -169,8 +180,9 @@ export async function PUT(req: NextRequest) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });
     }
-    console.error('Profile update error:', error);
-    return NextResponse.json({ error: 'Update failed' }, { status: 500 });
+    // SECURITY: Sanitize error messages in production
+    logError('Profile update', error);
+    return createErrorResponse(error, 500, 'Update failed');
   }
 }
 

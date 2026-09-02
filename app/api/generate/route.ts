@@ -10,6 +10,10 @@ import { isPaidUser } from '@/lib/subscription';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { checkCredits, deductCredits, getGenerationCost } from '@/lib/credits';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 const generateSchema = z.object({
   topic: z.string().min(1),
   postType: z.enum(['educational', 'story', 'opinion', 'hook-based']),

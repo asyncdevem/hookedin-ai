@@ -5,6 +5,10 @@ import { verifyToken } from '@/lib/auth';
 import { canAccessFeature } from '@/lib/subscription';
 import crypto from 'crypto';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 // Timezone offset map (hours from UTC) - Same as MCP
 const TIMEZONE_OFFSETS: Record<string, number> = {
   'UTC': 0,
@@ -125,6 +129,7 @@ export async function POST(req: NextRequest) {
       postAsPage = false,
       organizationId,
       organizationName,
+      linkedInAccountId,
       hasMedia = false,
       mediaType,
       mediaUrl,
@@ -201,6 +206,7 @@ export async function POST(req: NextRequest) {
       data: {
         id: crypto.randomUUID(), // Generate UUID for id
         user_id: userId,
+        linkedin_account_id: linkedInAccountId || null,
         post_content: postContent,
         scheduled_for: scheduledDate,
         post_as_page: false, // Personal only

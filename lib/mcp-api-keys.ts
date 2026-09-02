@@ -126,7 +126,10 @@ export async function authenticateApiKey(key: string): Promise<string | null> {
 export async function listUserApiKeys(userId: string) {
   const keys = await prisma.mcp_api_keys.findMany({
     where: { user_id: userId },
-    orderBy: { created_at: 'desc' },
+    orderBy: [
+      { is_active: 'desc' }, // Active keys first
+      { created_at: 'desc' } // Then by creation date
+    ],
     select: {
       id: true,
       key_name: true,
@@ -135,6 +138,7 @@ export async function listUserApiKeys(userId: string) {
       expires_at: true,
       is_active: true,
       created_at: true,
+      updated_at: true,
     },
   });
   

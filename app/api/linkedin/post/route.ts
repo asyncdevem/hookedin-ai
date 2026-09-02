@@ -5,6 +5,10 @@ import { isPaidUser } from '@/lib/subscription';
 import { buildLinkedInShareContent } from '@/lib/linkedin-media';
 import crypto from 'crypto';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
 /**
  * Post immediately to LinkedIn (Post Now feature)
  * Supports text posts and media (images, videos, documents, articles)

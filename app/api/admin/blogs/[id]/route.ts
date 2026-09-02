@@ -3,6 +3,15 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyAdmin, logActivity } from '@/lib/admin-auth';
 
+// Force dynamic rendering - prevent build-time execution
+export const dynamic = 'force-dynamic';
+
+
+// SECURITY: Schema with UUID validation
+const paramsSchema = z.object({
+  id: z.string().uuid('Invalid blog ID format'),
+});
+
 const updateBlogSchema = z.object({
   title: z.string().optional(),
   slug: z.string().optional(),
@@ -22,6 +31,16 @@ export async function GET(
   }
 
   const { id } = await params;
+  
+  // SECURITY: Validate UUID format
+  const validation = paramsSchema.safeParse({ id });
+  if (!validation.success) {
+    return NextResponse.json({ 
+      error: 'Invalid blog ID format',
+      details: validation.error.issues 
+    }, { status: 400 });
+  }
+  
   const blog = await prisma.blogs.findUnique({
     where: { id },
     select: {
@@ -61,6 +80,16 @@ export async function PATCH(
 
   try {
     const { id } = await params;
+    
+    // SECURITY: Validate UUID format
+    const paramValidation = paramsSchema.safeParse({ id });
+    if (!paramValidation.success) {
+      return NextResponse.json({ 
+        error: 'Invalid blog ID format',
+        details: paramValidation.error.issues 
+      }, { status: 400 });
+    }
+    
     const formData = await req.formData();
     
     const data = updateBlogSchema.parse({
@@ -123,6 +152,16 @@ export async function DELETE(
   }
 
   const { id } = await params;
+  
+  // SECURITY: Validate UUID format
+  const validation = paramsSchema.safeParse({ id });
+  if (!validation.success) {
+    return NextResponse.json({ 
+      error: 'Invalid blog ID format',
+      details: validation.error.issues 
+    }, { status: 400 });
+  }
+  
   await prisma.blogs.delete({ where: { id } });
   await logActivity(adminId, 'delete_blog', { blogId: id }, req);
 
