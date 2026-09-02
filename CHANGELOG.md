@@ -1,6 +1,42 @@
 # Changelog
 
-## [Unreleased] - 2026-08-27
+## [Unreleased] - 2026-09-03
+
+### 🐛 Bug Fixes
+
+#### Multi-Account LinkedIn Integration
+- **Fixed LinkedIn account switching bug** where posts didn't update when switching between accounts
+- **Fixed "All Profiles" filter** to show ALL posts from all accounts (not just NULL posts)
+- **Fixed avatar fetching during OAuth reconnect** - now updates profile data (name, email, avatar) not just tokens
+- **Fixed CSP policy blocking LinkedIn avatars** - added `https://*.licdn.com` to allowed image sources
+- **Migrated existing NULL posts** to primary account for proper filtering
+
+#### Database Updates
+- Updated 3 existing posts (1 draft, 2 scheduled) to assign to primary LinkedIn account
+- Posts now properly filter by `linkedin_account_id` for accurate account-specific views
+
+#### Technical Details
+- **File Modified**: `app/api/posts/route.ts` - Changed "All Profiles" filter logic
+- **File Modified**: `app/api/auth/linkedin/callback/route.ts` - Added profile data update during reconnect
+- **File Modified**: `next.config.ts` - Added `https://*.licdn.com` to CSP `img-src` directive
+- **File Modified**: `components/LinkedInProfileSwitcher.tsx` - Removed auto-selection of primary account on load
+- **Database Query**: Assigned NULL posts to primary account via Prisma MCP
+
+### 🔧 Changed
+
+#### Post Filtering Logic
+- **Before**: "All Profiles" showed only posts with `linkedin_account_id = NULL`
+- **After**: "All Profiles" shows ALL posts from ALL connected accounts
+- **Specific Account**: Shows posts only for that account
+- **Default View**: Starts with "All Profiles" selected (no auto-selection)
+
+### 📚 Documentation
+- Added troubleshooting guide for LinkedIn avatar loading issues
+- Documented CSP configuration for LinkedIn CDN domains
+
+---
+
+## [Previous] - 2026-08-27
 
 ### 🗑️ Removed
 
