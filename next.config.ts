@@ -62,7 +62,7 @@ const nextConfig: NextConfig = {
               : [
                   // Production: Stricter CSP with nonce support
                   "default-src 'self'",
-                  "script-src 'self' 'unsafe-eval' https://va.vercel-scripts.com", // Next.js requires unsafe-eval, Vercel Analytics
+                  "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://va.vercel-scripts.com", // Next.js requires unsafe-eval and unsafe-inline, Vercel Analytics
                   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // Tailwind requires unsafe-inline
                   "img-src 'self' blob: data: https://*.linkedin.com https://*.licdn.com https://*.githubusercontent.com https://*.amazonaws.com https://hookedin-media.s3.amazonaws.com",
                   "font-src 'self' data: https://fonts.gstatic.com",
