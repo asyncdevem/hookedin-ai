@@ -9,6 +9,7 @@
 - **Fixed "All Profiles" filter** to show ALL posts from all accounts (not just NULL posts)
 - **Fixed avatar fetching during OAuth reconnect** - now updates profile data (name, email, avatar) not just tokens
 - **Fixed CSP policy blocking LinkedIn avatars** - added `https://*.licdn.com` to allowed image sources
+- **Fixed CSP blocking inline scripts in production** - added `'unsafe-inline'` to `script-src` for Next.js compatibility
 - **Migrated existing NULL posts** to primary account for proper filtering
 
 #### Database Updates
