@@ -77,9 +77,9 @@ export default function Sidebar() {
       activeColor: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40'
     },
     {
-      href: '/media',
+      href: '/templates',
       icon: ImageIcon,
-      label: 'Media',
+      label: 'Templates',
       color: 'text-pink-600 dark:text-pink-400',
       activeColor: 'text-pink-600 bg-pink-50 dark:bg-pink-950/40'
     },

@@ -282,22 +282,42 @@ export async function schedulePost(
       throw new MCPSecurityError('Cannot schedule posts in the past');
     }
 
-    // Verify account ownership if specified
+    // Verify account ownership if specified, or default to primary account
     let organizationName: string | null = null;
+    let linkedInAccountId: string | null = null;
+    
     if (data.accountId) {
+      // Use specified account
       const account = await prisma.linkedin_accounts.findFirst({
         where: {
           id: data.accountId,
           user_id: validatedUserId,
           is_active: true,
         },
-        select: { name: true },
+        select: { id: true, name: true },
       });
 
       if (!account) {
         throw new MCPSecurityError('LinkedIn account not found or access denied');
       }
       organizationName = account.name;
+      linkedInAccountId = account.id;
+    } else {
+      // Default to primary account if no accountId specified
+      const primaryAccount = await prisma.linkedin_accounts.findFirst({
+        where: {
+          user_id: validatedUserId,
+          is_active: true,
+          is_primary: true,
+        },
+        select: { id: true, name: true },
+      });
+
+      if (primaryAccount) {
+        organizationName = primaryAccount.name;
+        linkedInAccountId = primaryAccount.id;
+      }
+      // If no primary account, linkedInAccountId stays null (legacy behavior)
     }
 
     // Create scheduled post
@@ -305,6 +325,7 @@ export async function schedulePost(
       data: {
         id: crypto.randomUUID(),
         user_id: validatedUserId,
+        linkedin_account_id: linkedInAccountId,
         post_content: sanitizedContent,
         scheduled_for: scheduledFor,
         status: 'pending',

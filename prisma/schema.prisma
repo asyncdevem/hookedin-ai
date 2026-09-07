@@ -249,6 +249,7 @@ model posts {
   media_url           String?
   users               users               @relation(fields: [user_id], references: [id], onDelete: Cascade)
   linkedin_accounts   linkedin_accounts?  @relation(fields: [linkedin_account_id], references: [id], onDelete: SetNull)
+  og_assets           og_assets[]
 
   @@index([user_id, created_at(sort: Desc)], map: "idx_posts_user_created")
   @@index([user_id], map: "idx_posts_user_id")
@@ -299,6 +300,7 @@ model scheduled_posts {
   qstash_schedule_id  String?
   users               users               @relation(fields: [user_id], references: [id], onDelete: Cascade)
   linkedin_accounts   linkedin_accounts?  @relation(fields: [linkedin_account_id], references: [id], onDelete: SetNull)
+  og_assets           og_assets[]
 
   @@index([qstash_message_id])
   @@index([scheduled_for])
@@ -380,6 +382,7 @@ model users {
   scheduled_posts                                  scheduled_posts[]
   users                                            users?                   @relation("usersTousers", fields: [trial_granted_by], references: [id])
   other_users                                      users[]                  @relation("usersTousers")
+  og_assets                                        og_assets[]
 
   @@index([credits_reset_date])
   @@index([subscription_tier])
@@ -420,4 +423,29 @@ model linkedin_account_limits {
   updated_at   DateTime @default(now()) @db.Timestamp(6)
 
   @@index([tier], map: "idx_linkedin_limits_tier")
+}
+
+model og_assets {
+  id                String             @id
+  post_id           String?
+  scheduled_post_id String?
+  user_id           String
+  design_json       String
+  template_type     String
+  image_url         String
+  file_size         Int
+  width             Int                @default(1200)
+  height            Int                @default(1200)
+  status            String             @default("ready")
+  attached          Boolean            @default(false)
+  created_at        DateTime           @default(now()) @db.Timestamp(6)
+  updated_at        DateTime           @default(now()) @updatedAt @db.Timestamp(6)
+  users             users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  posts             posts?             @relation(fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  scheduled_posts   scheduled_posts?   @relation(fields: [scheduled_post_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "idx_og_assets_user_id")
+  @@index([post_id], map: "idx_og_assets_post_id")
+  @@index([scheduled_post_id], map: "idx_og_assets_scheduled_post_id")
+  @@index([user_id, created_at(sort: Desc)], map: "idx_og_assets_user_created")
 }

@@ -29,6 +29,7 @@ const publicPaths = [
   '/api/mcp', // MCP server endpoint - uses API key authentication
   '/api/pricing', // Public pricing information
   '/api/webhooks/qstash', // QStash webhook - uses signature verification
+  '/api/og-assets/generate', // Image generation endpoint - called internally by /api/og-assets/create
 ];
 
 // Cron endpoints (protected by QStash signature verification in route)

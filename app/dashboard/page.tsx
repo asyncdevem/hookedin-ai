@@ -7,6 +7,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import DraftPostModal from '@/components/DraftPostModal';
 import ScheduleModal from '@/components/ScheduleModal';
 import DeletePostModal from '@/components/DeletePostModal';
+import OGAssetModal from '@/components/OGAssetModal';
 import { 
   Sparkles, 
   Type, 
@@ -21,7 +22,8 @@ import {
   Search,
   CheckCircle2,
   Calendar,
-  Edit3
+  Edit3,
+  ImagePlus
 } from 'lucide-react';
 
 import LinkedInProfileSwitcher from '@/components/LinkedInProfileSwitcher';
@@ -34,6 +36,7 @@ interface Post {
   postType?: string;
   tone?: string;
   hasMedia?: boolean;
+  mediaUrl?: string;
   linkedInAccountId?: string | null;
   createdAt: string;
   source?: 'draft' | 'scheduled';
@@ -71,6 +74,10 @@ function DashboardContent() {
   // Schedule modal for editing scheduled posts
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [editingScheduledPost, setEditingScheduledPost] = useState<{ id: string; content: string; scheduledFor: Date } | null>(null);
+
+  // OG Asset modal
+  const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
+  const [assetPost, setAssetPost] = useState<{ id: string; content: string; type: 'draft' | 'scheduled' } | null>(null);
 
   const [linkedInAccountId, setLinkedInAccountId] = useState<string | null>(null);
   const [linkedInAccount, setLinkedInAccount] = useState<{
@@ -369,6 +376,15 @@ function DashboardContent() {
     setPublishingId(post.id);
     const token = localStorage.getItem('token');
     try {
+      // Check if post has attached media (OG asset or other media)
+      let mediaPayload = null;
+      if (post.hasMedia) {
+        mediaPayload = {
+          type: 'image',
+          url: post.mediaUrl || '',
+        };
+      }
+
       const res = await fetch('/api/linkedin/post', {
         method: 'POST',
         headers: {
@@ -378,6 +394,7 @@ function DashboardContent() {
         body: JSON.stringify({
           content: post.formattedContent,
           visibility: 'PUBLIC',
+          media: mediaPayload,
         }),
       });
 
@@ -641,6 +658,20 @@ function DashboardContent() {
                         >
                           {copiedId === post.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                         </button>
+                        <button
+                          onClick={() => {
+                            setAssetPost({
+                              id: post.id,
+                              content: post.formattedContent,
+                              type: post.source === 'scheduled' ? 'scheduled' : 'draft',
+                            });
+                            setIsAssetModalOpen(true);
+                          }}
+                          className="p-1.5 rounded-md hover:bg-gradient-to-br hover:from-purple-50 hover:to-pink-50 dark:hover:from-purple-950/30 dark:hover:to-pink-950/30 text-slate-500 hover:text-purple-600 text-xs transition-colors"
+                          title="Generate Visual Asset"
+                        >
+                          <ImagePlus className="w-3.5 h-3.5" />
+                        </button>
                         <Link
                           href={`/format?content=${encodeURIComponent(post.formattedContent)}&topic=${encodeURIComponent(post.title || '')}`}
                           className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 text-xs transition-colors"
@@ -830,6 +861,26 @@ function DashboardContent() {
           onDelete={handleDeletePostedPost}
           postContent={postToDeleteScheduled.formattedContent}
           linkedinPostId={postToDeleteScheduled.linkedinPostId}
+        />
+      )}
+
+      {/* OG Asset Modal */}
+      {isAssetModalOpen && assetPost && (
+        <OGAssetModal
+          isOpen={isAssetModalOpen}
+          onClose={() => {
+            setIsAssetModalOpen(false);
+            setAssetPost(null);
+          }}
+          postId={assetPost.id}
+          postContent={assetPost.content}
+          postType={assetPost.type}
+          onAssetAttached={() => {
+            const token = localStorage.getItem('token');
+            if (token) {
+              fetchPosts(token);
+            }
+          }}
         />
       )}
 
