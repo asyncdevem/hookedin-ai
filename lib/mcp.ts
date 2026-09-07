@@ -618,18 +618,70 @@ export async function handleMCPToolCall(
           };
         }
 
+        // Check user subscription for saving drafts (same as UI)
+        const user = await prisma.users.findUnique({
+          where: { id: userId },
+          select: {
+            subscription_tier: true,
+            subscription_status: true,
+            subscription_ends_at: true,
+          },
+        });
+
+        if (!user) {
+          return {
+            content: [{ type: 'text', text: 'Error: User not found.' }],
+            isError: true,
+          };
+        }
+
+        // Import isPaidUser function at the top of the file if not already imported
+        const { isPaidUser } = await import('@/lib/subscription');
+        
+        const hasPaidSubscription = isPaidUser(
+          user.subscription_tier,
+          user.subscription_status,
+          user.subscription_ends_at
+        );
+
+        if (!hasPaidSubscription) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify(
+                  {
+                    error: 'Saving drafts requires a Pro subscription',
+                    upgradeUrl: '/upgrade',
+                    feature: 'saveDrafts',
+                  },
+                  null,
+                  2
+                ),
+              },
+            ],
+            isError: true,
+          };
+        }
+
+        // Create the post with proper fields (matching UI)
         const post = await prisma.posts.create({
           data: {
             id: crypto.randomUUID(),
             user_id: userId,
+            linkedin_account_id: null, // MCP drafts are not tied to a specific LinkedIn account
             title: title.slice(0, 100),
             raw_content: content,
             formatted_content: content,
-            post_type: 'mcp_created',
-            tone: 'custom',
+            post_type: null, // Allow null like UI (optional field)
+            tone: null, // Allow null like UI (optional field)
             updated_at: new Date(),
           },
         });
+
+        // Log activity (same as UI)
+        const { logActivity } = await import('@/lib/admin-auth');
+        await logActivity(userId, 'save_post', { postId: post.id, source: 'mcp' });
 
         return {
           content: [
