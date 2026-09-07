@@ -422,7 +422,7 @@ function DashboardContent() {
     if (filterTab === 'draft') {
       return matchesSearch && p.source === 'draft';
     } else if (filterTab === 'scheduled') {
-      return matchesSearch && p.source === 'scheduled' && p.status === 'pending';
+      return matchesSearch && p.source === 'scheduled';
     } else if (filterTab === 'posted') {
       return matchesSearch && p.source === 'scheduled' && p.status === 'posted';
     }
@@ -539,7 +539,7 @@ function DashboardContent() {
                     : 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
                 }`}
               >
-                Scheduled ({posts.filter(p => p.source === 'scheduled' && p.status === 'pending').length})
+                Scheduled ({posts.filter(p => p.source === 'scheduled').length})
               </button>
               <button
                 onClick={() => setFilterTab('posted')}
