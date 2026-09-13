@@ -47,6 +47,7 @@ function LoginForm() {
       try {
         localStorage.setItem('token', token);
         // Fetch user profile then redirect
+        // All users (including admins) go to dashboard - admins can access /admin via navigation
         fetchUserProfile(token).then(() => {
           console.log('[Login Page] Profile fetched, redirecting to dashboard...');
           router.push('/dashboard');
@@ -84,6 +85,9 @@ function LoginForm() {
           emailVerified: data.emailVerified,
           onboardingCompleted: data.onboardingCompleted,
         }));
+        
+        // Return the user data so we can determine redirect
+        return data;
       }
     } catch (error) {
       console.error('Failed to fetch user profile:', error);

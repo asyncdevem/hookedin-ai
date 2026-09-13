@@ -284,8 +284,11 @@ export async function GET(req: NextRequest) {
     console.log('[GitHub Callback] Determining redirect...');
     console.log('[GitHub Callback] isNewUser:', isNewUser);
     console.log('[GitHub Callback] user.onboarding_completed:', user.onboarding_completed);
+    console.log('[GitHub Callback] user.role:', user.role);
     console.log('[GitHub Callback] returnTo:', returnTo);
 
+    // All users (including admins) follow the same flow
+    // Admins can access /admin via navigation after login
     if (isNewUser || !user.onboarding_completed) {
       finalRedirect = '/onboarding';
       console.log('[GitHub Callback] Redirecting to onboarding (new user or incomplete onboarding)');

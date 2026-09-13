@@ -27,6 +27,7 @@ export default function Sidebar() {
   const [credits, setCredits] = useState<number | null>(null);
   const [userName, setUserName] = useState<string>('');
   const [userAvatar, setUserAvatar] = useState<string>('');
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
 
   useEffect(() => {
     const userStr = localStorage.getItem('user');
@@ -36,6 +37,7 @@ export default function Sidebar() {
         setCredits(user.creditsRemaining ?? null);
         setUserName(user.name || user.email || 'User');
         setUserAvatar(user.avatar || '');
+        setIsAdmin(user.role === 'admin');
       } catch (e) {
         console.error('Error parsing user:', e);
       }
@@ -231,25 +233,56 @@ export default function Sidebar() {
         {/* Sidebar Footer - User Profile */}
         <div className="border-t border-slate-200 dark:border-slate-800 p-4">
           {isCollapsed ? (
-            <Link
-              href="/settings"
-              className="flex items-center justify-center p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title="Settings"
-            >
-              {userAvatar ? (
-                <img
-                  src={userAvatar}
-                  alt={userName}
-                  className="w-9 h-9 rounded-full object-cover ring-2 ring-slate-200 dark:ring-slate-700"
-                />
-              ) : (
-                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#0a66c2] to-blue-700 text-white flex items-center justify-center text-sm font-bold ring-2 ring-slate-200 dark:ring-slate-700">
-                  {userName.charAt(0).toUpperCase()}
-                </div>
+            <>
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="flex items-center justify-center p-2.5 rounded-xl hover:bg-gradient-to-br hover:from-purple-100 hover:to-blue-100 dark:hover:from-purple-950/50 dark:hover:to-blue-950/50 transition-all mb-2 group"
+                  title="Admin Panel"
+                >
+                  <svg className="w-5 h-5 text-purple-600 dark:text-purple-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                  </svg>
+                </Link>
               )}
-            </Link>
+              <Link
+                href="/settings"
+                className="flex items-center justify-center p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                title="Settings"
+              >
+                {userAvatar ? (
+                  <img
+                    src={userAvatar}
+                    alt={userName}
+                    className="w-9 h-9 rounded-full object-cover ring-2 ring-slate-200 dark:ring-slate-700"
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#0a66c2] to-blue-700 text-white flex items-center justify-center text-sm font-bold ring-2 ring-slate-200 dark:ring-slate-700">
+                    {userName.charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </Link>
+            </>
           ) : (
             <div className="space-y-2">
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gradient-to-br hover:from-purple-50 hover:to-blue-50 dark:hover:from-purple-950/30 dark:hover:to-blue-950/30 transition-all group border border-purple-200 dark:border-purple-800/40"
+                >
+                  <svg className="w-5 h-5 text-purple-600 dark:text-purple-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                  </svg>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-purple-700 dark:text-purple-400">
+                      Admin Panel
+                    </p>
+                    <p className="text-xs text-purple-600 dark:text-purple-500">
+                      Manage platform
+                    </p>
+                  </div>
+                </Link>
+              )}
               <Link
                 href="/settings"
                 className="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 transition-all group"

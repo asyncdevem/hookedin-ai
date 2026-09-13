@@ -46,6 +46,7 @@ export async function GET(req: NextRequest) {
       id: true,
       email: true,
       name: true,
+      role: true, // Add role field
       niche: true,
       default_tone: true,
       personality: true,
@@ -82,6 +83,7 @@ export async function GET(req: NextRequest) {
     id: user.id,
     email: user.email,
     name: user.name,
+    role: user.role, // Add role to response
     niche: user.niche,
     defaultTone: user.default_tone,
     personality: user.personality,

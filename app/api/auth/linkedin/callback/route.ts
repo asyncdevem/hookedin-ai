@@ -523,8 +523,11 @@ export async function GET(req: NextRequest) {
     console.log('[LinkedIn Callback] Determining redirect...');
     console.log('[LinkedIn Callback] isNewUser:', isNewUser);
     console.log('[LinkedIn Callback] user.onboarding_completed:', user.onboarding_completed);
+    console.log('[LinkedIn Callback] user.role:', user.role);
     console.log('[LinkedIn Callback] returnTo:', returnTo);
     
+    // All users (including admins) follow the same flow
+    // Admins can access /admin via navigation after login
     if (isNewUser || !user.onboarding_completed) {
       finalRedirect = '/onboarding';
       console.log('[LinkedIn Callback] Redirecting to onboarding (new user or incomplete onboarding)');

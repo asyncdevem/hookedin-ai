@@ -81,8 +81,15 @@ export async function POST(req: NextRequest) {
 
     // Check if LinkedIn is connected
     const requiresLinkedIn = !user.linkedin_access_token;
-    const redirectTo = requiresLinkedIn ? '/connect-linkedin' : 
-                       user.onboarding_completed ? '/dashboard' : '/onboarding';
+    
+    // Determine redirect based on user status
+    // Admins go to dashboard by default (they can access /admin anytime via navigation)
+    let redirectTo = '/dashboard';
+    if (requiresLinkedIn) {
+      redirectTo = '/connect-linkedin';
+    } else if (!user.onboarding_completed) {
+      redirectTo = '/onboarding';
+    }
 
     // SECURITY: Set token in httpOnly cookie with SameSite for CSRF protection
     const response = NextResponse.json({
