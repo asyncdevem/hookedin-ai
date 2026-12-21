@@ -35,31 +35,31 @@ export default async function BlogPage() {
     <>
       <Header />
       
-      <div className="min-h-screen bg-white dark:bg-[#1a1a2e]">
+      <div className="min-h-screen bg-white dark:bg-[#0b0f17]">
         <section className="pt-32 pb-20 px-6">
           <div className="max-w-7xl mx-auto">
             <div className="text-center mb-16">
-              <h1 className="text-5xl md:text-6xl font-bold tracking-tight mb-6 text-[#2B2B6F] dark:text-white">
+              <h1 className="text-5xl md:text-6xl font-bold tracking-tight mb-6 text-[#0f172a] dark:text-white">
                 Blog
               </h1>
-              <p className="text-xl text-[#74739E] dark:text-[#9493b8] max-w-2xl mx-auto">
+              <p className="text-xl text-[#64748b] dark:text-[#94a3b8] max-w-2xl mx-auto">
                 Tips, insights, and best practices for creating engaging LinkedIn content
               </p>
             </div>
 
             {blogs.length === 0 ? (
               <div className="text-center py-12">
-                <p className="text-[#74739E] dark:text-[#9493b8] text-lg">
+                <p className="text-[#64748b] dark:text-[#94a3b8] text-lg">
                   No blog posts yet. Check back soon!
                 </p>
               </div>
             ) : (
               <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-                {blogs.map((blog: any) => (
+                {blogs.map((blog) => (
                   <Link
                     key={blog.id}
                     href={`/blog/${blog.slug}`}
-                    className="group bg-[#F8F9FA] dark:bg-[#252540] rounded-2xl overflow-hidden border border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all hover:shadow-xl hover:-translate-y-1"
+                    className="group bg-[#ffffff] dark:bg-[#161f30] rounded-2xl overflow-hidden border border-[#64748b]/20 hover:border-[#0a66c2]/50 transition-all hover:shadow-xl hover:-translate-y-1"
                   >
                     {blog.image_type && (
                       <div className="aspect-video overflow-hidden">
@@ -71,13 +71,13 @@ export default async function BlogPage() {
                       </div>
                     )}
                     <div className="p-6">
-                      <h2 className="text-2xl font-bold text-[#2B2B6F] dark:text-white mb-3 group-hover:text-[#22AEAF] transition-colors">
+                      <h2 className="text-2xl font-bold text-[#0f172a] dark:text-white mb-3 group-hover:text-[#0a66c2] transition-colors">
                         {blog.title}
                       </h2>
-                      <p className="text-[#74739E] dark:text-[#9493b8] mb-4 line-clamp-3">
+                      <p className="text-[#64748b] dark:text-[#94a3b8] mb-4 line-clamp-3">
                         {blog.excerpt}
                       </p>
-                      <div className="flex items-center gap-4 text-sm text-[#74739E] dark:text-[#9493b8]">
+                      <div className="flex items-center gap-4 text-sm text-[#64748b] dark:text-[#94a3b8]">
                         <div className="flex items-center gap-1">
                           <User className="w-4 h-4" />
                           <span>{blog.users.name || blog.users.email.split('@')[0]}</span>

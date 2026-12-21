@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
+import { normalizePeriod, normalizeTier } from '@/lib/billing';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
@@ -27,8 +28,16 @@ export async function POST(req: NextRequest) {
     const transactionId = formData.get('transactionId') as string || null;
     const notes = formData.get('notes') as string || null;
     const proofImage = formData.get('proofImage') as File;
+    const planTier = normalizeTier(formData.get('planTier') as string | null);
+    const billingPeriod = normalizePeriod(formData.get('billingPeriod') as string | null);
 
     // Validation
+    if (!planTier) {
+      return NextResponse.json({ error: 'Choose the plan you paid for' }, { status: 400 });
+    }
+    if (!billingPeriod) {
+      return NextResponse.json({ error: 'Choose a billing period' }, { status: 400 });
+    }
     if (!amount || amount <= 0) {
       return NextResponse.json({ error: 'Valid amount is required' }, { status: 400 });
     }
@@ -72,6 +81,8 @@ export async function POST(req: NextRequest) {
         payment_method: paymentMethod,
         transaction_id: transactionId,
         notes,
+        plan_tier: planTier,
+        billing_period: billingPeriod,
         proof_image: buffer,
         image_type: proofImage.type,
         status: 'pending',
@@ -119,6 +130,8 @@ export async function GET(req: NextRequest) {
         notes: true,
         status: true,
         admin_comment: true,
+        plan_tier: true,
+        billing_period: true,
         reviewed_at: true,
         created_at: true,
       },

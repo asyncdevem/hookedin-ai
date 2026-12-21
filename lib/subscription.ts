@@ -26,14 +26,18 @@ export function isPaidUser(
 ): boolean {
   // Free tier is never paid
   if (tier === 'free') return false;
-  
+
+  const expired = !!endsAt && new Date(endsAt) < new Date();
+
+  // A cancelled plan keeps access until the end of the period already paid for.
+  if (status === 'canceled' || status === 'cancelled') {
+    return !!endsAt && !expired;
+  }
+
   // Check if subscription is active or on trial
   if (status !== 'active' && status !== 'trial') return false;
-  
-  // Check if subscription hasn't expired
-  if (endsAt && new Date(endsAt) < new Date()) return false;
-  
-  return true;
+
+  return !expired;
 }
 
 /**

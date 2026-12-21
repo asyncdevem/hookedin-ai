@@ -13,8 +13,8 @@ import {
   tdClass,
   trClass,
   cx,
-} from '@/components/admin/ui';
-import { useAdminFeedback } from '@/components/admin/feedback';
+} from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import { adminFetch, errorMessage, formatDate } from '@/lib/admin-client';
 
 interface PricingRow {
@@ -30,7 +30,7 @@ interface PricingRow {
 }
 
 export default function PricingManagementPage() {
-  const { toast, confirm } = useAdminFeedback();
+  const { toast, confirm } = useFeedback();
   const [saved, setSaved] = useState<PricingRow[]>([]);
   const [draft, setDraft] = useState<PricingRow[]>([]);
   const [loading, setLoading] = useState(true);

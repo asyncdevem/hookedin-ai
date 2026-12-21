@@ -1,8 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { Plus, Trash2, PenSquare, CalendarDays, Search } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
+import { Modal, Notice, Field, Tabs, buttonClass, inputClass, textareaClass, cx } from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 
 interface ContentIdea {
   id: string;
@@ -17,323 +20,334 @@ interface ContentIdea {
   updated_at: string;
 }
 
+type PriorityFilter = 'all' | 'high' | 'medium' | 'low';
+
+const PRIORITY_STYLE: Record<string, string> = {
+  high: 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300',
+  medium: 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
+  low: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+};
+
+const EMPTY_FORM = { topic: '', notes: '', tags: '', priority: 'medium', scheduledFor: '' };
+
 export default function IdeasPage() {
   const router = useRouter();
+  const { toast, confirm } = useFeedback();
   const [ideas, setIdeas] = useState<ContentIdea[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [showForm, setShowForm] = useState(false);
-  const [formData, setFormData] = useState({
-    topic: '',
-    notes: '',
-    tags: '',
-    priority: 'medium',
-    scheduledFor: '',
-  });
-
-  useEffect(() => {
-    fetchIdeas();
-  }, []);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [filter, setFilter] = useState<PriorityFilter>('all');
+  const [query, setQuery] = useState('');
 
   const fetchIdeas = async () => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      router.push('/login');
+      return;
+    }
+    setLoading(true);
+    setLoadError(false);
     try {
-      const token = localStorage.getItem('token');
-      if (!token) {
+      const response = await fetch('/api/ideas', { headers: { Authorization: `Bearer ${token}` } });
+      if (response.status === 401) {
         router.push('/login');
-        setLoading(false);
         return;
       }
-
-      const response = await fetch('/api/ideas', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setIdeas(data.ideas || []);
-      } else {
-        if (response.status === 401) {
-          router.push('/login');
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching ideas:', error);
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setIdeas(data.ideas || []);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    fetchIdeas();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
+  const closeForm = () => {
+    setShowForm(false);
+    setFormData(EMPTY_FORM);
+    setFormError('');
+  };
+
+  const handleSubmit = async () => {
+    if (!formData.topic.trim()) {
+      setFormError('Add a topic.');
+      return;
+    }
+    setSaving(true);
+    setFormError('');
     try {
-      const token = localStorage.getItem('token');
       const response = await fetch('/api/ideas', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
         body: JSON.stringify({
-          topic: formData.topic,
+          topic: formData.topic.trim(),
           notes: formData.notes,
-          tags: formData.tags.split(',').map(t => t.trim()).filter(Boolean),
+          tags: formData.tags.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean),
           priority: formData.priority,
           scheduledFor: formData.scheduledFor || null,
         }),
       });
-
-      if (response.ok) {
-        setFormData({ topic: '', notes: '', tags: '', priority: 'medium', scheduledFor: '' });
-        setShowForm(false);
-        fetchIdeas();
-      } else {
-        const error = await response.json();
-        alert(error.error || 'Failed to create idea');
-      }
-    } catch (error) {
-      console.error('Error creating idea:', error);
-      alert('Failed to create idea');
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not save the idea');
+      toast('Idea saved');
+      closeForm();
+      fetchIdeas();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not save the idea');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDelete = async (ideaId: string) => {
-    if (!confirm('Are you sure you want to delete this idea?')) return;
-
+  const handleDelete = async (idea: ContentIdea) => {
+    const ok = await confirm({ title: `Delete “${idea.topic}”?`, confirmLabel: 'Delete idea' });
+    if (!ok) return;
+    const previous = ideas;
+    setIdeas((list) => list.filter((i) => i.id !== idea.id));
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`/api/ideas?id=${ideaId}`, {
+      const response = await fetch(`/api/ideas?id=${encodeURIComponent(idea.id)}`, {
         method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       });
-
-      if (response.ok) {
-        fetchIdeas();
-      }
-    } catch (error) {
-      console.error('Error deleting idea:', error);
+      if (!response.ok) throw new Error();
+      toast('Idea deleted');
+    } catch {
+      setIdeas(previous);
+      toast('Could not delete the idea', 'error');
     }
   };
 
-  const handleGeneratePost = (ideaId: string) => {
-    // Navigate to dashboard with idea ID to generate post
-    router.push(`/dashboard?ideaId=${ideaId}`);
+  const writePost = (idea: ContentIdea) => {
+    const topic = idea.notes ? `${idea.topic}\n\n${idea.notes}` : idea.topic;
+    router.push(`/generate?topic=${encodeURIComponent(topic.slice(0, 2000))}`);
   };
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'high':
-        return 'bg-red-100 text-red-800 border-red-300';
-      case 'medium':
-        return 'bg-yellow-100 text-yellow-800 border-yellow-300';
-      case 'low':
-        return 'bg-green-100 text-green-800 border-green-300';
-      default:
-        return 'bg-gray-100 text-gray-800 border-gray-300';
-    }
-  };
+  const counts = useMemo(
+    () => ({
+      all: ideas.length,
+      high: ideas.filter((i) => i.priority === 'high').length,
+      medium: ideas.filter((i) => i.priority === 'medium').length,
+      low: ideas.filter((i) => i.priority === 'low').length,
+    }),
+    [ideas]
+  );
 
-  if (loading) {
+  const q = query.trim().toLowerCase();
+  const visible = ideas.filter((i) => {
+    if (filter !== 'all' && i.priority !== filter) return false;
+    if (!q) return true;
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-xl">Loading ideas...</div>
-      </div>
+      i.topic.toLowerCase().includes(q) ||
+      (i.notes ?? '').toLowerCase().includes(q) ||
+      i.tags.some((t) => t.toLowerCase().includes(q))
     );
-  }
+  });
 
   return (
     <DashboardLayout>
-      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] py-8 px-4 sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
         <div className="max-w-6xl mx-auto">
-        {/* Header */}
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Content Ideas</h1>
-            <p className="text-gray-600 mt-2">
-              Manage your content ideas and generate LinkedIn posts from them
-            </p>
-          </div>
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-          >
-            {showForm ? 'Cancel' : '+ New Idea'}
-          </button>
-        </div>
-
-        {/* Create Form */}
-        {showForm && (
-          <div className="bg-white rounded-xl shadow-md p-6 mb-8">
-            <h2 className="text-xl font-semibold mb-4">Create New Idea</h2>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Topic *
-                </label>
-                <input
-                  type="text"
-                  value={formData.topic}
-                  onChange={(e) => setFormData({ ...formData, topic: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="What's your content idea about?"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Notes
-                </label>
-                <textarea
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="Add notes, bullet points, or context..."
-                  rows={4}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Priority
-                  </label>
-                  <select
-                    value={formData.priority}
-                    onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Tags (comma separated)
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.tags}
-                    onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="leadership, tech, AI"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Schedule For (optional)
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={formData.scheduledFor}
-                    onChange={(e) => setFormData({ ...formData, scheduledFor: e.target.value })}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium"
-              >
-                Create Idea
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* Ideas List */}
-        {ideas.length === 0 ? (
-          <div className="bg-white rounded-xl shadow-md p-12 text-center">
-            <div className="text-6xl mb-4">💡</div>
-            <h2 className="text-2xl font-semibold text-gray-900 mb-2">No ideas yet</h2>
-            <p className="text-gray-600 mb-6">
-              Start building your content knowledge graph by adding your first idea!
-            </p>
-            <button
-              onClick={() => setShowForm(true)}
-              className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-            >
-              Create Your First Idea
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Ideas</h1>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Collect topics now, turn them into posts later.</p>
+            </div>
+            <button onClick={() => setShowForm(true)} className={buttonClass('primary')}>
+              <Plus className="w-4 h-4" aria-hidden />
+              New idea
             </button>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {ideas.map((idea) => (
-              <div
-                key={idea.id}
-                className="bg-white rounded-xl shadow-md hover:shadow-lg transition p-6"
-              >
-                {/* Priority Badge */}
-                <div className="flex items-center justify-between mb-3">
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-medium border ${getPriorityColor(
-                      idea.priority
-                    )}`}
-                  >
-                    {idea.priority.toUpperCase()}
-                  </span>
-                  {idea.scheduled_for && (
-                    <span className="text-xs text-gray-500">
-                      📅 {new Date(idea.scheduled_for).toLocaleDateString()}
-                    </span>
-                  )}
-                </div>
 
-                {/* Topic */}
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">{idea.topic}</h3>
-
-                {/* Notes Preview */}
-                {idea.notes && (
-                  <p className="text-sm text-gray-600 mb-3 line-clamp-3">{idea.notes}</p>
-                )}
-
-                {/* Tags */}
-                {idea.tags.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    {idea.tags.map((tag, index) => (
-                      <span
-                        key={index}
-                        className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded"
-                      >
-                        #{tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {/* Actions */}
-                <div className="flex gap-2 pt-4 border-t border-gray-100">
-                  <button
-                    onClick={() => handleGeneratePost(idea.id)}
-                    className="flex-1 px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition"
-                  >
-                    Generate Post
-                  </button>
-                  <button
-                    onClick={() => handleDelete(idea.id)}
-                    className="px-4 py-2 bg-red-50 text-red-600 text-sm rounded-lg hover:bg-red-100 transition"
-                  >
-                    Delete
-                  </button>
-                </div>
-
-                {/* Created Date */}
-                <div className="text-xs text-gray-400 mt-3">
-                  Created {new Date(idea.created_at).toLocaleDateString()}
+          {loading ? (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-hidden>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-44 rounded-xl bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 animate-pulse" />
+              ))}
+            </div>
+          ) : loadError ? (
+            <Notice tone="error">
+              Could not load your ideas.{' '}
+              <button onClick={fetchIdeas} className="font-medium underline underline-offset-2">
+                Try again
+              </button>
+            </Notice>
+          ) : ideas.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30] px-6 py-14 text-center">
+              <p className="text-sm font-medium text-slate-900 dark:text-white">No ideas yet</p>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Save a topic whenever it comes to mind. One click turns it into a draft.
+              </p>
+              <button onClick={() => setShowForm(true)} className={cx(buttonClass('primary'), 'mt-4')}>
+                Add your first idea
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-col md:flex-row md:items-center gap-3 mb-4">
+                <Tabs
+                  label="Filter by priority"
+                  value={filter}
+                  onChange={setFilter}
+                  options={[
+                    { value: 'all', label: 'All', count: counts.all },
+                    { value: 'high', label: 'High', count: counts.high },
+                    { value: 'medium', label: 'Medium', count: counts.medium },
+                    { value: 'low', label: 'Low', count: counts.low },
+                  ]}
+                />
+                <div className="relative md:ml-auto md:w-72">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search ideas or tags"
+                    aria-label="Search ideas"
+                    className={cx(inputClass, 'pl-9')}
+                  />
                 </div>
               </div>
-            ))}
-          </div>
-        )}
+
+              {visible.length === 0 ? (
+                <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">No ideas match.</p>
+              ) : (
+                <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {visible.map((idea) => (
+                    <li
+                      key={idea.id}
+                      className="flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30] p-5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={cx('px-2 py-0.5 rounded-full text-xs font-medium capitalize', PRIORITY_STYLE[idea.priority] ?? PRIORITY_STYLE.low)}>
+                          {idea.priority} priority
+                        </span>
+                        {idea.scheduled_for && (
+                          <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                            <CalendarDays className="w-3.5 h-3.5" aria-hidden />
+                            {new Date(idea.scheduled_for).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-white">{idea.topic}</h3>
+                      {idea.notes && <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 line-clamp-3">{idea.notes}</p>}
+                      {idea.tags.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {idea.tags.map((tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => setQuery(tag)}
+                              className="px-2.5 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 hover:border-[#0a66c2] hover:text-[#0a66c2] transition-colors"
+                            >
+                              #{tag}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div className="mt-auto pt-4 flex items-center justify-between gap-2">
+                        <button onClick={() => writePost(idea)} className={buttonClass('primary', 'sm')}>
+                          <PenSquare className="w-3.5 h-3.5" aria-hidden />
+                          Write post
+                        </button>
+                        <button
+                          onClick={() => handleDelete(idea)}
+                          className={cx(buttonClass('ghost', 'sm'), 'hover:!text-red-600')}
+                          aria-label={`Delete ${idea.topic}`}
+                          title="Delete idea"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
       </div>
-    </div>
+
+      {showForm && (
+        <Modal
+          title="New idea"
+          onClose={closeForm}
+          busy={saving}
+          footer={
+            <>
+              <button type="button" onClick={closeForm} disabled={saving} className={buttonClass('secondary')}>
+                Cancel
+              </button>
+              <button type="button" onClick={handleSubmit} disabled={saving || !formData.topic.trim()} className={buttonClass('primary')}>
+                {saving ? 'Saving…' : 'Save idea'}
+              </button>
+            </>
+          }
+        >
+          {formError && <Notice tone="error">{formError}</Notice>}
+          <Field label="Topic" htmlFor="idea-topic" required>
+            <input
+              id="idea-topic"
+              type="text"
+              value={formData.topic}
+              onChange={(e) => setFormData({ ...formData, topic: e.target.value })}
+              placeholder="e.g. What a bad hire taught me about onboarding"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Notes" htmlFor="idea-notes" hint="Points, stories or data you want the post to include.">
+            <textarea
+              id="idea-notes"
+              value={formData.notes}
+              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              rows={4}
+              className={textareaClass}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Priority" htmlFor="idea-priority">
+              <select
+                id="idea-priority"
+                value={formData.priority}
+                onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
+                className={inputClass}
+              >
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </Field>
+            <Field label="Target date" htmlFor="idea-date" hint="Optional reminder">
+              <input
+                id="idea-date"
+                type="date"
+                value={formData.scheduledFor}
+                onChange={(e) => setFormData({ ...formData, scheduledFor: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+          <Field label="Tags" htmlFor="idea-tags" hint="Separate with commas.">
+            <input
+              id="idea-tags"
+              type="text"
+              value={formData.tags}
+              onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+              placeholder="hiring, leadership"
+              className={inputClass}
+            />
+          </Field>
+        </Modal>
+      )}
     </DashboardLayout>
   );
 }

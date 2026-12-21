@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
-import { Modal, buttonClass, cx } from './ui';
+import { Modal, buttonClass, cx } from './primitives';
 
 interface ConfirmOptions {
   title: string;
@@ -24,13 +24,13 @@ interface FeedbackContextValue {
 
 const FeedbackContext = createContext<FeedbackContextValue | null>(null);
 
-export function useAdminFeedback(): FeedbackContextValue {
+export function useFeedback(): FeedbackContextValue {
   const ctx = useContext(FeedbackContext);
-  if (!ctx) throw new Error('useAdminFeedback must be used inside AdminFeedbackProvider');
+  if (!ctx) throw new Error('useFeedback must be used inside FeedbackProvider (mounted in app/layout.tsx)');
   return ctx;
 }
 
-export function AdminFeedbackProvider({ children }: { children: ReactNode }) {
+export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [pending, setPending] = useState<ConfirmOptions | null>(null);
   const resolver = useRef<((value: boolean) => void) | null>(null);

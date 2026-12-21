@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useState, Suspense, type ComponentProps } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -8,8 +8,9 @@ import DraftPostModal from '@/components/DraftPostModal';
 import ScheduleModal from '@/components/ScheduleModal';
 import DeletePostModal from '@/components/DeletePostModal';
 import OGAssetModal from '@/components/OGAssetModal';
-import LinkedInProfileSwitcher from '@/components/LinkedInProfileSwitcher';
-import { Modal, buttonClass, cx } from '@/components/admin/ui';
+import LinkedInProfileSwitcher, { type LinkedInAccountSummary } from '@/components/LinkedInProfileSwitcher';
+import { buttonClass, cx } from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import {
   Type,
   Trash2,
@@ -36,6 +37,8 @@ interface Post {
   tone?: string;
   hasMedia?: boolean;
   mediaUrl?: string;
+  mediaType?: string;
+  mediaTitle?: string;
   linkedInAccountId?: string | null;
   createdAt: string;
   source?: 'draft' | 'scheduled';
@@ -46,6 +49,8 @@ interface Post {
 }
 
 type Tab = 'all' | 'draft' | 'scheduled' | 'published';
+
+const PAGE_SIZE = 24;
 
 const TIER_LABELS: Record<string, string> = {
   free: 'Free',
@@ -59,13 +64,9 @@ const isDraft = (p: Post) => p.source !== 'scheduled';
 const isPublished = (p: Post) => p.source === 'scheduled' && p.status === 'posted';
 const isUpcoming = (p: Post) => p.source === 'scheduled' && p.status !== 'posted';
 
-type ConfirmState =
-  | { kind: 'publish'; post: Post }
-  | { kind: 'delete-draft'; post: Post }
-  | { kind: 'delete-scheduled'; post: Post };
-
 function DashboardContent() {
   const router = useRouter();
+  const { toast, confirm } = useFeedback();
   const searchParams = useSearchParams();
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
@@ -74,24 +75,38 @@ function DashboardContent() {
   const [creditsRemaining, setCreditsRemaining] = useState<number>(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [tab, setTab] = useState<Tab>('all');
-  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const [shownCount, setShownCount] = useState(PAGE_SIZE);
+
+  // Start from the first page whenever the filter or search changes.
+  const resetPaging = () => setShownCount(PAGE_SIZE);
 
   // Posted posts get the dedicated modal (delete from LinkedIn, HookedIn or both)
   const [postedToDelete, setPostedToDelete] = useState<Post | null>(null);
 
   const [isDraftModalOpen, setIsDraftModalOpen] = useState(false);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
-  const [editingScheduledPost, setEditingScheduledPost] = useState<{ id: string; content: string; scheduledFor: Date } | null>(null);
+  const [editingScheduledPost, setEditingScheduledPost] = useState<{
+    id: string;
+    content: string;
+    scheduledFor?: Date;
+    media?: ComponentProps<typeof ScheduleModal>['initialMedia'];
+  } | null>(null);
   const [assetPost, setAssetPost] = useState<{ id: string; content: string; type: 'draft' | 'scheduled' } | null>(null);
   const [linkedInAccountId, setLinkedInAccountId] = useState<string | null>(null);
+  const [linkedInAccounts, setLinkedInAccounts] = useState<LinkedInAccountSummary[]>([]);
 
-  const showToast = (text: string, tone: 'success' | 'error' = 'success') => {
-    setToast({ text, tone });
-    setTimeout(() => setToast(null), tone === 'error' ? 5000 : 3000);
+  /** Account a post publishes to: its own account, else the selected filter, else primary. */
+  const publishTarget = (post: Post): { id: string | null; name: string | null } => {
+    const id = post.linkedInAccountId || linkedInAccountId || null;
+    const account = id
+      ? linkedInAccounts.find((a) => a.id === id)
+      : linkedInAccounts.find((a) => a.isPrimary) ?? linkedInAccounts[0];
+    return { id, name: account?.name ?? null };
   };
+
+  const showToast = toast;
 
   const fetchUserProfile = async (token: string) => {
     try {
@@ -273,12 +288,13 @@ function DashboardContent() {
         body: JSON.stringify({
           content: post.formattedContent,
           visibility: 'PUBLIC',
-          media: post.hasMedia ? { type: 'image', url: post.mediaUrl || '' } : null,
+          media: post.hasMedia && post.mediaUrl ? { type: 'image', url: post.mediaUrl } : null,
+          linkedInAccountId: publishTarget(post).id,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not publish. Check your LinkedIn connection in Settings.');
-      showToast('Published to LinkedIn');
+      showToast(data.accountName ? `Published to ${data.accountName}'s LinkedIn` : 'Published to LinkedIn');
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Could not publish', 'error');
     } finally {
@@ -286,13 +302,45 @@ function DashboardContent() {
     }
   };
 
-  const runConfirm = async () => {
-    if (!confirmState) return;
-    const { kind, post } = confirmState;
-    setConfirmState(null);
-    if (kind === 'publish') await publishNow(post);
-    if (kind === 'delete-draft') await deleteDraft(post);
-    if (kind === 'delete-scheduled') await deleteScheduled(post);
+  const preview = (post: Post) => (
+    <span className="mt-3 block text-slate-600 dark:text-slate-300 line-clamp-4 whitespace-pre-wrap rounded-lg bg-slate-50 dark:bg-slate-900 p-3">
+      {post.formattedContent}
+    </span>
+  );
+
+  const confirmPublish = async (post: Post) => {
+    const name = publishTarget(post).name;
+    const ok = await confirm({
+      title: 'Publish to LinkedIn now?',
+      description: (
+        <>
+          {name
+            ? `The post goes live publicly on ${name}'s LinkedIn profile straight away.`
+            : 'The post goes live publicly on your LinkedIn profile straight away.'}
+          {preview(post)}
+        </>
+      ),
+      confirmLabel: 'Publish now',
+      tone: 'primary',
+    });
+    if (ok) await publishNow(post);
+  };
+
+  const confirmDelete = async (post: Post) => {
+    const draft = isDraft(post);
+    const ok = await confirm({
+      title: draft ? 'Delete this draft?' : 'Delete this scheduled post?',
+      description: (
+        <>
+          {draft ? 'This cannot be undone.' : 'It will not be published. This cannot be undone.'}
+          {preview(post)}
+        </>
+      ),
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
+    if (draft) await deleteDraft(post);
+    else await deleteScheduled(post);
   };
 
   const counts = {
@@ -390,7 +438,10 @@ function DashboardContent() {
             ).map((s) => (
               <button
                 key={s.label}
-                onClick={() => setTab(s.tab)}
+                onClick={() => {
+                  setTab(s.tab);
+                  resetPaging();
+                }}
                 className={cx(
                   'text-left bg-white dark:bg-[#161f30] border rounded-xl p-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2]',
                   tab === s.tab ? 'border-[#0a66c2]' : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
@@ -411,7 +462,10 @@ function DashboardContent() {
                     key={t.value}
                     role="tab"
                     aria-selected={tab === t.value}
-                    onClick={() => setTab(t.value)}
+                    onClick={() => {
+                      setTab(t.value);
+                      resetPaging();
+                    }}
                     className={cx(
                       'inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium whitespace-nowrap transition-colors',
                       tab === t.value
@@ -425,13 +479,20 @@ function DashboardContent() {
                 ))}
               </div>
               <div className="flex flex-col sm:flex-row gap-2 lg:ml-auto">
-                <LinkedInProfileSwitcher onAccountChange={setLinkedInAccountId} currentAccountId={linkedInAccountId} />
+                <LinkedInProfileSwitcher
+                  onAccountChange={setLinkedInAccountId}
+                  onAccountsLoaded={setLinkedInAccounts}
+                  currentAccountId={linkedInAccountId}
+                />
                 <div className="relative sm:w-64">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden />
                   <input
                     type="search"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      resetPaging();
+                    }}
                     placeholder="Search posts"
                     aria-label="Search posts"
                     className="w-full h-9 pl-9 pr-3 text-sm rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0a66c2] focus:border-transparent"
@@ -472,7 +533,7 @@ function DashboardContent() {
               </div>
             ) : (
               <ul className="grid md:grid-cols-2 gap-px bg-slate-200 dark:bg-slate-800 rounded-b-xl overflow-hidden">
-                {visiblePosts.map((post) => {
+                {visiblePosts.slice(0, shownCount).map((post) => {
                   const busy = busyId === post.id;
                   return (
                     <li key={`${post.source}-${post.id}`} className="bg-white dark:bg-[#161f30] p-5 flex flex-col">
@@ -528,7 +589,7 @@ function DashboardContent() {
                             onClick={() =>
                               isPublished(post)
                                 ? setPostedToDelete(post)
-                                : setConfirmState({ kind: isDraft(post) ? 'delete-draft' : 'delete-scheduled', post })
+                                : confirmDelete(post)
                             }
                             disabled={busy}
                             className={cx(iconButton, 'hover:!text-red-600')}
@@ -549,7 +610,7 @@ function DashboardContent() {
                                 <Calendar className="w-3.5 h-3.5" aria-hidden />
                                 Schedule
                               </Link>
-                              <button onClick={() => setConfirmState({ kind: 'publish', post })} disabled={busy} className={buttonClass('primary', 'sm')}>
+                              <button onClick={() => confirmPublish(post)} disabled={busy} className={buttonClass('primary', 'sm')}>
                                 <Send className="w-3.5 h-3.5" aria-hidden />
                                 {busy ? 'Publishing…' : 'Publish'}
                               </button>
@@ -558,7 +619,15 @@ function DashboardContent() {
                           {isUpcoming(post) && (
                             <button
                               onClick={() => {
-                                setEditingScheduledPost({ id: post.id, content: post.formattedContent, scheduledFor: new Date(post.scheduledFor!) });
+                                setEditingScheduledPost({
+                                  id: post.id,
+                                  content: post.formattedContent,
+                                  scheduledFor: new Date(post.scheduledFor!),
+                                  media:
+                                    post.hasMedia && post.mediaUrl
+                                      ? { type: (post.mediaType as 'image' | 'video' | 'document' | 'article') || 'image', url: post.mediaUrl, title: post.mediaTitle }
+                                      : null,
+                                });
                                 setIsScheduleModalOpen(true);
                               }}
                               className={buttonClass('secondary', 'sm')}
@@ -586,7 +655,14 @@ function DashboardContent() {
               </ul>
             )}
           </section>
-          {posts.length >= 20 && (
+          {visiblePosts.length > shownCount && (
+            <div className="mt-4 flex justify-center">
+              <button onClick={() => setShownCount((n) => n + PAGE_SIZE)} className={buttonClass('secondary')}>
+                Show more ({visiblePosts.length - shownCount} left)
+              </button>
+            </div>
+          )}
+          {posts.length >= 100 && (
             <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
               Showing your most recent posts. Older scheduled posts are in the{' '}
               <Link href="/schedule" className="underline">calendar</Link>.
@@ -595,62 +671,14 @@ function DashboardContent() {
         </div>
       </div>
 
-      {toast && (
-        <div
-          className="fixed z-[80] bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 sm:w-96 flex items-start gap-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161f30] px-4 py-3 text-sm text-slate-900 dark:text-white shadow-lg"
-          role={toast.tone === 'error' ? 'alert' : 'status'}
-        >
-          {toast.tone === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" aria-hidden />
-          ) : (
-            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" aria-hidden />
-          )}
-          <span>{toast.text}</span>
-        </div>
-      )}
-
-      {confirmState && (
-        <Modal
-          title={
-            confirmState.kind === 'publish'
-              ? 'Publish to LinkedIn now?'
-              : confirmState.kind === 'delete-draft'
-              ? 'Delete this draft?'
-              : 'Delete this scheduled post?'
-          }
-          description={
-            confirmState.kind === 'publish'
-              ? 'The post goes live publicly on your main LinkedIn profile straight away.'
-              : confirmState.kind === 'delete-draft'
-              ? 'This cannot be undone.'
-              : 'It will not be published. This cannot be undone.'
-          }
-          onClose={() => setConfirmState(null)}
-          footer={
-            <>
-              <button onClick={() => setConfirmState(null)} className={buttonClass('secondary')}>
-                Cancel
-              </button>
-              <button onClick={runConfirm} className={buttonClass(confirmState.kind === 'publish' ? 'primary' : 'danger')}>
-                {confirmState.kind === 'publish' ? 'Publish now' : 'Delete'}
-              </button>
-            </>
-          }
-        >
-          <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-4 whitespace-pre-wrap rounded-lg bg-slate-50 dark:bg-slate-900 p-3">
-            {confirmState.post.formattedContent}
-          </p>
-        </Modal>
-      )}
-
       <DraftPostModal
         isOpen={isDraftModalOpen}
         onClose={() => setIsDraftModalOpen(false)}
         linkedInAccountId={linkedInAccountId}
         onRefresh={refresh}
-        onSchedule={(content) => {
+        onSchedule={(content, media) => {
           setIsDraftModalOpen(false);
-          setEditingScheduledPost({ id: '', content, scheduledFor: new Date() });
+          setEditingScheduledPost({ id: '', content, media });
           setIsScheduleModalOpen(true);
         }}
       />
@@ -668,6 +696,7 @@ function DashboardContent() {
         }}
         initialDate={editingScheduledPost?.scheduledFor}
         initialContent={editingScheduledPost?.content}
+        initialMedia={editingScheduledPost?.media ?? null}
         editingPostId={editingScheduledPost?.id || undefined}
       />
 

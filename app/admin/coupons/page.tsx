@@ -19,8 +19,8 @@ import {
   tdClass,
   trClass,
   cx,
-} from '@/components/admin/ui';
-import { useAdminFeedback } from '@/components/admin/feedback';
+} from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import { adminFetch, errorMessage, formatDate, tierLabel } from '@/lib/admin-client';
 
 interface Coupon {
@@ -56,7 +56,7 @@ const STATE_BADGE: Record<CouponState, React.ReactNode> = {
 };
 
 export default function CouponsManagementPage() {
-  const { toast, confirm } = useAdminFeedback();
+  const { toast, confirm } = useFeedback();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');

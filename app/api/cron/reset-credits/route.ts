@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySignatureAppRouter } from '@upstash/qstash/nextjs';
 import { prisma } from '@/lib/prisma';
+import { getCurrentPricing, UNLIMITED_CREDITS_SENTINEL } from '@/lib/dynamic-pricing';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
@@ -37,31 +38,17 @@ async function handler(req: NextRequest) {
         subscription_tier: true,
         credits_reset_date: true,
         credits_total: true,
+        credits_remaining: true,
         subscription_end_date: true,
       },
     });
 
     console.log(`Found ${users.length} active paid users for credit reset`);
 
-    // Fetch pricing config from database
-    const pricingConfigs = await prisma.pricing_config.findMany({
-      where: {
-        tier: {
-          in: ['byok', 'starter', 'pro', 'business'],
-        },
-      },
-      select: {
-        tier: true,
-        monthly_credits: true,
-      },
-    });
-
-    const tierCreditsMap: Record<string, number> = {};
-    pricingConfigs.forEach((config) => {
-      tierCreditsMap[config.tier] = config.monthly_credits || 0;
-    });
-
-    console.log('Tier credits map:', tierCreditsMap);
+    // Same source as the rest of the app: config defaults merged with admin
+    // overrides from pricing_config (which stores credits in `credits`).
+    const plans = await getCurrentPricing();
+    const planMap = new Map(plans.map((plan) => [plan.id as string, plan]));
 
     const now = new Date();
     let resetCount = 0;
@@ -95,11 +82,18 @@ async function handler(req: NextRequest) {
           continue;
         }
 
-        // Get monthly credits for this tier
-        const monthlyCredits = tierCreditsMap[user.subscription_tier] || 0;
+        const plan = planMap.get(user.subscription_tier);
+        if (!plan) {
+          console.log(`⏭️ Skipping ${user.email} - unknown tier ${user.subscription_tier}`);
+          skippedCount++;
+          continue;
+        }
 
-        // BYOK tier gets unlimited (999999) credits
-        const creditsToGrant = user.subscription_tier === 'byok' ? 999999 : monthlyCredits;
+        // BYOK ("unlimited") is stored as the sentinel value. Other tiers get
+        // their monthly allowance plus unused credits up to the rollover cap.
+        const creditsToGrant = plan.monthlyCredits === 'unlimited'
+          ? UNLIMITED_CREDITS_SENTINEL
+          : plan.monthlyCredits + Math.min(Math.max(user.credits_remaining ?? 0, 0), plan.limits.creditRollover);
 
         // Calculate next reset date (1 month from now)
         const nextResetDate = new Date(now);

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import { useLocalStorageValue } from '@/lib/use-local-storage';
 import Link from 'next/link';
 import { Menu } from 'lucide-react';
 import Sidebar, { BrandMark } from './Sidebar';
@@ -15,19 +16,19 @@ function DashboardLayoutContent({ children }: DashboardLayoutProps) {
   const { isCollapsed, isMobileOpen, setIsMobileOpen } = useSidebar();
   const router = useRouter();
   const pathname = usePathname();
-  const [isLoading, setIsLoading] = useState(true);
+  const storedToken = useLocalStorageValue('token');
+  // OAuth callbacks land on app pages with ?token=...; the page stores it, but
+  // this layout renders first, so treat a URL token as signed in too.
+  const [urlToken] = useState(() =>
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('token')
+  );
+  const token = storedToken ?? (storedToken === undefined ? undefined : urlToken);
 
   useEffect(() => {
-    // Check authentication
-    const token = localStorage.getItem('token');
-    if (!token) {
-      router.push('/login');
-      return;
-    }
-    setIsLoading(false);
-  }, [router, pathname]);
+    if (token === null) router.push(`/login?returnTo=${encodeURIComponent(pathname)}`);
+  }, [token, router, pathname]);
 
-  if (isLoading) {
+  if (!token) {
     return (
       <div className="min-h-screen bg-white dark:bg-[#0b0f17] flex items-center justify-center">
         <div className="text-center">

@@ -2,14 +2,14 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { PageHeader } from '@/components/admin/ui';
-import { useAdminFeedback } from '@/components/admin/feedback';
+import { PageHeader } from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import BlogForm, { type BlogSubmit } from '@/components/admin/BlogForm';
 import { adminFetch, errorMessage } from '@/lib/admin-client';
 
 export default function CreateBlogPage() {
   const router = useRouter();
-  const { toast } = useAdminFeedback();
+  const { toast } = useFeedback();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 

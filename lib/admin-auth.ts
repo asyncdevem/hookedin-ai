@@ -23,7 +23,7 @@ export async function verifyAdmin(req: NextRequest): Promise<string | null> {
 export async function logActivity(
   userId: string,
   action: string,
-  metadata?: Record<string, any>,
+  metadata?: Record<string, unknown>,
   req?: NextRequest
 ) {
   try {

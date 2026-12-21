@@ -33,12 +33,11 @@ export async function POST(req: NextRequest) {
     });
 
     const coverImageFile = formData.get('coverImage') as File | null;
-    let coverImageBuffer: Buffer | null = null;
+    let coverImageBuffer: Uint8Array<ArrayBuffer> | null = null;
     let imageType: string | null = null;
 
     if (coverImageFile) {
-      const bytes = await coverImageFile.arrayBuffer();
-      coverImageBuffer = Buffer.from(bytes);
+      coverImageBuffer = new Uint8Array(await coverImageFile.arrayBuffer());
       imageType = coverImageFile.type;
     }
 
@@ -46,7 +45,7 @@ export async function POST(req: NextRequest) {
       data: {
         id: crypto.randomUUID(),
         ...data,
-        cover_image: coverImageBuffer as any,
+        cover_image: coverImageBuffer,
         image_type: imageType,
         author_id: adminId,
         updated_at: new Date(),

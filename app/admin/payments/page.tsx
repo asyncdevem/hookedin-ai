@@ -13,10 +13,18 @@ import {
   Modal,
   Field,
   buttonClass,
+  inputClass,
   textareaClass,
-} from '@/components/admin/ui';
-import { useAdminFeedback } from '@/components/admin/feedback';
+} from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import { adminFetch, errorMessage, formatDate, openWithAuth, tierLabel } from '@/lib/admin-client';
+import {
+  BILLING_PERIODS,
+  PAID_TIERS,
+  PERIOD_LABELS,
+  type BillingPeriodId,
+  type PaidTier,
+} from '@/lib/billing';
 
 interface PaymentProof {
   id: string;
@@ -26,6 +34,8 @@ interface PaymentProof {
   transactionId: string | null;
   notes: string | null;
   status: 'pending' | 'approved' | 'rejected';
+  planTier: PaidTier | null;
+  billingPeriod: BillingPeriodId | null;
   adminComment: string | null;
   reviewedAt: string | null;
   createdAt: string;
@@ -57,7 +67,7 @@ function formatAmount(amount: number, currency: string) {
 }
 
 export default function AdminPaymentsPage() {
-  const { toast } = useAdminFeedback();
+  const { toast } = useFeedback();
   const [filter, setFilter] = useState<Filter>('pending');
   const [proofs, setProofs] = useState<PaymentProof[]>([]);
   const [counts, setCounts] = useState<Counts>({ pending: 0, approved: 0, rejected: 0, all: 0 });
@@ -65,7 +75,15 @@ export default function AdminPaymentsPage() {
   const [loadError, setLoadError] = useState('');
   const [review, setReview] = useState<{ proof: PaymentProof; action: 'approve' | 'reject' } | null>(null);
   const [comment, setComment] = useState('');
+  const [planTier, setPlanTier] = useState<PaidTier | ''>('');
+  const [billingPeriod, setBillingPeriod] = useState<BillingPeriodId | ''>('');
   const [submitting, setSubmitting] = useState(false);
+
+  const openReview = (proof: PaymentProof, action: 'approve' | 'reject') => {
+    setReview({ proof, action });
+    setPlanTier(proof.planTier ?? '');
+    setBillingPeriod(proof.billingPeriod ?? '');
+  };
 
   const load = useCallback(async (status: Filter) => {
     setLoading(true);
@@ -98,6 +116,8 @@ export default function AdminPaymentsPage() {
   const closeReview = () => {
     setReview(null);
     setComment('');
+    setPlanTier('');
+    setBillingPeriod('');
   };
 
   const submitReview = async () => {
@@ -107,10 +127,18 @@ export default function AdminPaymentsPage() {
       const res = await adminFetch(`/api/admin/payment-proofs/${review.proof.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: review.action, comment: comment.trim() || null }),
+        body: JSON.stringify({
+          action: review.action,
+          comment: comment.trim() || null,
+          ...(review.action === 'approve' ? { planTier, billingPeriod } : {}),
+        }),
       });
       if (!res.ok) throw new Error(await errorMessage(res, 'Could not save review.'));
-      toast(review.action === 'approve' ? 'Payment approved and plan activated' : 'Payment rejected');
+      toast(
+        review.action === 'approve'
+          ? `${tierLabel(planTier)} plan activated for ${review.proof.user.name || review.proof.user.email}`
+          : 'Payment rejected'
+      );
       closeReview();
       load(filter);
     } catch (e) {
@@ -182,6 +210,19 @@ export default function AdminPaymentsPage() {
                         <dd className="text-slate-900 dark:text-white">{formatDate(p.createdAt)}</dd>
                       </div>
                       <div>
+                        <dt className="text-xs text-slate-500 dark:text-slate-400">Paying for</dt>
+                        <dd className="text-slate-900 dark:text-white">
+                          {p.planTier ? (
+                            <>
+                              {tierLabel(p.planTier)}
+                              {p.billingPeriod && <span className="text-slate-500"> · {PERIOD_LABELS[p.billingPeriod]}</span>}
+                            </>
+                          ) : (
+                            <span className="text-amber-700 dark:text-amber-400">Not specified</span>
+                          )}
+                        </dd>
+                      </div>
+                      <div>
                         <dt className="text-xs text-slate-500 dark:text-slate-400">Current plan</dt>
                         <dd className="text-slate-900 dark:text-white">{tierLabel(p.user.subscriptionTier)}</dd>
                       </div>
@@ -220,13 +261,13 @@ export default function AdminPaymentsPage() {
                     {p.status === 'pending' && (
                       <>
                         <button
-                          onClick={() => setReview({ proof: p, action: 'approve' })}
+                          onClick={() => openReview(p, 'approve')}
                           className={buttonClass('success', 'sm')}
                         >
                           Approve
                         </button>
                         <button
-                          onClick={() => setReview({ proof: p, action: 'reject' })}
+                          onClick={() => openReview(p, 'reject')}
                           className={buttonClass('secondary', 'sm')}
                         >
                           Reject
@@ -259,7 +300,7 @@ export default function AdminPaymentsPage() {
               </button>
               <button
                 onClick={submitReview}
-                disabled={submitting}
+                disabled={submitting || (review.action === 'approve' && (!planTier || !billingPeriod))}
                 className={buttonClass(review.action === 'approve' ? 'success' : 'danger')}
               >
                 {submitting ? 'Saving…' : review.action === 'approve' ? 'Approve and activate' : 'Reject payment'}
@@ -268,7 +309,53 @@ export default function AdminPaymentsPage() {
           }
         >
           {review.action === 'approve' && (
-            <Notice tone="info">Approving activates the Pro plan for this customer for one month.</Notice>
+            <>
+              {!review.proof.planTier && (
+                <Notice tone="warning">The customer did not specify a plan. Choose what this payment covers.</Notice>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Plan" htmlFor="review-plan" required>
+                  <select
+                    id="review-plan"
+                    value={planTier}
+                    onChange={(e) => setPlanTier(e.target.value as PaidTier)}
+                    className={inputClass}
+                  >
+                    <option value="" disabled>
+                      Choose…
+                    </option>
+                    {PAID_TIERS.map((t) => (
+                      <option key={t} value={t}>
+                        {tierLabel(t)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Billing period" htmlFor="review-period" required>
+                  <select
+                    id="review-period"
+                    value={billingPeriod}
+                    onChange={(e) => setBillingPeriod(e.target.value as BillingPeriodId)}
+                    className={inputClass}
+                  >
+                    <option value="" disabled>
+                      Choose…
+                    </option>
+                    {BILLING_PERIODS.map((p) => (
+                      <option key={p} value={p}>
+                        {PERIOD_LABELS[p]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              {planTier && billingPeriod && (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  Activates {tierLabel(planTier)} for {PERIOD_LABELS[billingPeriod].toLowerCase()}. Renewing the same active
+                  plan extends it from the current end date. Credits refill monthly.
+                </p>
+              )}
+            </>
           )}
           <Field
             label={review.action === 'approve' ? 'Comment' : 'Reason for rejection'}

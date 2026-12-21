@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { X, AlertCircle, CheckCircle2, Info } from 'lucide-react';
 
@@ -305,6 +305,7 @@ export function Modal({
   children,
   footer,
   busy = false,
+  size = 'md',
 }: {
   title: string;
   description?: ReactNode;
@@ -312,6 +313,7 @@ export function Modal({
   children?: ReactNode;
   footer: ReactNode;
   busy?: boolean;
+  size?: 'md' | 'lg' | 'xl';
 }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -351,7 +353,10 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative w-full sm:max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-xl shadow-xl"
+        className={cx(
+          'relative w-full max-h-[92vh] flex flex-col bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-xl shadow-xl',
+          size === 'md' ? 'sm:max-w-md' : size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-4xl'
+        )}
       >
         <div className="flex items-start justify-between gap-4 px-5 pt-5">
           <div>
@@ -370,10 +375,59 @@ export function Modal({
             <X className="w-4 h-4" />
           </button>
         </div>
-        {children && <div className="px-5 pt-4 space-y-4">{children}</div>}
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 px-5 py-5">{footer}</div>
+        {children && <div className="px-5 pt-4 pb-1 space-y-4 overflow-y-auto flex-1 min-h-0">{children}</div>}
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 px-5 py-4 border-t border-transparent">{footer}</div>
       </div>
     </div>
+  );
+}
+
+/** Client-side paging for long lists. The page is clamped when the list shrinks. */
+export function usePaged<T>(items: T[], pageSize = 25) {
+  const [page, setPage] = useState(1);
+  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+  const current = Math.min(page, pageCount);
+  const start = (current - 1) * pageSize;
+  return {
+    page: current,
+    pageCount,
+    setPage,
+    pageItems: items.slice(start, start + pageSize),
+    range: { from: items.length ? start + 1 : 0, to: Math.min(start + pageSize, items.length), total: items.length },
+  };
+}
+
+export function Pagination({
+  page,
+  pageCount,
+  onChange,
+  range,
+}: {
+  page: number;
+  pageCount: number;
+  onChange: (page: number) => void;
+  range: { from: number; to: number; total: number };
+}) {
+  if (range.total === 0) return null;
+  return (
+    <nav
+      className="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-sm text-slate-500 dark:text-slate-400"
+      aria-label="Pagination"
+    >
+      <span className="tabular-nums">
+        {range.from}–{range.to} of {range.total}
+      </span>
+      {pageCount > 1 && (
+        <div className="flex gap-2">
+          <button onClick={() => onChange(page - 1)} disabled={page <= 1} className={buttonClass('secondary', 'sm')}>
+            Previous
+          </button>
+          <button onClick={() => onChange(page + 1)} disabled={page >= pageCount} className={buttonClass('secondary', 'sm')}>
+            Next
+          </button>
+        </div>
+      )}
+    </nav>
   );
 }
 

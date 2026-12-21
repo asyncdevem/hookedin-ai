@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { Upload, FileText, Search, Trash2, Pencil, Copy } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { Upload, Image, FileText, Search, Filter, Trash2, Edit2, X, Check } from 'lucide-react';
+import { Modal, Notice, Field, Tabs, buttonClass, inputClass, textareaClass, cx } from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 
 interface Media {
   id: string;
@@ -21,448 +23,354 @@ interface Media {
   createdAt: string;
 }
 
+type TypeFilter = 'all' | 'image' | 'document';
+
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export default function MediaLibraryPage() {
   const router = useRouter();
+  const { toast, confirm } = useFeedback();
   const [media, setMedia] = useState<Media[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [filterType, setFilterType] = useState<'all' | 'image' | 'document'>('all');
+  const [dragging, setDragging] = useState(false);
+  const [filterType, setFilterType] = useState<TypeFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedMedia, setSelectedMedia] = useState<Media | null>(null);
-  const [editingMedia, setEditingMedia] = useState<Media | null>(null);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [selected, setSelected] = useState<Media | null>(null);
+  const [editing, setEditing] = useState<{ description: string; altText: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  const fetchMedia = useCallback(async () => {
     const token = localStorage.getItem('token');
     if (!token) {
       router.push('/login');
       return;
     }
-    fetchMedia();
-  }, [filterType, router]);
-
-  const fetchMedia = async () => {
-    const token = localStorage.getItem('token');
+    setLoading(true);
+    setLoadError(false);
     try {
       const params = new URLSearchParams();
       if (filterType !== 'all') params.set('type', filterType);
-      if (searchQuery) params.set('search', searchQuery);
-
-      const res = await fetch(`/api/media/library?${params}`, {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setMedia(data.media || []);
-      }
-    } catch (error) {
-      console.error('Failed to fetch media:', error);
+      const res = await fetch(`/api/media/library?${params}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      setMedia(data.media || []);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
-  };
+  }, [filterType, router]);
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+  useEffect(() => {
+    fetchMedia();
+  }, [fetchMedia]);
 
+  const uploadFiles = async (files: File[]) => {
+    if (!files.length) return;
     setUploading(true);
     const token = localStorage.getItem('token');
-
-    for (const file of Array.from(files)) {
+    let done = 0;
+    for (const file of files) {
       try {
         const formData = new FormData();
         formData.append('file', file);
-
-        const res = await fetch('/api/media/library', {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}` },
-          body: formData,
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          setMedia(prev => [data.media, ...prev]);
-          showMessage('success', `${file.name} uploaded successfully`);
-        } else {
-          const error = await res.json();
-          showMessage('error', error.error || 'Upload failed');
-        }
-      } catch (error) {
-        showMessage('error', `Failed to upload ${file.name}`);
+        const res = await fetch('/api/media/library', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: formData });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Could not upload ${file.name}`);
+        setMedia((prev) => [data.media, ...prev]);
+        done++;
+      } catch (err) {
+        toast(err instanceof Error ? err.message : `Could not upload ${file.name}`, 'error');
       }
     }
-
+    if (done) toast(done === 1 ? 'File uploaded' : `${done} files uploaded`);
     setUploading(false);
-    e.target.value = '';
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this media?')) return;
-
-    const token = localStorage.getItem('token');
+  const handleDelete = async (item: Media) => {
+    const ok = await confirm({
+      title: `Delete ${item.fileName}?`,
+      description: 'Posts that already use this file keep their copy.',
+      confirmLabel: 'Delete file',
+    });
+    if (!ok) return;
     try {
-      const res = await fetch(`/api/media/library/${id}`, {
+      const res = await fetch(`/api/media/library/${item.id}`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       });
-
-      if (res.ok) {
-        setMedia(prev => prev.filter(m => m.id !== id));
-        showMessage('success', 'Media deleted successfully');
-        setSelectedMedia(null);
-      }
-    } catch (error) {
-      showMessage('error', 'Failed to delete media');
+      if (!res.ok) throw new Error();
+      setMedia((prev) => prev.filter((m) => m.id !== item.id));
+      setSelected(null);
+      toast('File deleted');
+    } catch {
+      toast('Could not delete the file', 'error');
     }
   };
 
-  const handleUpdate = async () => {
-    if (!editingMedia) return;
-
-    const token = localStorage.getItem('token');
+  const handleSave = async () => {
+    if (!selected || !editing) return;
+    setSaving(true);
     try {
-      const res = await fetch(`/api/media/library/${editingMedia.id}`, {
+      const res = await fetch(`/api/media/library/${selected.id}`, {
         method: 'PATCH',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          description: editingMedia.description,
-          altText: editingMedia.altText,
-          tags: editingMedia.tags,
-        }),
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description: editing.description, altText: editing.altText, tags: selected.tags }),
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setMedia(prev => prev.map(m => m.id === data.media.id ? data.media : m));
-        showMessage('success', 'Media updated successfully');
-        setEditingMedia(null);
-        if (selectedMedia?.id === data.media.id) {
-          setSelectedMedia(data.media);
-        }
-      }
-    } catch (error) {
-      showMessage('error', 'Failed to update media');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save');
+      setMedia((prev) => prev.map((m) => (m.id === data.media.id ? data.media : m)));
+      setSelected(data.media);
+      setEditing(null);
+      toast('Details saved');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not save', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const showMessage = (type: 'success' | 'error', text: string) => {
-    setMessage({ type, text });
-    setTimeout(() => setMessage(null), 3000);
-  };
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
-  };
-
-  const filteredMedia = media.filter(m => {
-    if (searchQuery) {
-      return m.fileName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-             m.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-             m.altText?.toLowerCase().includes(searchQuery.toLowerCase());
-    }
-    return true;
-  });
+  const q = searchQuery.trim().toLowerCase();
+  const visible = media.filter(
+    (m) =>
+      !q ||
+      m.fileName.toLowerCase().includes(q) ||
+      (m.description ?? '').toLowerCase().includes(q) ||
+      (m.altText ?? '').toLowerCase().includes(q)
+  );
 
   return (
     <DashboardLayout>
-      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 md:p-8">
-        <div className="max-w-7xl mx-auto">
-          {/* Header */}
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">
-              Media Library
-            </h1>
-            <p className="text-slate-600 dark:text-slate-400">
-              Upload and manage your images and documents
-            </p>
+      <div
+        className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] px-4 sm:px-6 lg:px-8 py-6 lg:py-8"
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setDragging(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          uploadFiles(Array.from(e.dataTransfer.files));
+        }}
+      >
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Media</h1>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Images and documents you can attach to posts. Drop files anywhere on this page.</p>
+            </div>
+            <button onClick={() => fileInput.current?.click()} disabled={uploading} className={buttonClass('primary')}>
+              <Upload className="w-4 h-4" aria-hidden />
+              {uploading ? 'Uploading…' : 'Upload'}
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              accept="image/*,.pdf,.doc,.docx"
+              onChange={(e) => {
+                uploadFiles(Array.from(e.target.files ?? []));
+                e.target.value = '';
+              }}
+              className="sr-only"
+              aria-label="Upload files"
+            />
           </div>
 
-          {/* Message Toast */}
-          {message && (
-            <div className={`fixed top-4 right-4 z-50 px-6 py-3 rounded-lg shadow-lg ${
-              message.type === 'success' ? 'bg-green-500' : 'bg-red-500'
-            } text-white`}>
-              {message.text}
+          <div className="flex flex-col md:flex-row md:items-center gap-3 mb-4">
+            <Tabs
+              label="Filter by type"
+              value={filterType}
+              onChange={setFilterType}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'image', label: 'Images' },
+                { value: 'document', label: 'Documents' },
+              ]}
+            />
+            <div className="relative md:ml-auto md:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden />
+              <input
+                type="search"
+                placeholder="Search by name or description"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search media"
+                className={cx(inputClass, 'pl-9')}
+              />
+            </div>
+          </div>
+
+          {dragging && (
+            <div className="mb-4 rounded-xl border-2 border-dashed border-[#0a66c2] bg-blue-50 dark:bg-blue-950/30 py-10 text-center text-sm font-medium text-[#0a66c2]">
+              Drop to upload
             </div>
           )}
 
-          {/* Toolbar */}
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-4 mb-6">
-            <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
-              {/* Search */}
-              <div className="relative flex-1 max-w-md w-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Search media..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && fetchMedia()}
-                  className="w-full pl-10 pr-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white"
-                />
-              </div>
-
-              {/* Filter */}
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setFilterType('all')}
-                  className={`px-4 py-2 rounded-lg font-medium transition ${
-                    filterType === 'all'
-                      ? 'bg-blue-500 text-white'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  All
-                </button>
-                <button
-                  onClick={() => setFilterType('image')}
-                  className={`px-4 py-2 rounded-lg font-medium transition flex items-center gap-2 ${
-                    filterType === 'image'
-                      ? 'bg-blue-500 text-white'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  <Image className="w-4 h-4" />
-                  Images
-                </button>
-                <button
-                  onClick={() => setFilterType('document')}
-                  className={`px-4 py-2 rounded-lg font-medium transition flex items-center gap-2 ${
-                    filterType === 'document'
-                      ? 'bg-blue-500 text-white'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  <FileText className="w-4 h-4" />
-                  Documents
-                </button>
-              </div>
-
-              {/* Upload Button */}
-              <label className="relative cursor-pointer">
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*,.pdf,.doc,.docx"
-                  onChange={handleFileUpload}
-                  disabled={uploading}
-                  className="hidden"
-                />
-                <div className={`px-6 py-2 rounded-lg font-medium flex items-center gap-2 transition ${
-                  uploading
-                    ? 'bg-slate-300 dark:bg-slate-600 cursor-not-allowed'
-                    : 'bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white'
-                }`}>
-                  <Upload className="w-5 h-5" />
-                  {uploading ? 'Uploading...' : 'Upload'}
-                </div>
-              </label>
-            </div>
-          </div>
-
-          {/* Media Grid */}
-          {loading ? (
-            <div className="text-center py-12">
-              <div className="inline-block w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-              <p className="text-slate-600 dark:text-slate-400 mt-4">Loading media...</p>
-            </div>
-          ) : filteredMedia.length === 0 ? (
-            <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-              <Upload className="w-16 h-16 text-slate-400 mx-auto mb-4" />
-              <p className="text-slate-600 dark:text-slate-400 text-lg mb-2">No media found</p>
-              <p className="text-slate-500 dark:text-slate-500 text-sm">
-                Upload your first image or document to get started
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-              {filteredMedia.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => setSelectedMedia(item)}
-                  className="group relative aspect-square bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 transition cursor-pointer overflow-hidden"
-                >
-                  {item.fileType === 'image' ? (
-                    <img
-                      src={item.fileUrl}
-                      alt={item.altText || item.fileName}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center p-4">
-                      <FileText className="w-12 h-12 text-slate-400 mb-2" />
-                      <p className="text-xs text-center text-slate-600 dark:text-slate-400 line-clamp-2">
-                        {item.fileName}
-                      </p>
-                    </div>
-                  )}
-                  <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                    <p className="text-white text-sm px-2 text-center line-clamp-2">
-                      {item.fileName}
-                    </p>
-                  </div>
-                </div>
+          {loadError ? (
+            <Notice tone="error">
+              Could not load your files.{' '}
+              <button onClick={fetchMedia} className="font-medium underline underline-offset-2">
+                Try again
+              </button>
+            </Notice>
+          ) : loading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" aria-hidden>
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="aspect-square rounded-lg bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 animate-pulse" />
               ))}
             </div>
+          ) : visible.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30] px-6 py-14 text-center">
+              <p className="text-sm font-medium text-slate-900 dark:text-white">{q ? 'No files match' : 'No files yet'}</p>
+              {!q && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Upload images or PDFs to reuse them across posts.</p>}
+            </div>
+          ) : (
+            <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {visible.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelected(item);
+                      setEditing(null);
+                    }}
+                    className="group block w-full text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30] overflow-hidden hover:border-slate-300 dark:hover:border-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2]"
+                  >
+                    <div className="aspect-square bg-slate-100 dark:bg-slate-900 flex items-center justify-center">
+                      {item.fileType === 'image' ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={item.thumbnailUrl || item.fileUrl} alt={item.altText || ''} className="w-full h-full object-cover" loading="lazy" />
+                      ) : (
+                        <FileText className="w-8 h-8 text-slate-400" aria-hidden />
+                      )}
+                    </div>
+                    <div className="px-2.5 py-2">
+                      <div className="text-xs font-medium text-slate-900 dark:text-white truncate">{item.fileName}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{formatFileSize(item.fileSize)}</div>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>
 
-      {/* Media Detail Modal */}
-      {selectedMedia && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-700">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-                Media Details
-              </h2>
-              <button
-                onClick={() => setSelectedMedia(null)}
-                className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 space-y-6">
-              {/* Preview */}
-              <div className="bg-slate-100 dark:bg-slate-900 rounded-lg p-4 flex items-center justify-center">
-                {selectedMedia.fileType === 'image' ? (
-                  <img
-                    src={selectedMedia.fileUrl}
-                    alt={selectedMedia.altText || selectedMedia.fileName}
-                    className="max-w-full max-h-96 object-contain"
-                  />
-                ) : (
-                  <div className="text-center py-12">
-                    <FileText className="w-16 h-16 text-slate-400 mx-auto mb-4" />
-                    <p className="text-slate-600 dark:text-slate-400">{selectedMedia.fileName}</p>
-                    <a
-                      href={selectedMedia.fileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-blue-500 hover:text-blue-600 text-sm mt-2 inline-block"
-                    >
-                      Download File
-                    </a>
-                  </div>
-                )}
-              </div>
-
-              {/* Info */}
-              {editingMedia?.id === selectedMedia.id ? (
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                      Description
-                    </label>
-                    <textarea
-                      value={editingMedia.description || ''}
-                      onChange={(e) => setEditingMedia({ ...editingMedia, description: e.target.value })}
-                      rows={3}
-                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                      Alt Text
-                    </label>
-                    <input
-                      type="text"
-                      value={editingMedia.altText || ''}
-                      onChange={(e) => setEditingMedia({ ...editingMedia, altText: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white"
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={handleUpdate}
-                      className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition flex items-center gap-2"
-                    >
-                      <Check className="w-4 h-4" />
-                      Save
-                    </button>
-                    <button
-                      onClick={() => setEditingMedia(null)}
-                      className="px-4 py-2 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-300 dark:hover:bg-slate-600 transition"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-sm font-medium text-slate-500 dark:text-slate-400">File Name</label>
-                    <p className="text-slate-900 dark:text-white">{selectedMedia.fileName}</p>
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-slate-500 dark:text-slate-400">File Size</label>
-                    <p className="text-slate-900 dark:text-white">{formatFileSize(selectedMedia.fileSize)}</p>
-                  </div>
-                  {selectedMedia.width && selectedMedia.height && (
-                    <div>
-                      <label className="text-sm font-medium text-slate-500 dark:text-slate-400">Dimensions</label>
-                      <p className="text-slate-900 dark:text-white">{selectedMedia.width} × {selectedMedia.height}</p>
-                    </div>
-                  )}
-                  {selectedMedia.description && (
-                    <div>
-                      <label className="text-sm font-medium text-slate-500 dark:text-slate-400">Description</label>
-                      <p className="text-slate-900 dark:text-white">{selectedMedia.description}</p>
-                    </div>
-                  )}
-                  {selectedMedia.altText && (
-                    <div>
-                      <label className="text-sm font-medium text-slate-500 dark:text-slate-400">Alt Text</label>
-                      <p className="text-slate-900 dark:text-white">{selectedMedia.altText}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex gap-2 p-6 border-t border-slate-200 dark:border-slate-700">
-              {!editingMedia && (
-                <>
-                  <button
-                    onClick={() => setEditingMedia(selectedMedia)}
-                    className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition flex items-center gap-2"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => handleDelete(selectedMedia.id)}
-                    className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition flex items-center gap-2"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    Delete
-                  </button>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(selectedMedia.fileUrl);
-                      showMessage('success', 'URL copied to clipboard');
-                    }}
-                    className="ml-auto px-4 py-2 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-300 dark:hover:bg-slate-600 transition"
-                  >
-                    Copy URL
-                  </button>
-                </>
-              )}
-            </div>
+      {selected && (
+        <Modal
+          title={selected.fileName}
+          description={[
+            formatFileSize(selected.fileSize),
+            selected.width && selected.height ? `${selected.width} × ${selected.height}` : null,
+            new Date(selected.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          onClose={() => {
+            setSelected(null);
+            setEditing(null);
+          }}
+          busy={saving}
+          size="lg"
+          footer={
+            editing ? (
+              <>
+                <button onClick={() => setEditing(null)} disabled={saving} className={buttonClass('secondary')}>
+                  Cancel
+                </button>
+                <button onClick={handleSave} disabled={saving} className={buttonClass('primary')}>
+                  {saving ? 'Saving…' : 'Save details'}
+                </button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => handleDelete(selected)} className={cx(buttonClass('ghost'), 'sm:mr-auto text-red-600 dark:text-red-400')}>
+                  <Trash2 className="w-4 h-4" aria-hidden />
+                  Delete
+                </button>
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(selected.fileUrl);
+                      toast('Link copied');
+                    } catch {
+                      toast('Could not copy the link', 'error');
+                    }
+                  }}
+                  className={buttonClass('secondary')}
+                >
+                  <Copy className="w-4 h-4" aria-hidden />
+                  Copy link
+                </button>
+                <button
+                  onClick={() => setEditing({ description: selected.description ?? '', altText: selected.altText ?? '' })}
+                  className={buttonClass('primary')}
+                >
+                  <Pencil className="w-4 h-4" aria-hidden />
+                  Edit details
+                </button>
+              </>
+            )
+          }
+        >
+          <div className="rounded-lg bg-slate-100 dark:bg-slate-900 flex items-center justify-center p-3">
+            {selected.fileType === 'image' ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={selected.fileUrl} alt={selected.altText || ''} className="max-w-full max-h-[50vh] object-contain" />
+            ) : (
+              <a href={selected.fileUrl} target="_blank" rel="noopener noreferrer" className="py-10 inline-flex flex-col items-center gap-2 text-sm text-[#0a66c2] hover:underline">
+                <FileText className="w-8 h-8" aria-hidden />
+                Open file
+              </a>
+            )}
           </div>
-        </div>
+
+          {editing ? (
+            <>
+              <Field label="Alt text" htmlFor="media-alt" hint="Describes the image for people using screen readers.">
+                <input
+                  id="media-alt"
+                  value={editing.altText}
+                  onChange={(e) => setEditing({ ...editing, altText: e.target.value })}
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Description" htmlFor="media-desc" hint="Only you see this.">
+                <textarea
+                  id="media-desc"
+                  value={editing.description}
+                  onChange={(e) => setEditing({ ...editing, description: e.target.value })}
+                  rows={3}
+                  className={textareaClass}
+                />
+              </Field>
+            </>
+          ) : (
+            <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+              <div>
+                <dt className="text-xs text-slate-500 dark:text-slate-400">Alt text</dt>
+                <dd className={selected.altText ? 'text-slate-900 dark:text-white' : 'text-amber-700 dark:text-amber-400'}>
+                  {selected.altText || 'Missing. Add it so the image is accessible.'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500 dark:text-slate-400">Description</dt>
+                <dd className="text-slate-900 dark:text-white">{selected.description || '—'}</dd>
+              </div>
+            </dl>
+          )}
+        </Modal>
       )}
     </DashboardLayout>
   );

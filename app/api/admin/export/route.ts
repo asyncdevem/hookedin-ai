@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     });
 
     csv = 'Email,Name,Niche,Tone,Role,Status,Posts,Created,Last Login\n';
-    csv += users.map((u: any) => 
+    csv += users.map((u) => 
       `${u.email},"${u.name || ''}",${u.niche || ''},${u.default_tone || ''},${u.role},${u.is_active ? 'Active' : 'Inactive'},${u._count.posts},${u.created_at.toISOString()},${u.last_login_at?.toISOString() || ''}`
     ).join('\n');
   } else if (type === 'posts') {
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
     });
 
     csv = 'User Email,Post Type,Tone,Created\n';
-    csv += posts.map((p: any) => 
+    csv += posts.map((p) => 
       `${p.users.email},${p.post_type || ''},${p.tone || ''},${p.created_at.toISOString()}`
     ).join('\n');
   }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySignatureAppRouter } from '@upstash/qstash/nextjs';
 import { prisma } from '@/lib/prisma';
+import { resolveLinkedInCredentials, LinkedInCredentialError } from '@/lib/linkedin-credentials';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
@@ -24,16 +25,6 @@ async function handler(req: NextRequest) {
     // Fetch the scheduled post
     const scheduledPost = await prisma.scheduled_posts.findUnique({
       where: { id: scheduledPostId },
-      include: {
-        users: {
-          select: {
-            id: true,
-            linkedin_access_token: true,
-            linkedin_refresh_token: true,
-            linkedin_token_expiry: true,
-          },
-        },
-      },
     });
 
     if (!scheduledPost) {
@@ -55,118 +46,28 @@ async function handler(req: NextRequest) {
       });
     }
 
-    // Check if user has LinkedIn access token
-    if (!scheduledPost.users.linkedin_access_token) {
+    // Use the LinkedIn account the post was scheduled for (falls back to the
+    // primary account, then the legacy token on the user row).
+    let credentials;
+    try {
+      credentials = await resolveLinkedInCredentials(scheduledPost.user_id, scheduledPost.linkedin_account_id);
+    } catch (error) {
+      const message =
+        error instanceof LinkedInCredentialError ? error.message : 'Could not load LinkedIn credentials';
       await prisma.scheduled_posts.update({
         where: { id: scheduledPostId },
-        data: {
-          status: 'failed',
-          error_message: 'LinkedIn not connected',
-        },
+        data: { status: 'failed', error_message: message },
       });
-      return NextResponse.json(
-        { error: 'LinkedIn not connected' },
-        { status: 400 }
-      );
+      // 200 so QStash does not retry a failure that needs the user to act.
+      return NextResponse.json({ success: false, error: message });
     }
+    const accessToken = credentials.accessToken;
 
-    // Check if token needs refresh
-    let accessToken = scheduledPost.users.linkedin_access_token;
-    const tokenExpiry = scheduledPost.users.linkedin_token_expiry;
-
-    if (tokenExpiry && new Date(tokenExpiry) < new Date()) {
-      console.log('[QStash] Access token expired, refreshing...');
-
-      if (!scheduledPost.users.linkedin_refresh_token) {
-        await prisma.scheduled_posts.update({
-          where: { id: scheduledPostId },
-          data: {
-            status: 'failed',
-            error_message: 'LinkedIn token expired and no refresh token available',
-          },
-        });
-        return NextResponse.json(
-          { error: 'Token refresh failed' },
-          { status: 400 }
-        );
-      }
-
-      // Refresh the token
-      const refreshResponse = await fetch(
-        'https://www.linkedin.com/oauth/v2/accessToken',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({
-            grant_type: 'refresh_token',
-            refresh_token: scheduledPost.users.linkedin_refresh_token,
-            client_id: process.env.LINKEDIN_CLIENT_ID!,
-            client_secret: process.env.LINKEDIN_CLIENT_SECRET!,
-          }),
-        }
-      );
-
-      if (!refreshResponse.ok) {
-        const error = await refreshResponse.text();
-        console.error('[QStash] Token refresh failed:', error);
-        await prisma.scheduled_posts.update({
-          where: { id: scheduledPostId },
-          data: {
-            status: 'failed',
-            error_message: 'Failed to refresh LinkedIn token',
-          },
-        });
-        return NextResponse.json(
-          { error: 'Token refresh failed' },
-          { status: 400 }
-        );
-      }
-
-      const tokenData = await refreshResponse.json();
-      accessToken = tokenData.access_token;
-
-      // Update user's tokens
-      await prisma.users.update({
-        where: { id: scheduledPost.user_id },
-        data: {
-          linkedin_access_token: tokenData.access_token,
-          linkedin_refresh_token: tokenData.refresh_token || scheduledPost.users.linkedin_refresh_token,
-          linkedin_token_expiry: new Date(Date.now() + tokenData.expires_in * 1000),
-        },
-      });
-    }
-
-    // Determine author URN (personal profile or organization)
-    let authorUrn: string;
-    if (scheduledPost.post_as_page && scheduledPost.organization_id) {
-      authorUrn = scheduledPost.organization_id;
-    } else {
-      // Get user's LinkedIn URN using OpenID Connect userinfo endpoint
-      const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      });
-
-      if (!profileResponse.ok) {
-        const error = await profileResponse.text();
-        console.error('[QStash] Failed to get LinkedIn profile:', error);
-        await prisma.scheduled_posts.update({
-          where: { id: scheduledPostId },
-          data: {
-            status: 'failed',
-            error_message: 'Failed to get LinkedIn profile',
-          },
-        });
-        return NextResponse.json(
-          { error: 'Failed to get LinkedIn profile' },
-          { status: 400 }
-        );
-      }
-
-      const profile = await profileResponse.json();
-      authorUrn = `urn:li:person:${profile.sub}`;
-    }
+    // Author is the organization page when posting as a page, else the person.
+    const authorUrn =
+      scheduledPost.post_as_page && scheduledPost.organization_id
+        ? scheduledPost.organization_id
+        : credentials.personUrn;
 
     // Prepare media data for LinkedIn upload
     let mediaData = null;
@@ -189,7 +90,7 @@ async function handler(req: NextRequest) {
     );
 
     // Prepare the post payload
-    const postPayload: any = {
+    const postPayload = {
       author: authorUrn,
       lifecycleState: 'PUBLISHED',
       specificContent: {
@@ -218,11 +119,15 @@ async function handler(req: NextRequest) {
       const error = await linkedinResponse.text();
       console.error('[QStash] LinkedIn posting failed:', error);
 
+      // Customers see error_message on the dashboard; keep the raw API body in logs only.
       await prisma.scheduled_posts.update({
         where: { id: scheduledPostId },
         data: {
           status: 'failed',
-          error_message: `LinkedIn API error: ${error}`,
+          error_message:
+            linkedinResponse.status === 401
+              ? 'LinkedIn rejected the session. Reconnect the account in Settings, then retry.'
+              : `LinkedIn did not accept the post (error ${linkedinResponse.status}). Edit and retry.`,
         },
       });
 
@@ -265,12 +170,10 @@ async function handler(req: NextRequest) {
       success: true,
       linkedinPostId: postId,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[QStash] Error processing scheduled post:', error);
-    return NextResponse.json(
-      { error: error.message || 'Internal server error' },
-      { status: 500 }
-    );
+    // 500 lets QStash retry transient failures.
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 

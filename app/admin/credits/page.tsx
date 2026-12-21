@@ -17,8 +17,10 @@ import {
   tdClass,
   trClass,
   cx,
-} from '@/components/admin/ui';
-import { useAdminFeedback } from '@/components/admin/feedback';
+  usePaged,
+  Pagination,
+} from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import { adminFetch, errorMessage, formatDate, tierLabel } from '@/lib/admin-client';
 
 interface CreditUser {
@@ -34,7 +36,7 @@ interface CreditUser {
 const QUICK_AMOUNTS = [5, 10, 50, 100];
 
 export default function CreditsManagementPage() {
-  const { toast } = useAdminFeedback();
+  const { toast } = useFeedback();
   const [users, setUsers] = useState<CreditUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -74,6 +76,7 @@ export default function CreditsManagementPage() {
     );
   }, [creditUsers, search]);
 
+  const paged = usePaged(visible, 25);
   const outstanding = creditUsers.reduce((sum, u) => sum + (u.creditsRemaining || 0), 0);
   const empty = creditUsers.filter((u) => (u.creditsRemaining || 0) === 0).length;
 
@@ -155,7 +158,7 @@ export default function CreditsManagementPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {visible.map((u) => (
+                    {paged.pageItems.map((u) => (
                       <tr key={u.id} className={trClass}>
                         <td className={tdClass}>
                           <div className="font-medium text-slate-900 dark:text-white">{u.name || '—'}</div>
@@ -190,6 +193,7 @@ export default function CreditsManagementPage() {
                 </table>
               </div>
             )}
+            <Pagination page={paged.page} pageCount={paged.pageCount} onChange={paged.setPage} range={paged.range} />
           </Panel>
         </>
       )}

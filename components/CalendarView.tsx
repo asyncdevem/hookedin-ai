@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, Clock, Building2, User, X, Plus, Trash2, Edit3, ExternalLink } from 'lucide-react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { ChevronLeft, ChevronRight, Plus, Trash2, Pencil, ExternalLink, Paperclip, Building2 } from 'lucide-react';
 import DeletePostModal from './DeletePostModal';
+import { Modal, Tabs, buttonClass, cx } from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 
-interface ScheduledPost {
+export interface ScheduledPost {
   id: string;
   postContent: string;
   scheduledFor: string;
@@ -12,6 +14,9 @@ interface ScheduledPost {
   postAsPage: boolean;
   organizationName?: string | null;
   hasMedia: boolean;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  mediaTitle?: string | null;
   linkedinPostId?: string | null;
   errorMessage?: string | null;
   createdAt: string;
@@ -24,780 +29,422 @@ interface CalendarViewProps {
   onDeletePost?: (postId: string) => void;
 }
 
+const STATUS = {
+  pending: { label: 'Scheduled', badge: 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300', bar: 'bg-amber-500' },
+  posted: { label: 'Published', badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300', bar: 'bg-emerald-600' },
+  failed: { label: 'Failed', badge: 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300', bar: 'bg-red-600' },
+  cancelled: { label: 'Cancelled', badge: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300', bar: 'bg-slate-400' },
+} as const;
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+type ListFilter = 'upcoming' | 'posted' | 'failed';
+
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+function StatusBadge({ status }: { status: ScheduledPost['status'] }) {
+  const s = STATUS[status] ?? STATUS.cancelled;
+  return <span className={cx('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', s.badge)}>{s.label}</span>;
+}
+
 export default function CalendarView({ onScheduleClick, onPostClick, onEditPost, onDeletePost }: CalendarViewProps) {
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>([]);
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const { toast, confirm } = useFeedback();
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [posts, setPosts] = useState<ScheduledPost[]>([]);
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<'calendar' | 'list'>('calendar');
-  const [showDayPopover, setShowDayPopover] = useState(false);
-  const [selectedDayPosts, setSelectedDayPosts] = useState<ScheduledPost[]>([]);
-  const [popoverPosition, setPopoverPosition] = useState({ top: 0, left: 0 });
+  const [loadError, setLoadError] = useState(false);
+  const [view, setView] = useState<'month' | 'list'>('month');
+  const [listFilter, setListFilter] = useState<ListFilter>('upcoming');
+  const [openDay, setOpenDay] = useState<Date | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  
-  // Delete modal state
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [postToDelete, setPostToDelete] = useState<ScheduledPost | null>(null);
+  const [postedToDelete, setPostedToDelete] = useState<ScheduledPost | null>(null);
 
-  // Debug popover state
-  useEffect(() => {
-    console.log('[Calendar] Popover state changed:', {
-      showDayPopover,
-      postsCount: selectedDayPosts.length,
-      position: popoverPosition,
-    });
-  }, [showDayPopover, selectedDayPosts, popoverPosition]);
-
-  // Fetch scheduled posts
-  const fetchScheduledPosts = async () => {
+  const fetchPosts = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
     try {
-      setLoading(true);
-      const token = localStorage.getItem('token');
-      const response = await fetch('/api/schedule/list', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setScheduledPosts(data.scheduledPosts || []);
-      }
-    } catch (error) {
-      console.error('Error fetching scheduled posts:', error);
+      const res = await fetch('/api/schedule/list', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      setPosts(data.scheduledPosts || []);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchScheduledPosts();
   }, []);
 
-  // Get calendar data
+  useEffect(() => {
+    fetchPosts();
+  }, [fetchPosts]);
+
+  const byDay = useMemo(() => {
+    const map = new Map<string, ScheduledPost[]>();
+    for (const p of posts) {
+      const key = dayKey(new Date(p.scheduledFor));
+      map.set(key, [...(map.get(key) ?? []), p]);
+    }
+    for (const list of map.values()) list.sort((a, b) => +new Date(a.scheduledFor) - +new Date(b.scheduledFor));
+    return map;
+  }, [posts]);
+
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
-  const firstDay = new Date(year, month, 1);
-  const lastDay = new Date(year, month + 1, 0);
-  const daysInMonth = lastDay.getDate();
-  const startingDayOfWeek = firstDay.getDay();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
-  // Generate calendar days
-  const calendarDays: (number | null)[] = [];
-  
-  // Add empty cells for days before month starts
-  for (let i = 0; i < startingDayOfWeek; i++) {
-    calendarDays.push(null);
-  }
-  
-  // Add days of the month
-  for (let day = 1; day <= daysInMonth; day++) {
-    calendarDays.push(day);
-  }
+  const cells: Array<Date | null> = [];
+  const firstWeekday = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  for (let i = 0; i < firstWeekday; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, month, d));
+  while (cells.length % 7 !== 0) cells.push(null);
 
-  // Get posts for a specific date
-  const getPostsForDate = (day: number): ScheduledPost[] => {
-    const dateStr = new Date(year, month, day).toDateString();
-    return scheduledPosts.filter((post) => {
-      const postDate = new Date(post.scheduledFor).toDateString();
-      return postDate === dateStr;
-    });
+  const removeLocally = (id: string) => {
+    setPosts((list) => list.filter((p) => p.id !== id));
+    onDeletePost?.(id);
   };
 
-  // Delete handler
-  const handleDeletePost = async (post: ScheduledPost, e: React.MouseEvent) => {
-    e.stopPropagation();
-    
-    // If post is posted, show the delete modal with options
+  const deleteScheduled = async (post: ScheduledPost) => {
     if (post.status === 'posted') {
-      setPostToDelete(post);
-      setShowDeleteModal(true);
+      setPostedToDelete(post);
       return;
     }
-
-    // For pending/failed posts, use simple confirmation
-    if (!confirm('Are you sure you want to delete this scheduled post?')) {
-      return;
-    }
-
+    const ok = await confirm({
+      title: 'Delete this scheduled post?',
+      description: 'It will not be published. This cannot be undone.',
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
     setDeletingId(post.id);
-    
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`/api/schedule/${post.id}`, {
+      const res = await fetch(`/api/schedule/${post.id}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       });
-
-      if (response.ok) {
-        // Refresh posts list
-        await fetchScheduledPosts();
-        // Update popover posts
-        setSelectedDayPosts(prev => prev.filter(p => p.id !== post.id));
-        // If no posts left, close popover
-        if (selectedDayPosts.length <= 1) {
-          setShowDayPopover(false);
-        }
-        if (onDeletePost) {
-          onDeletePost(post.id);
-        }
-      } else {
-        const data = await response.json();
-        alert(data.error || 'Failed to delete post');
-      }
-    } catch (error) {
-      console.error('Error deleting post:', error);
-      alert('Failed to delete post');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not delete the post');
+      removeLocally(post.id);
+      toast('Scheduled post deleted');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not delete the post', 'error');
     } finally {
       setDeletingId(null);
     }
   };
 
-  const handleDeletePostedPost = async (deleteFrom: 'hookedin' | 'linkedin' | 'both') => {
-    if (!postToDelete) return;
-
+  const deletePosted = async (deleteFrom: 'hookedin' | 'linkedin' | 'both') => {
+    const post = postedToDelete;
+    if (!post) return;
     const token = localStorage.getItem('token');
-    setDeletingId(postToDelete.id);
-
     try {
-      // Delete from LinkedIn
-      if (deleteFrom === 'linkedin' || deleteFrom === 'both') {
-        if (postToDelete.linkedinPostId) {
-          const linkedinRes = await fetch('/api/linkedin/delete', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              linkedinPostId: postToDelete.linkedinPostId,
-            }),
-          });
-
-          const linkedinData = await linkedinRes.json();
-          
-          if (!linkedinRes.ok && !linkedinData.warning) {
-            alert(linkedinData.error || 'Failed to delete from LinkedIn');
-            setDeletingId(null);
-            return;
-          }
-        }
-      }
-
-      // Delete from HookedIn database
-      if (deleteFrom === 'hookedin' || deleteFrom === 'both') {
-        const res = await fetch(`/api/schedule/${postToDelete.id}`, {
-          method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${token}` },
+      if ((deleteFrom === 'linkedin' || deleteFrom === 'both') && post.linkedinPostId) {
+        const res = await fetch('/api/linkedin/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ linkedinPostId: post.linkedinPostId }),
         });
-
-        if (res.ok) {
-          // Refresh posts list
-          await fetchScheduledPosts();
-          // Update popover posts
-          setSelectedDayPosts(prev => prev.filter(p => p.id !== postToDelete.id));
-          // If no posts left, close popover
-          if (selectedDayPosts.length <= 1) {
-            setShowDayPopover(false);
-          }
-          if (onDeletePost) {
-            onDeletePost(postToDelete.id);
-          }
-        } else {
-          const data = await res.json();
-          alert(data.error || 'Failed to delete from HookedIn');
-          setDeletingId(null);
-          return;
-        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok && !data.warning) throw new Error(data.error || 'Could not delete from LinkedIn');
       }
-
-      setShowDeleteModal(false);
-      setPostToDelete(null);
-    } catch (error) {
-      console.error('Delete error:', error);
-      alert('Failed to delete post');
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
-  const goToPreviousMonth = () => {
-    setCurrentDate(new Date(year, month - 1, 1));
-  };
-
-  const goToNextMonth = () => {
-    setCurrentDate(new Date(year, month + 1, 1));
-  };
-
-  const goToToday = () => {
-    setCurrentDate(new Date());
-  };
-
-  // Handle date click
-  const handleDateClick = (day: number, event: React.MouseEvent<HTMLButtonElement>) => {
-    const clickedDate = new Date(year, month, day);
-    const posts = getPostsForDate(day);
-    
-    console.log('[Calendar] Day clicked:', day, 'Posts:', posts.length);
-    
-    if (posts.length > 0) {
-      // Show popover with existing posts
-      const rect = event.currentTarget.getBoundingClientRect();
-      const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-      const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
-      
-      console.log('[Calendar] Button rect:', rect);
-      console.log('[Calendar] Scroll:', { scrollTop, scrollLeft });
-      
-      // Position popover below the button, centered
-      const position = {
-        top: rect.bottom + scrollTop + 10,
-        left: rect.left + scrollLeft + (rect.width / 2),
-      };
-      
-      console.log('[Calendar] Popover position:', position);
-      
-      setPopoverPosition(position);
-      setSelectedDayPosts(posts);
-      setSelectedDate(clickedDate);
-      setShowDayPopover(true);
-    } else {
-      // No posts, open schedule modal directly
-      console.log('[Calendar] No posts, opening schedule modal');
-      setSelectedDate(clickedDate);
-      if (onScheduleClick) {
-        onScheduleClick(clickedDate);
+      if (deleteFrom === 'hookedin' || deleteFrom === 'both') {
+        const res = await fetch(`/api/schedule/${post.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Could not remove the post from HookedIn');
+        removeLocally(post.id);
       }
+      toast(deleteFrom === 'both' ? 'Deleted from LinkedIn and HookedIn' : deleteFrom === 'linkedin' ? 'Deleted from LinkedIn' : 'Removed from HookedIn');
+      setPostedToDelete(null);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not delete the post', 'error');
     }
   };
 
-  // Get status color
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'pending':
-        return 'bg-blue-500';
-      case 'posted':
-        return 'bg-green-500';
-      case 'failed':
-        return 'bg-red-500';
-      case 'cancelled':
-        return 'bg-gray-500';
-      default:
-        return 'bg-gray-300';
-    }
-  };
-
-  const getStatusTextColor = (status: string) => {
-    switch (status) {
-      case 'pending':
-        return 'text-blue-600';
-      case 'posted':
-        return 'text-green-600';
-      case 'failed':
-        return 'text-red-600';
-      case 'cancelled':
-        return 'text-gray-600';
-      default:
-        return 'text-gray-600';
-    }
-  };
-
-  // Filter posts for list view
-  const getFilteredPosts = () => {
-    return scheduledPosts.sort(
-      (a, b) => new Date(a.scheduledFor).getTime() - new Date(b.scheduledFor).getTime()
+  const renderPostRow = (post: ScheduledPost, showDate = false) => {
+    const editable = post.status !== 'posted';
+    return (
+      <li key={post.id} className="px-5 py-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+            <span className="tabular-nums">
+              {showDate
+                ? new Date(post.scheduledFor).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+                : timeOf(post.scheduledFor)}
+            </span>
+            <StatusBadge status={post.status} />
+          </div>
+          <div className="flex items-center gap-0.5 -mr-2">
+            {post.status === 'posted' && post.linkedinPostId && (
+              <a
+                href={`https://www.linkedin.com/feed/update/${post.linkedinPostId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonClass('ghost', 'sm')}
+                aria-label="View on LinkedIn"
+                title="View on LinkedIn"
+              >
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            )}
+            {editable && (
+              <button
+                onClick={() => {
+                  setOpenDay(null);
+                  onEditPost?.(post);
+                }}
+                className={buttonClass('ghost', 'sm')}
+                aria-label="Edit post"
+                title="Edit"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              onClick={() => deleteScheduled(post)}
+              disabled={deletingId === post.id}
+              className={cx(buttonClass('ghost', 'sm'), 'hover:!text-red-600')}
+              aria-label="Delete post"
+              title="Delete"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (!editable) return;
+            setOpenDay(null);
+            (onPostClick ?? onEditPost)?.(post);
+          }}
+          className={cx('mt-2 block w-full text-left text-sm text-slate-800 dark:text-slate-200 line-clamp-3 whitespace-pre-wrap', editable && 'hover:text-[#0a66c2]')}
+        >
+          {post.postContent}
+        </button>
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+          {post.postAsPage && post.organizationName && (
+            <span className="inline-flex items-center gap-1">
+              <Building2 className="w-3.5 h-3.5" aria-hidden />
+              {post.organizationName}
+            </span>
+          )}
+          {post.hasMedia && (
+            <span className="inline-flex items-center gap-1">
+              <Paperclip className="w-3.5 h-3.5" aria-hidden />
+              Attachment
+            </span>
+          )}
+        </div>
+        {post.status === 'failed' && post.errorMessage && (
+          <p className="mt-2 text-xs text-red-700 dark:text-red-400">{post.errorMessage}</p>
+        )}
+      </li>
     );
   };
 
-  const monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
+  const now = Date.now();
+  const listPosts = posts
+    .filter((p) =>
+      listFilter === 'upcoming'
+        ? p.status === 'pending' && +new Date(p.scheduledFor) >= now - 60_000
+        : listFilter === 'posted'
+        ? p.status === 'posted'
+        : p.status === 'failed'
+    )
+    .sort((a, b) =>
+      listFilter === 'upcoming' ? +new Date(a.scheduledFor) - +new Date(b.scheduledFor) : +new Date(b.scheduledFor) - +new Date(a.scheduledFor)
+    );
 
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const openDayPosts = openDay ? byDay.get(dayKey(openDay)) ?? [] : [];
+  const openDayIsPast = openDay ? openDay < today : false;
 
   return (
-    <div className="space-y-6">
-      {/* Debug indicator */}
-      {showDayPopover && (
-        <div className="fixed top-4 right-4 z-[9999] bg-red-500 text-white px-4 py-2 rounded-lg shadow-lg">
-          Popover Active! Posts: {selectedDayPosts.length}
-        </div>
-      )}
-      
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-[#2A2950] dark:text-white">
-          Scheduled Posts
-        </h2>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setView('calendar')}
-            className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-              view === 'calendar'
-                ? 'bg-[#0077b5] text-white'
-                : 'bg-white dark:bg-[#2A2950] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700'
-            }`}
-          >
-            <Calendar size={18} className="inline mr-2" />
-            Calendar
-          </button>
-          <button
-            onClick={() => setView('list')}
-            className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-              view === 'list'
-                ? 'bg-[#0077b5] text-white'
-                : 'bg-white dark:bg-[#2A2950] text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700'
-            }`}
-          >
-            List View
-          </button>
-        </div>
-      </div>
-
-      {/* Calendar View */}
-      {view === 'calendar' && (
-        <div className="bg-white dark:bg-[#2A2950] rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-          {/* Month Navigation */}
-          <div className="flex items-center justify-between mb-6">
-            <button
-              onClick={goToPreviousMonth}
-              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
-            >
-              <ChevronLeft size={20} />
+    <div className="space-y-4">
+      {/* Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {view === 'month' ? (
+          <div className="flex items-center gap-2">
+            <button onClick={() => setCurrentDate(new Date(year, month - 1, 1))} className={buttonClass('secondary', 'sm')} aria-label="Previous month">
+              <ChevronLeft className="w-4 h-4" />
             </button>
-            <div className="text-center">
-              <h3 className="text-xl font-bold text-[#2A2950] dark:text-white">
-                {monthNames[month]} {year}
-              </h3>
-            </div>
-            <button
-              onClick={goToNextMonth}
-              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
-            >
-              <ChevronRight size={20} />
+            <h2 className="min-w-[9rem] text-center text-base font-semibold text-slate-900 dark:text-white" aria-live="polite">
+              {currentDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+            </h2>
+            <button onClick={() => setCurrentDate(new Date(year, month + 1, 1))} className={buttonClass('secondary', 'sm')} aria-label="Next month">
+              <ChevronRight className="w-4 h-4" />
             </button>
-          </div>
-
-          <div className="flex justify-center mb-4">
-            <button
-              onClick={goToToday}
-              className="px-4 py-2 text-sm bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
-            >
+            <button onClick={() => setCurrentDate(new Date())} className={buttonClass('ghost', 'sm')}>
               Today
             </button>
           </div>
+        ) : (
+          <Tabs
+            label="Filter posts"
+            value={listFilter}
+            onChange={setListFilter}
+            options={[
+              { value: 'upcoming', label: 'Upcoming', count: posts.filter((p) => p.status === 'pending' && +new Date(p.scheduledFor) >= now - 60_000).length },
+              { value: 'posted', label: 'Published', count: posts.filter((p) => p.status === 'posted').length },
+              { value: 'failed', label: 'Failed', count: posts.filter((p) => p.status === 'failed').length },
+            ]}
+          />
+        )}
+        <Tabs
+          label="Calendar view"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'month', label: 'Month' },
+            { value: 'list', label: 'List' },
+          ]}
+        />
+      </div>
 
-          {/* Day Names */}
-          <div className="grid grid-cols-7 gap-2 mb-2">
-            {dayNames.map((day) => (
-              <div
-                key={day}
-                className="text-center text-sm font-semibold text-gray-600 dark:text-gray-400 py-2"
-              >
-                {day}
+      {loadError && (
+        <div className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-800 dark:text-red-200" role="alert">
+          Could not load scheduled posts.{' '}
+          <button onClick={fetchPosts} className="font-medium underline underline-offset-2">
+            Try again
+          </button>
+        </div>
+      )}
+
+      {view === 'month' ? (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30] overflow-hidden" aria-busy={loading}>
+          <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800">
+            {DAY_NAMES.map((d) => (
+              <div key={d} className="py-2 text-center text-xs font-medium text-slate-500 dark:text-slate-400">
+                {d}
               </div>
             ))}
           </div>
-
-          {/* Calendar Grid */}
-          <div className="grid grid-cols-7 gap-2">
-            {calendarDays.map((day, index) => {
-              if (day === null) {
-                return <div key={`empty-${index}`} className="aspect-square" />;
-              }
-
-              const posts = getPostsForDate(day);
-              const isToday =
-                day === new Date().getDate() &&
-                month === new Date().getMonth() &&
-                year === new Date().getFullYear();
-              
-              // Fixed: Allow clicking on today and future dates, only disable past dates
-              const clickedDate = new Date(year, month, day);
-              const today = new Date();
-              today.setHours(0, 0, 0, 0);
-              clickedDate.setHours(0, 0, 0, 0);
-              const isPast = clickedDate < today;
-
+          <div className="grid grid-cols-7">
+            {cells.map((date, i) => {
+              if (!date) return <div key={`e-${i}`} className="min-h-16 sm:min-h-28 border-b border-r border-slate-100 dark:border-slate-800/70 bg-slate-50/50 dark:bg-slate-900/20" />;
+              const dayPosts = byDay.get(dayKey(date)) ?? [];
+              const isToday = +date === +today;
+              const isPast = date < today;
+              const clickable = !isPast || dayPosts.length > 0;
               return (
                 <button
-                  key={day}
-                  onClick={(e) => {
-                    if (!isPast) {
-                      handleDateClick(day, e);
-                    }
-                  }}
-                  disabled={isPast}
-                  className={`aspect-square p-2 rounded-lg border transition-all relative ${
-                    isToday
-                      ? 'border-[#0077b5] bg-blue-50 dark:bg-blue-900/20'
-                      : 'border-gray-200 dark:border-gray-700 hover:border-[#0077b5] hover:bg-gray-50 dark:hover:bg-gray-800'
-                  } ${isPast ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                  key={dayKey(date)}
+                  type="button"
+                  disabled={!clickable}
+                  onClick={() => (dayPosts.length ? setOpenDay(date) : onScheduleClick?.(date))}
+                  aria-label={`${date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${dayPosts.length} post${dayPosts.length === 1 ? '' : 's'}`}
+                  className={cx(
+                    'group min-h-16 sm:min-h-28 p-1.5 sm:p-2 text-left align-top border-b border-r border-slate-100 dark:border-slate-800/70 transition-colors',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0a66c2]',
+                    clickable ? 'hover:bg-slate-50 dark:hover:bg-slate-800/40' : 'cursor-default',
+                    isPast && 'bg-slate-50/50 dark:bg-slate-900/20'
+                  )}
                 >
-                  <div className="text-sm font-medium text-[#2A2950] dark:text-white">
-                    {day}
-                  </div>
-                  {posts.length > 0 && (
-                    <div className="absolute bottom-1 left-1/2 transform -translate-x-1/2 flex gap-1">
-                      {posts.slice(0, 3).map((post, idx) => (
-                        <div
-                          key={idx}
-                          className={`w-1.5 h-1.5 rounded-full ${getStatusColor(post.status)}`}
-                          title={`${post.status.charAt(0).toUpperCase() + post.status.slice(1)}`}
-                        />
-                      ))}
-                      {posts.length > 3 && (
-                        <div className="text-xs text-gray-500">+{posts.length - 3}</div>
-                      )}
-                    </div>
+                  <span
+                    className={cx(
+                      'inline-flex w-6 h-6 items-center justify-center rounded-full text-xs tabular-nums',
+                      isToday ? 'bg-[#0a66c2] text-white font-semibold' : isPast ? 'text-slate-400' : 'text-slate-700 dark:text-slate-200'
+                    )}
+                  >
+                    {date.getDate()}
+                  </span>
+                  {/* Mobile: dots. Larger screens: first two posts. */}
+                  {dayPosts.length > 0 && (
+                    <>
+                      <span className="sm:hidden mt-1 flex gap-0.5">
+                        {dayPosts.slice(0, 3).map((p) => (
+                          <span key={p.id} className={cx('w-1.5 h-1.5 rounded-full', STATUS[p.status]?.bar ?? 'bg-slate-400')} />
+                        ))}
+                      </span>
+                      <span className="hidden sm:block mt-1 space-y-1">
+                        {dayPosts.slice(0, 2).map((p) => (
+                          <span key={p.id} className="flex items-center gap-1.5 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] text-slate-700 dark:text-slate-200">
+                            <span className={cx('w-1 h-3 rounded-full shrink-0', STATUS[p.status]?.bar ?? 'bg-slate-400')} aria-hidden />
+                            <span className="tabular-nums shrink-0">{timeOf(p.scheduledFor)}</span>
+                            <span className="truncate">{p.postContent}</span>
+                          </span>
+                        ))}
+                        {dayPosts.length > 2 && <span className="block text-[11px] text-slate-500 pl-1">+{dayPosts.length - 2} more</span>}
+                      </span>
+                    </>
+                  )}
+                  {!isPast && dayPosts.length === 0 && (
+                    <span className="hidden sm:flex mt-1 items-center gap-1 text-[11px] text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Plus className="w-3 h-3" aria-hidden />
+                      Schedule
+                    </span>
                   )}
                 </button>
               );
             })}
           </div>
-
-          {/* Legend */}
-          <div className="mt-6 flex items-center justify-center gap-6 text-sm">
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-blue-500" />
-              <span className="text-gray-600 dark:text-gray-400">Pending</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-green-500" />
-              <span className="text-gray-600 dark:text-gray-400">Posted</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-red-500" />
-              <span className="text-gray-600 dark:text-gray-400">Failed</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-gray-500" />
-              <span className="text-gray-600 dark:text-gray-400">Cancelled</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-4 px-4 py-3 text-xs text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800">
+            {(['pending', 'posted', 'failed'] as const).map((s) => (
+              <span key={s} className="inline-flex items-center gap-1.5">
+                <span className={cx('w-2 h-2 rounded-full', STATUS[s].bar)} aria-hidden />
+                {STATUS[s].label}
+              </span>
+            ))}
           </div>
         </div>
-      )}
-
-      {/* List View */}
-      {view === 'list' && (
-        <div className="space-y-4">
+      ) : (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30]">
           {loading ? (
-            <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#0077b5] mx-auto" />
+            <div className="py-16 flex justify-center" role="status" aria-label="Loading">
+              <span className="w-5 h-5 border-2 border-[#0a66c2] border-t-transparent rounded-full animate-spin" />
             </div>
-          ) : scheduledPosts.length === 0 ? (
-            <div className="text-center py-12 bg-white dark:bg-[#2A2950] rounded-xl border border-gray-200 dark:border-gray-700">
-              <Calendar size={48} className="mx-auto mb-4 text-gray-400" />
-              <p className="text-gray-600 dark:text-gray-400">No scheduled posts yet</p>
-            </div>
+          ) : listPosts.length === 0 ? (
+            <p className="px-6 py-14 text-center text-sm text-slate-500 dark:text-slate-400">
+              {listFilter === 'upcoming' ? 'Nothing scheduled yet.' : listFilter === 'posted' ? 'Nothing published yet.' : 'No failed posts.'}
+            </p>
           ) : (
-            getFilteredPosts().map((post) => (
-              <div
-                key={post.id}
-                className="bg-white dark:bg-[#2A2950] rounded-xl border border-gray-200 dark:border-gray-700 p-6 hover:border-[#0077b5] transition-colors"
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <Clock size={16} className="text-gray-400" />
-                    <span className="text-sm text-gray-600 dark:text-gray-400">
-                      {new Date(post.scheduledFor).toLocaleString()}
-                    </span>
-                  </div>
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusTextColor(
-                      post.status
-                    )} bg-${post.status === 'pending' ? 'blue' : post.status === 'posted' ? 'green' : post.status === 'failed' ? 'red' : 'gray'}-100 dark:bg-${post.status === 'pending' ? 'blue' : post.status === 'posted' ? 'green' : post.status === 'failed' ? 'red' : 'gray'}-900/20`}
-                  >
-                    {post.status.charAt(0).toUpperCase() + post.status.slice(1)}
-                  </span>
-                </div>
-
-                <p 
-                  onClick={() => onPostClick?.(post)}
-                  className="text-[#2A2950] dark:text-white mb-3 line-clamp-3 cursor-pointer hover:text-[#0077b5] transition-colors"
-                >
-                  {post.postContent}
-                </p>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-4 text-sm text-gray-600 dark:text-gray-400">
-                    {post.postAsPage ? (
-                      <div className="flex items-center gap-1">
-                        <Building2 size={14} />
-                        <span>{post.organizationName}</span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1">
-                        <User size={14} />
-                        <span>Personal Profile</span>
-                      </div>
-                    )}
-                    {post.hasMedia && (
-                      <span className="text-xs bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">
-                        📷 Media
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Action buttons */}
-                  <div className="flex items-center gap-2">
-                    {(post.status === 'pending' || post.status === 'failed' || post.status === 'cancelled') && (
-                      <>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (onEditPost) {
-                              onEditPost(post);
-                            }
-                          }}
-                          className="p-2 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded-lg text-blue-600 dark:text-blue-400 transition-colors"
-                          title="Edit post"
-                        >
-                          <Edit3 size={16} />
-                        </button>
-                        <button
-                          onClick={(e) => handleDeletePost(post, e)}
-                          disabled={deletingId === post.id}
-                          className="p-2 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg text-red-600 dark:text-red-400 transition-colors disabled:opacity-50"
-                          title="Delete post"
-                        >
-                          {deletingId === post.id ? (
-                            <div className="w-4 h-4 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
-                          ) : (
-                            <Trash2 size={16} />
-                          )}
-                        </button>
-                      </>
-                    )}
-                    {post.status === 'posted' && (
-                      <>
-                        {post.linkedinPostId && (
-                          <a
-                            href={`https://www.linkedin.com/feed/update/${post.linkedinPostId}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="p-2 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded-lg text-blue-600 dark:text-blue-400 transition-colors"
-                            title="View on LinkedIn"
-                          >
-                            <ExternalLink size={16} />
-                          </a>
-                        )}
-                        <button
-                          onClick={(e) => handleDeletePost(post, e)}
-                          disabled={deletingId === post.id}
-                          className="p-2 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg text-red-600 dark:text-red-400 transition-colors disabled:opacity-50"
-                          title="Delete"
-                        >
-                          {deletingId === post.id ? (
-                            <div className="w-4 h-4 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
-                          ) : (
-                            <Trash2 size={16} />
-                          )}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {post.status === 'failed' && post.errorMessage && (
-                  <div className="mt-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-lg">
-                    <p className="text-sm text-red-600 dark:text-red-400">
-                      Error: {post.errorMessage}
-                    </p>
-                  </div>
-                )}
-              </div>
-            ))
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {listPosts.map((p) => renderPostRow(p, true))}
+            </ul>
           )}
         </div>
       )}
 
-      {/* Day Popover - Shows posts for selected day */}
-      {showDayPopover && (
-        <>
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4"
-            onClick={() => {
-              console.log('[Calendar] Backdrop clicked, closing popover');
-              setShowDayPopover(false);
-            }}
-          >
-            {/* Popover - Centered Modal */}
-            <div
-              className="relative w-full max-w-md bg-white dark:bg-[#2A2950] rounded-xl border-2 border-[#0077b5] shadow-2xl max-h-[80vh] overflow-hidden"
-              onClick={(e) => {
-                e.stopPropagation();
-                console.log('[Calendar] Popover clicked');
-              }}
-            >
-              {/* Header */}
-              <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 bg-blue-50 dark:bg-blue-900/20">
-                <div>
-                  <h3 className="font-semibold text-[#2A2950] dark:text-white">
-                    {selectedDate?.toLocaleDateString('en-US', {
-                      weekday: 'long',
-                      month: 'long',
-                      day: 'numeric',
-                    })}
-                  </h3>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
-                    {selectedDayPosts.length} scheduled post{selectedDayPosts.length !== 1 ? 's' : ''}
-                  </p>
-                </div>
+      {openDay && (
+        <Modal
+          title={openDay.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+          description={`${openDayPosts.length} post${openDayPosts.length === 1 ? '' : 's'}`}
+          onClose={() => setOpenDay(null)}
+          size="lg"
+          footer={
+            <>
+              <button onClick={() => setOpenDay(null)} className={buttonClass('secondary')}>
+                Close
+              </button>
+              {!openDayIsPast && (
                 <button
                   onClick={() => {
-                    console.log('[Calendar] Close button clicked');
-                    setShowDayPopover(false);
+                    const d = openDay;
+                    setOpenDay(null);
+                    onScheduleClick?.(d);
                   }}
-                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                  className={buttonClass('primary')}
                 >
-                  <X size={20} />
+                  <Plus className="w-4 h-4" aria-hidden />
+                  Schedule on this day
                 </button>
-              </div>
-
-              {/* Posts List */}
-              <div className="max-h-96 overflow-y-auto">
-                {selectedDayPosts.map((post) => (
-                  <div
-                    key={post.id}
-                    className="p-4 border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
-                  >
-                    <div className="flex items-start justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <Clock size={14} className="text-gray-400" />
-                        <span className="text-sm text-gray-600 dark:text-gray-400">
-                          {new Date(post.scheduledFor).toLocaleTimeString('en-US', {
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-xs font-semibold px-2 py-1 rounded-full ${
-                          post.status === 'pending'
-                            ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400'
-                            : post.status === 'posted'
-                            ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                            : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
-                        }`}
-                      >
-                        {post.status.charAt(0).toUpperCase() + post.status.slice(1)}
-                      </span>
-                    </div>
-                    <p
-                      className="text-sm text-[#2A2950] dark:text-white line-clamp-2 cursor-pointer mb-3"
-                      onClick={() => {
-                        setShowDayPopover(false);
-                        if (onPostClick) {
-                          onPostClick(post);
-                        }
-                      }}
-                    >
-                      {post.postContent}
-                    </p>
-                    <div className="flex items-center justify-between gap-2">
-                      {post.hasMedia && (
-                        <span className="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
-                          📷 Has media
-                        </span>
-                      )}
-                      {(post.status === 'pending' || post.status === 'failed' || post.status === 'cancelled') && (
-                        <div className="flex items-center gap-1 ml-auto">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setShowDayPopover(false);
-                              if (onEditPost) {
-                                onEditPost(post);
-                              }
-                            }}
-                            className="p-1.5 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded text-blue-600 dark:text-blue-400 transition-colors"
-                            title="Edit"
-                          >
-                            <Edit3 size={14} />
-                          </button>
-                          <button
-                            onClick={(e) => handleDeletePost(post, e)}
-                            disabled={deletingId === post.id}
-                            className="p-1.5 hover:bg-red-100 dark:hover:bg-red-900/30 rounded text-red-600 dark:text-red-400 transition-colors disabled:opacity-50"
-                            title="Delete"
-                          >
-                            {deletingId === post.id ? (
-                              <div className="w-3.5 h-3.5 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
-                            ) : (
-                              <Trash2 size={14} />
-                            )}
-                          </button>
-                        </div>
-                      )}
-                      {post.status === 'posted' && (
-                        <div className="flex items-center gap-1 ml-auto">
-                          {post.linkedinPostId && (
-                            <a
-                              href={`https://www.linkedin.com/feed/update/${post.linkedinPostId}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="p-1.5 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded text-blue-600 dark:text-blue-400 transition-colors"
-                              title="View on LinkedIn"
-                            >
-                              <ExternalLink size={14} />
-                            </a>
-                          )}
-                          <button
-                            onClick={(e) => handleDeletePost(post, e)}
-                            disabled={deletingId === post.id}
-                            className="p-1.5 hover:bg-red-100 dark:hover:bg-red-900/30 rounded text-red-600 dark:text-red-400 transition-colors disabled:opacity-50"
-                            title="Delete from database (LinkedIn post will remain)"
-                          >
-                            {deletingId === post.id ? (
-                              <div className="w-3.5 h-3.5 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
-                            ) : (
-                              <Trash2 size={14} />
-                            )}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Footer - Schedule More Button */}
-              <div className="p-4 border-t border-gray-200 dark:border-gray-700">
-                <button
-                  onClick={() => {
-                    setShowDayPopover(false);
-                    if (onScheduleClick && selectedDate) {
-                      onScheduleClick(selectedDate);
-                    }
-                  }}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-[#0077b5] hover:bg-[#005885] text-white rounded-lg font-medium transition-colors"
-                >
-                  <Plus size={18} />
-                  Schedule Another Post
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
+              )}
+            </>
+          }
+        >
+          <ul className="-mx-5 divide-y divide-slate-100 dark:divide-slate-800">
+            {openDayPosts.map((p) => renderPostRow(p))}
+          </ul>
+        </Modal>
       )}
 
-      {/* Delete Post Modal */}
-      {showDeleteModal && postToDelete && (
+      {postedToDelete && (
         <DeletePostModal
-          isOpen={showDeleteModal}
-          onClose={() => {
-            setShowDeleteModal(false);
-            setPostToDelete(null);
-          }}
-          onDelete={handleDeletePostedPost}
-          postContent={postToDelete.postContent}
-          linkedinPostId={postToDelete.linkedinPostId}
+          isOpen
+          onClose={() => setPostedToDelete(null)}
+          onDelete={deletePosted}
+          postContent={postedToDelete.postContent}
+          linkedinPostId={postedToDelete.linkedinPostId}
         />
       )}
     </div>

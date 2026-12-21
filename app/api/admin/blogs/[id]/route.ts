@@ -102,7 +102,7 @@ export async function PATCH(
     });
 
     const coverImageFile = formData.get('coverImage') as File | null;
-    let updateData: any = {
+    const updateData: Record<string, unknown> = {
       title: data.title,
       slug: data.slug,
       excerpt: data.excerpt,

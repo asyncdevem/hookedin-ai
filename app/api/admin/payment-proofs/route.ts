@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
+import { normalizePeriod, normalizeTier, parseLegacyProofNotes } from '@/lib/billing';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
@@ -65,6 +66,8 @@ export async function GET(req: NextRequest) {
         notes: true,
         status: true,
         admin_comment: true,
+        plan_tier: true,
+        billing_period: true,
         reviewed_at: true,
         created_at: true,
         users_payment_proofs_user_idTousers: {
@@ -87,13 +90,18 @@ export async function GET(req: NextRequest) {
       orderBy: { created_at: 'desc' },
     });
 
-    const paymentProofs = rows.map((p) => ({
+    const paymentProofs = rows.map((p) => {
+      // Older proofs kept the plan inside notes; surface it as fields.
+      const legacy = parseLegacyProofNotes(p.notes);
+      return {
       id: p.id,
       amount: p.amount,
       currency: p.currency,
       paymentMethod: p.payment_method,
       transactionId: p.transaction_id,
-      notes: p.notes,
+      notes: p.plan_tier ? p.notes : legacy.note,
+      planTier: normalizeTier(p.plan_tier) ?? legacy.tier,
+      billingPeriod: normalizePeriod(p.billing_period) ?? legacy.period,
       status: p.status,
       adminComment: p.admin_comment,
       reviewedAt: p.reviewed_at,
@@ -106,7 +114,8 @@ export async function GET(req: NextRequest) {
         subscriptionStatus: p.users_payment_proofs_user_idTousers.subscription_status,
       },
       reviewer: p.users_payment_proofs_reviewed_byTousers,
-    }));
+      };
+    });
 
     return NextResponse.json({ paymentProofs, counts });
   } catch (error) {

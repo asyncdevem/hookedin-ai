@@ -11,8 +11,8 @@ import {
   inputClass,
   textareaClass,
   cx,
-} from '@/components/admin/ui';
-import { useAdminFeedback } from '@/components/admin/feedback';
+} from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import { adminFetch, errorMessage } from '@/lib/admin-client';
 
 interface PaymentSettings {
@@ -59,7 +59,7 @@ function normalize(s: Partial<Record<keyof PaymentSettings, unknown>>): PaymentS
 }
 
 export default function AdminPaymentDetailsPage() {
-  const { toast } = useAdminFeedback();
+  const { toast } = useFeedback();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);

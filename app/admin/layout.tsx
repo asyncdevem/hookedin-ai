@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -18,9 +18,9 @@ import {
   Menu,
   X,
 } from 'lucide-react';
-import { AdminFeedbackProvider } from '@/components/admin/feedback';
-import { Loading, cx } from '@/components/admin/ui';
+import { Loading, cx } from '@/components/ui/primitives';
 import { adminFetch } from '@/lib/admin-client';
+import { useLocalStorageValue } from '@/lib/use-local-storage';
 
 interface AdminUser {
   name?: string;
@@ -58,22 +58,41 @@ const NAV_GROUPS = [
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [user, setUser] = useState<AdminUser | null>(null);
-  const [authorized, setAuthorized] = useState(false);
+  const [fetchedUser, setFetchedUser] = useState<(AdminUser & { role?: string }) | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pendingPayments, setPendingPayments] = useState(0);
 
-  const fetchUserProfile = useCallback(
-    async (token: string) => {
-      try {
-        const res = await fetch('/api/user/profile', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) {
-          router.push('/login');
-          return;
-        }
-        const data = await res.json();
+  // Read the cached session during render. The server still checks admin
+  // rights on every /api/admin request; this only decides what to show.
+  const token = useLocalStorageValue('token');
+  const storedUserRaw = useLocalStorageValue('user');
+  const storedUser = useMemo<(AdminUser & { role?: string }) | null>(() => {
+    if (!storedUserRaw) return null;
+    try {
+      return JSON.parse(storedUserRaw);
+    } catch {
+      return null;
+    }
+  }, [storedUserRaw]);
+  const user = storedUser?.role ? storedUser : fetchedUser;
+  const authorized = user?.role === 'admin';
+
+  useEffect(() => {
+    if (token === undefined) return; // not read yet (server render / hydration)
+    if (token === null) {
+      router.push('/login?returnTo=/admin');
+      return;
+    }
+    if (storedUser?.role) {
+      if (storedUser.role !== 'admin') router.push('/dashboard');
+      return;
+    }
+    // No cached role yet: ask the server.
+    let cancelled = false;
+    fetch('/api/user/profile', { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((data) => {
+        if (cancelled) return;
         localStorage.setItem(
           'user',
           JSON.stringify({
@@ -93,47 +112,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             onboardingCompleted: data.onboardingCompleted,
           })
         );
-        if (data.role !== 'admin') {
-          router.push('/dashboard');
-          return;
-        }
-        setUser(data);
-        setAuthorized(true);
-      } catch {
-        router.push('/login');
-      }
-    },
-    [router]
-  );
-
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-
-    if (!token) {
-      router.push('/login');
-      return;
-    }
-    if (!storedUser) {
-      fetchUserProfile(token);
-      return;
-    }
-    try {
-      const userData = JSON.parse(storedUser);
-      if (!userData.role) {
-        fetchUserProfile(token);
-        return;
-      }
-      if (userData.role !== 'admin') {
-        router.push('/dashboard');
-        return;
-      }
-      setUser(userData);
-      setAuthorized(true);
-    } catch {
-      router.push('/login');
-    }
-  }, [router, fetchUserProfile]);
+        if (data.role !== 'admin') router.push('/dashboard');
+        else setFetchedUser(data);
+      })
+      .catch(() => !cancelled && router.push('/login'));
+    return () => {
+      cancelled = true;
+    };
+  }, [token, storedUser, router]);
 
   // Refresh the pending-payments badge whenever the admin navigates.
   useEffect(() => {
@@ -263,7 +249,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   );
 
   return (
-    <AdminFeedbackProvider>
+    <>
       <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17]">
         {/* Desktop sidebar */}
         <aside className="hidden lg:flex fixed inset-y-0 left-0 w-60 flex-col bg-white dark:bg-[#0f1522] border-r border-slate-200 dark:border-slate-800">
@@ -318,6 +304,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">{children}</div>
         </main>
       </div>
-    </AdminFeedbackProvider>
+    </>
   );
 }

@@ -15,8 +15,16 @@ interface LinkedInAccount {
   accountType: string;
 }
 
+export interface LinkedInAccountSummary {
+  id: string;
+  name: string;
+  isPrimary: boolean;
+}
+
 interface LinkedInProfileSwitcherProps {
   onAccountChange?: (accountId: string | null) => void;
+  /** Called once accounts load, so the parent can show account names. */
+  onAccountsLoaded?: (accounts: LinkedInAccountSummary[]) => void;
   currentAccountId?: string | null;
 }
 
@@ -36,7 +44,7 @@ function Avatar({ name, src, size = 'w-6 h-6' }: { name: string; src?: string | 
  * Compact filter for choosing which LinkedIn profile's posts to show.
  * Account management (reconnect, remove, primary) lives in Settings → Accounts.
  */
-export default function LinkedInProfileSwitcher({ onAccountChange, currentAccountId }: LinkedInProfileSwitcherProps) {
+export default function LinkedInProfileSwitcher({ onAccountChange, onAccountsLoaded, currentAccountId }: LinkedInProfileSwitcherProps) {
   const [accounts, setAccounts] = useState<LinkedInAccount[]>([]);
   const [selected, setSelected] = useState<string | null>(currentAccountId || null);
   const [open, setOpen] = useState(false);
@@ -50,11 +58,15 @@ export default function LinkedInProfileSwitcher({ onAccountChange, currentAccoun
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;
-        setAccounts(data.accounts || []);
+        const list: LinkedInAccount[] = data.accounts || [];
+        setAccounts(list);
         setCanAddMore(!!data.limit?.canAddMore);
+        onAccountsLoaded?.(list.map((a) => ({ id: a.id, name: a.name, isPrimary: a.isPrimary })));
       })
       .catch(() => {})
       .finally(() => setLoading(false));
+    // Load once on mount; the callback identity is irrelevant here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

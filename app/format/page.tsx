@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
 import ScheduleModal from '@/components/ScheduleModal';
 import { formatSelection, FormatStyle, applyUnicodeFormat } from '@/lib/unicode-formatter';
+import { Notice, buttonClass } from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import { 
   Bold, 
   Italic, 
@@ -40,9 +42,10 @@ function FormatPageContent() {
   const [isPaidUser, setIsPaidUser] = useState(false);
   const [isPostingLinkedIn, setIsPostingLinkedIn] = useState(false);
   const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
   const [userProfile, setUserProfile] = useState<{ name?: string; avatar?: string } | null>(null);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const { toast, confirm } = useFeedback();
+  const overLimit = content.length > 3000;
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -221,8 +224,7 @@ function FormatPageContent() {
       });
 
       if (response.ok) {
-        setSuccessMessage('Draft saved to dashboard successfully!');
-        setTimeout(() => setSuccessMessage(''), 3000);
+        toast('Draft saved to your dashboard');
       } else {
         setError('Failed to save draft');
       }
@@ -237,10 +239,16 @@ function FormatPageContent() {
       router.push('/login');
       return;
     }
+    const ok = await confirm({
+      title: 'Publish to LinkedIn now?',
+      description: 'The post goes live publicly on your primary LinkedIn profile straight away.',
+      confirmLabel: 'Publish now',
+      tone: 'primary',
+    });
+    if (!ok) return;
 
     setIsPostingLinkedIn(true);
     setError('');
-    setSuccessMessage('');
     const token = localStorage.getItem('token');
 
     try {
@@ -263,7 +271,7 @@ function FormatPageContent() {
         return;
       }
 
-      setSuccessMessage('🎉 Successfully published to your LinkedIn profile!');
+      toast(data.accountName ? `Published to ${data.accountName}'s LinkedIn` : 'Published to LinkedIn');
     } catch {
       setError('Network error while publishing to LinkedIn');
     } finally {
@@ -276,81 +284,55 @@ function FormatPageContent() {
       <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8">
         <div className="max-w-7xl mx-auto">
           {/* Top Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-                  <Type className="w-6 h-6 text-[#0a66c2]" />
-                  LinkedIn Post Formatter
-                </h1>
-                <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
-                  FREE
+                <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Formatter</h1>
+                <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                  Free, no credits
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Format your draft with Unicode bold, italics, spacing, and bullet points ready to copy or publish.
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Add bold, italics and lists that survive copy and paste into LinkedIn.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleCopy}
-                disabled={!content.trim()}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50"
-              >
-                {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
-                <span>{copied ? 'Copied Unicode!' : 'Copy to Clipboard'}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button onClick={handleCopy} disabled={!content.trim()} className={buttonClass('secondary')}>
+                {copied ? <Check className="w-4 h-4 text-emerald-600" aria-hidden /> : <Copy className="w-4 h-4" aria-hidden />}
+                {copied ? 'Copied' : 'Copy'}
               </button>
 
               {isAuthenticated && (
                 <>
-                  <button
-                    onClick={handleSave}
-                    disabled={!content.trim()}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50"
-                  >
-                    <Save className="w-4 h-4 text-purple-600" />
-                    <span>Save Draft</span>
+                  <button onClick={handleSave} disabled={!content.trim()} className={buttonClass('secondary')}>
+                    <Save className="w-4 h-4" aria-hidden />
+                    Save draft
                   </button>
-
-                  <button
-                    onClick={() => setIsScheduleModalOpen(true)}
-                    disabled={!content.trim()}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/30 text-purple-600 text-xs font-bold transition-colors disabled:opacity-50"
-                  >
-                    <Calendar className="w-4 h-4" />
-                    <span>Schedule</span>
+                  <button onClick={() => setIsScheduleModalOpen(true)} disabled={!content.trim() || overLimit} className={buttonClass('secondary')}>
+                    <Calendar className="w-4 h-4" aria-hidden />
+                    Schedule
                   </button>
                 </>
               )}
 
               <button
                 onClick={handlePostToLinkedIn}
-                disabled={!content.trim() || isPostingLinkedIn}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50"
+                disabled={!content.trim() || isPostingLinkedIn || overLimit}
+                className={buttonClass('primary')}
               >
-                {isPostingLinkedIn ? (
-                  <div className="spinner spinner-sm text-white" />
-                ) : (
-                  <Share2 className="w-4 h-4" />
-                )}
-                <span>Post to LinkedIn</span>
+                <Share2 className="w-4 h-4" aria-hidden />
+                {isPostingLinkedIn ? 'Publishing…' : 'Publish'}
               </button>
             </div>
           </div>
 
           {/* Feedback messages */}
           {error && (
-            <div className="mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {successMessage && (
-            <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
-              <Check className="w-4 h-4 flex-shrink-0" />
-              <span>{successMessage}</span>
+            <div className="mb-4">
+              <Notice tone="error" onDismiss={() => setError('')}>
+                {error}
+              </Notice>
             </div>
           )}
 
@@ -475,11 +457,14 @@ function FormatPageContent() {
                   value={content}
                   onChange={(e) => updateContent(e.target.value)}
                   placeholder="Paste or write your LinkedIn post here...&#10;&#10;Tip: Highlight any text and click Bold or Italic above to apply LinkedIn Unicode formatting."
-                  className="w-full h-96 p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border-0 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none resize-none leading-relaxed"
+                  aria-label="Post text"
+                  className="w-full h-96 p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border-0 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0a66c2] resize-y leading-relaxed"
                 />
 
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-400">
-                  <span>{content.length} characters (Max 3,000)</span>
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span className={overLimit ? 'text-red-700 dark:text-red-400 font-medium' : undefined}>
+                    {content.length.toLocaleString()} / 3,000 characters{overLimit ? ' · too long for LinkedIn' : ''}
+                  </span>
                   <span>{content.split(/\s+/).filter(Boolean).length} words</span>
                 </div>
               </div>
@@ -491,9 +476,7 @@ function FormatPageContent() {
                 <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-[#0a66c2]"></span>
-                    <h2 className="font-bold text-xs uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                      Live Feed Preview
-                    </h2>
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Preview</h2>
                   </div>
 
                   <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
@@ -532,7 +515,7 @@ function FormatPageContent() {
                         <div className="font-bold text-xs text-slate-900 dark:text-white">
                           {userProfile?.name || 'Your Profile'}
                         </div>
-                        <div className="text-[11px] text-slate-400">Personal LinkedIn Post • Now • 🌐 Public</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">Now · Public</div>
                       </div>
                     </div>
 
@@ -558,7 +541,7 @@ function FormatPageContent() {
         isOpen={isScheduleModalOpen}
         onClose={() => setIsScheduleModalOpen(false)}
         onSuccess={() => {
-          setSuccessMessage('✅ Post scheduled successfully!');
+          toast('Post scheduled');
           setIsScheduleModalOpen(false);
         }}
         initialContent={content}

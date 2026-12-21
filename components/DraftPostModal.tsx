@@ -1,8 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, Save, Sparkles, AlertCircle, Share2, Check, Calendar } from 'lucide-react';
+import { Save, Send, Calendar, PenSquare } from 'lucide-react';
 import MediaUpload from './MediaUpload';
+import { Modal, Notice, Field, buttonClass, inputClass, textareaClass, cx } from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 
 interface MediaData {
   type: 'image' | 'video' | 'document' | 'article';
@@ -22,6 +24,8 @@ interface DraftPostModalProps {
   onSchedule?: (content: string, media: MediaData | null) => void;
 }
 
+const LINKEDIN_LIMIT = 3000;
+
 export default function DraftPostModal({
   isOpen,
   onClose,
@@ -31,106 +35,78 @@ export default function DraftPostModal({
   onRefresh,
   onSchedule,
 }: DraftPostModalProps) {
+  const { toast, confirm } = useFeedback();
   const [postContent, setPostContent] = useState(initialContent);
   const [title, setTitle] = useState(initialTitle);
   const [saving, setSaving] = useState(false);
   const [posting, setPosting] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [media, setMedia] = useState<MediaData | null>(null);
-  const [loadingMessage, setLoadingMessage] = useState('');
-  
-  // Quick AI generation
   const [topic, setTopic] = useState('');
-  const [showAIGeneration, setShowAIGeneration] = useState(false);
+  const [showWriter, setShowWriter] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setPostContent(initialContent);
       setTitle(initialTitle);
       setError('');
-      setSuccess('');
       setMedia(null);
+      setTopic('');
+      setShowWriter(false);
     }
   }, [isOpen, initialContent, initialTitle]);
 
   if (!isOpen) return null;
 
-  const handleGeneratePost = async () => {
-    if (!topic.trim()) {
-      setError('Please enter a topic');
-      return;
-    }
+  const busy = saving || posting || generating;
+  const tooLong = postContent.length > LINKEDIN_LIMIT;
+  const empty = !postContent.trim();
 
+  const handleGenerate = async () => {
+    if (!topic.trim()) return;
     setGenerating(true);
     setError('');
-
     try {
       const token = localStorage.getItem('token');
       const res = await fetch('/api/generate', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          topic,
-          postType: 'educational',
-          tone: 'professional',
-          length: 'medium',
-        }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ topic: topic.trim(), postType: 'educational', tone: 'professional', length: 'medium' }),
       });
-
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error || 'Failed to generate post');
-      }
-
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not write the post');
       setPostContent(data.formattedContent);
-      if (!title) setTitle(topic.slice(0, 50));
-      setShowAIGeneration(false);
+      if (!title) setTitle(topic.slice(0, 80));
+      setShowWriter(false);
+      if (typeof data.creditsRemaining === 'number') {
+        try {
+          const user = JSON.parse(localStorage.getItem('user') || '{}');
+          localStorage.setItem('user', JSON.stringify({ ...user, creditsRemaining: data.creditsRemaining }));
+        } catch {
+          // Ignore malformed cache
+        }
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate post');
+      setError(err instanceof Error ? err.message : 'Could not write the post');
     } finally {
       setGenerating(false);
     }
   };
 
-  const handleSchedule = () => {
-    if (!postContent.trim()) {
-      setError('Post content cannot be empty');
-      return;
-    }
-
-    // Call the parent's schedule handler
-    onSchedule?.(postContent, media);
-    onClose();
-  };
-
   const handleSaveDraft = async () => {
-    if (!postContent.trim()) {
-      setError('Post content cannot be empty');
-      return;
-    }
-
     setSaving(true);
     setError('');
-
     try {
       const token = localStorage.getItem('token');
       const res = await fetch('/api/posts', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          title: title.trim() || 'Untitled Post',
+          title: title.trim() || 'Untitled post',
           rawContent: postContent,
           formattedContent: postContent,
-          linkedInAccountId: linkedInAccountId,
+          linkedInAccountId,
           hasMedia: !!media,
           mediaType: media?.type,
           mediaUrl: media?.url,
@@ -139,231 +115,165 @@ export default function DraftPostModal({
           mediaThumbnail: media?.thumbnail,
         }),
       });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to save draft');
-      }
-
-      setSuccess('Draft saved successfully!');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save the draft');
+      toast('Draft saved');
       onRefresh?.();
-      setTimeout(() => {
-        onClose();
-      }, 1000);
+      onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save draft');
+      setError(err instanceof Error ? err.message : 'Could not save the draft');
     } finally {
       setSaving(false);
     }
   };
 
   const handlePostNow = async () => {
-    if (!postContent.trim()) {
-      setError('Post content cannot be empty');
-      return;
-    }
+    const ok = await confirm({
+      title: 'Publish to LinkedIn now?',
+      description: 'The post goes live publicly straight away.',
+      confirmLabel: 'Publish now',
+      tone: 'primary',
+    });
+    if (!ok) return;
 
     setPosting(true);
     setError('');
-    setLoadingMessage('Preparing your post...');
-
     try {
       const token = localStorage.getItem('token');
-      
-      if (media) {
-        setLoadingMessage('Uploading image to LinkedIn...');
-      }
-      
       const res = await fetch('/api/linkedin/post', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           content: postContent,
           visibility: 'PUBLIC',
           media: media || undefined,
+          linkedInAccountId: linkedInAccountId || undefined,
         }),
       });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to post to LinkedIn. Make sure your LinkedIn account is connected.');
-      }
-
-      setLoadingMessage('Publishing to LinkedIn...');
-      setSuccess('🎉 Successfully published to your personal LinkedIn profile!');
-      setLoadingMessage('');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not publish. Check your LinkedIn connection in Settings.');
+      toast(data.accountName ? `Published to ${data.accountName}'s LinkedIn` : 'Published to LinkedIn');
       onRefresh?.();
-      setTimeout(() => {
-        onClose();
-      }, 1500);
+      onClose();
     } catch (err) {
-      setLoadingMessage('');
-      setError(err instanceof Error ? err.message : 'Failed to publish post');
+      setError(err instanceof Error ? err.message : 'Could not publish');
     } finally {
       setPosting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-[#161f30] rounded-2xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl max-h-[90vh] flex flex-col shadow-xl">
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">Post Studio</h2>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-[#0a66c2]">
-              Personal Profile
-            </span>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1">
-          {loadingMessage && (
-            <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs flex items-center gap-2">
-              <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin flex-shrink-0" />
-              <span>{loadingMessage}</span>
-            </div>
-          )}
-          
-          {error && (
-            <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {success && (
-            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
-              <Check className="w-4 h-4 flex-shrink-0" />
-              <span>{success}</span>
-            </div>
-          )}
-
-          {/* Quick AI Generator */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowAIGeneration(!showAIGeneration)}
-              className="flex items-center gap-1 text-xs font-semibold text-[#0a66c2] hover:underline"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {showAIGeneration ? 'Hide AI Writer' : 'Generate with AI'}
-            </button>
-
-            {showAIGeneration && (
-              <div className="mt-2.5 p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2.5">
-                <input
-                  type="text"
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  placeholder="Enter topic or prompt..."
-                  className="w-full px-3 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                />
-                <button
-                  type="button"
-                  onClick={handleGeneratePost}
-                  disabled={generating || !topic.trim()}
-                  className="px-3.5 py-1.5 text-xs font-semibold bg-[#0a66c2] text-white rounded-md hover:bg-[#004182] disabled:opacity-50 flex items-center gap-1"
-                >
-                  {generating ? 'Generating...' : 'Generate Content'}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Title */}
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
-              Title / Topic
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Growth Framework for 2026"
-              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#0a66c2]"
-            />
-          </div>
-
-          {/* Content */}
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
-              Content
-            </label>
-            <textarea
-              value={postContent}
-              onChange={(e) => setPostContent(e.target.value)}
-              placeholder="Write or paste your LinkedIn post..."
-              rows={8}
-              className="w-full p-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#0a66c2] resize-none leading-relaxed"
-            />
-            <div className="text-[11px] text-slate-400 mt-1 text-right">
-              {postContent.length} characters
-            </div>
-          </div>
-
-          {/* Media Attachment */}
-          <div>
-            <MediaUpload value={media} onChange={setMedia} />
-          </div>
-        </div>
-
-        {/* Footer Actions */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/50 rounded-b-2xl">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-          >
+    <Modal
+      title="New post"
+      description="Write or paste a post, then save it, schedule it or publish it."
+      onClose={onClose}
+      busy={busy}
+      size="lg"
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={busy} className={cx(buttonClass('ghost'), 'sm:mr-auto')}>
             Cancel
           </button>
-
-          <div className="flex items-center gap-2">
+          <button type="button" onClick={handleSaveDraft} disabled={busy || empty || tooLong} className={buttonClass('secondary')}>
+            <Save className="w-4 h-4" aria-hidden />
+            {saving ? 'Saving…' : 'Save draft'}
+          </button>
+          {onSchedule && (
             <button
               type="button"
-              onClick={handleSaveDraft}
-              disabled={saving || !postContent.trim()}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 disabled:opacity-50 transition-colors"
+              onClick={() => {
+                onSchedule(postContent, media);
+                onClose();
+              }}
+              disabled={busy || empty || tooLong}
+              className={buttonClass('secondary')}
             >
-              <Save className="w-3.5 h-3.5" />
-              <span>{saving ? 'Saving...' : 'Save Draft'}</span>
+              <Calendar className="w-4 h-4" aria-hidden />
+              Schedule
             </button>
+          )}
+          <button type="button" onClick={handlePostNow} disabled={busy || empty || tooLong} className={buttonClass('primary')}>
+            <Send className="w-4 h-4" aria-hidden />
+            {posting ? (media ? 'Uploading and publishing…' : 'Publishing…') : 'Publish'}
+          </button>
+        </>
+      }
+    >
+      {error && (
+        <Notice tone="error" onDismiss={() => setError('')}>
+          {error}
+        </Notice>
+      )}
 
-            {onSchedule && (
-              <button
-                type="button"
-                onClick={handleSchedule}
-                disabled={!postContent.trim()}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white text-xs font-bold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                style={{ backgroundColor: '#9333ea', color: '#ffffff' }}
-              >
-                <Calendar className="w-3.5 h-3.5" style={{ color: '#ffffff' }} />
-                <span style={{ color: '#ffffff' }}>Schedule</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handlePostNow}
-              disabled={posting || !postContent.trim()}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs disabled:opacity-50 transition-colors"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>{posting ? (loadingMessage || 'Publishing...') : 'Post to LinkedIn'}</span>
+      {showWriter ? (
+        <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+          <label htmlFor="draft-topic" className="block text-sm font-medium text-slate-900 dark:text-white">
+            What should the post be about?
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="draft-topic"
+              type="text"
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleGenerate()}
+              placeholder="e.g. Why I stopped doing weekly status meetings"
+              className={inputClass}
+            />
+            <button type="button" onClick={handleGenerate} disabled={generating || !topic.trim()} className={buttonClass('primary')}>
+              {generating ? 'Writing…' : 'Write'}
             </button>
           </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Uses 1 credit and replaces the text below. More options in{' '}
+            <a href="/generate" className="text-[#0a66c2] hover:underline">
+              AI Studio
+            </a>
+            .
+          </p>
         </div>
+      ) : (
+        <button type="button" onClick={() => setShowWriter(true)} className={cx(buttonClass('ghost', 'sm'), '-ml-3 text-[#0a66c2]')}>
+          <PenSquare className="w-3.5 h-3.5" aria-hidden />
+          Write it with AI
+        </button>
+      )}
+
+      <Field label="Title" htmlFor="draft-title" hint="Only you see this. It helps you find the draft later.">
+        <input
+          id="draft-title"
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. Hiring lessons"
+          className={inputClass}
+        />
+      </Field>
+
+      <Field
+        label="Post"
+        htmlFor="draft-content"
+        hint={
+          <span className={cx('tabular-nums', tooLong && 'text-red-700 dark:text-red-400')}>
+            {postContent.length.toLocaleString()} / {LINKEDIN_LIMIT.toLocaleString()} characters
+            {tooLong && ' · LinkedIn will reject posts this long'}
+          </span>
+        }
+      >
+        <textarea
+          id="draft-content"
+          value={postContent}
+          onChange={(e) => setPostContent(e.target.value)}
+          placeholder="Write or paste your LinkedIn post"
+          rows={10}
+          className={cx(textareaClass, 'leading-relaxed')}
+        />
+      </Field>
+
+      <div>
+        <span className="block mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">Attachment</span>
+        <MediaUpload value={media} onChange={setMedia} />
       </div>
-    </div>
+    </Modal>
   );
 }

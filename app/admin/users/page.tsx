@@ -16,8 +16,10 @@ import {
   tdClass,
   trClass,
   cx,
-} from '@/components/admin/ui';
-import { useAdminFeedback } from '@/components/admin/feedback';
+  usePaged,
+  Pagination,
+} from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import { adminFetch, errorMessage, formatDate, formatRelative, tierLabel } from '@/lib/admin-client';
 
 interface User {
@@ -47,7 +49,7 @@ function currentAdminId(): string | null {
 }
 
 export default function AdminUsersPage() {
-  const { toast, confirm } = useAdminFeedback();
+  const { toast, confirm } = useFeedback();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -99,6 +101,8 @@ export default function AdminUsersPage() {
       );
     });
   }, [users, filter, query]);
+
+  const paged = usePaged(visible, 25);
 
   const toggleStatus = async (user: User) => {
     const next = !user.isActive;
@@ -250,7 +254,7 @@ export default function AdminUsersPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {visible.map((u) => (
+                    {paged.pageItems.map((u) => (
                       <tr key={u.id} className={trClass}>
                         <td className={tdClass}>
                           <div className="flex items-center gap-2">
@@ -284,7 +288,7 @@ export default function AdminUsersPage() {
 
               {/* Mobile list */}
               <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-                {visible.map((u) => (
+                {paged.pageItems.map((u) => (
                   <li key={u.id} className="px-4 py-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -308,6 +312,7 @@ export default function AdminUsersPage() {
                   </li>
                 ))}
               </ul>
+              <Pagination page={paged.page} pageCount={paged.pageCount} onChange={paged.setPage} range={paged.range} />
             </>
           )}
         </Panel>

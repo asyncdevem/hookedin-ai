@@ -18,8 +18,10 @@ import {
   tdClass,
   trClass,
   cx,
-} from '@/components/admin/ui';
-import { useAdminFeedback } from '@/components/admin/feedback';
+  usePaged,
+  Pagination,
+} from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import { adminFetch, errorMessage, formatDate, tierLabel } from '@/lib/admin-client';
 
 interface TrialUser {
@@ -42,7 +44,7 @@ const isTrialActive = (u: TrialUser) => !!u.trialEndsAt && new Date(u.trialEndsA
 const isEligible = (u: TrialUser) => !isTrialActive(u) && u.subscriptionStatus !== 'active';
 
 export default function TrialsManagementPage() {
-  const { toast, confirm } = useAdminFeedback();
+  const { toast, confirm } = useFeedback();
   const [users, setUsers] = useState<TrialUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -92,6 +94,8 @@ export default function TrialsManagementPage() {
       return u.email.toLowerCase().includes(q) || (u.name ?? '').toLowerCase().includes(q);
     });
   }, [users, filter, search]);
+
+  const paged = usePaged(visible, 25);
 
   const closeGrant = () => {
     setGrantFor(null);
@@ -217,7 +221,7 @@ export default function TrialsManagementPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visible.map((u) => (
+                  {paged.pageItems.map((u) => (
                     <tr key={u.id} className={trClass}>
                       <td className={tdClass}>
                         <div className="font-medium text-slate-900 dark:text-white">{u.name || '—'}</div>
@@ -241,6 +245,7 @@ export default function TrialsManagementPage() {
               </table>
             </div>
           )}
+          <Pagination page={paged.page} pageCount={paged.pageCount} onChange={paged.setPage} range={paged.range} />
         </Panel>
       )}
 

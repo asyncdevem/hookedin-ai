@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Upload, X } from 'lucide-react';
-import { Panel, Field, Notice, buttonClass, inputClass, textareaClass, cx } from './ui';
+import { Panel, Field, Notice, buttonClass, inputClass, textareaClass, cx } from '@/components/ui/primitives';
 
 export interface BlogFormValues {
   title: string;

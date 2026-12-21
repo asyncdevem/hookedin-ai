@@ -1,13 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { isPaidUser } from '@/lib/subscription';
 import { buildLinkedInShareContent } from '@/lib/linkedin-media';
+import { resolveLinkedInCredentials, LinkedInCredentialError } from '@/lib/linkedin-credentials';
 import crypto from 'crypto';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
 
+const bodySchema = z.object({
+  content: z.string().trim().min(1, 'Content is required').max(3000, 'LinkedIn posts are limited to 3,000 characters'),
+  visibility: z.enum(['PUBLIC', 'CONNECTIONS']).default('PUBLIC'),
+  // linkedin_accounts.id to post as. Omit to use the primary account.
+  linkedInAccountId: z.string().min(1).nullish(),
+  media: z
+    .object({
+      type: z.enum(['image', 'video', 'document', 'article']),
+      url: z.string(),
+      title: z.string().optional(),
+      description: z.string().optional(),
+    })
+    .nullish(),
+});
 
 /**
  * Post immediately to LinkedIn (Post Now feature)
@@ -15,26 +31,20 @@ export const dynamic = 'force-dynamic';
  */
 export async function POST(req: NextRequest) {
   try {
-    // Verify authentication
     const authHeader = req.headers.get('authorization');
     if (!authHeader?.startsWith('Bearer ')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const token = authHeader.substring(7);
-    const decoded = verifyToken(token);
+    const decoded = verifyToken(authHeader.substring(7));
     if (!decoded) {
       return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
     }
 
-    // Get user with LinkedIn credentials
     const user = await prisma.users.findUnique({
       where: { id: decoded.userId },
       select: {
         id: true,
-        linkedin_id: true,
-        linkedin_access_token: true,
-        linkedin_token_expiry: true,
         subscription_tier: true,
         subscription_status: true,
         subscription_ends_at: true,
@@ -45,79 +55,49 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    // Check if user has Pro subscription
     if (!isPaidUser(user.subscription_tier, user.subscription_status, user.subscription_ends_at)) {
       return NextResponse.json(
-        { 
-          error: 'This feature requires a Pro subscription',
+        {
+          error: 'Publishing to LinkedIn is available on paid plans',
           upgradeUrl: '/upgrade',
-          feature: 'linkedinPosting'
+          feature: 'linkedinPosting',
         },
         { status: 403 }
       );
     }
 
-    // Check if user has LinkedIn connected
-    if (!user.linkedin_id || !user.linkedin_access_token) {
-      return NextResponse.json(
-        { error: 'LinkedIn account not connected. Please connect your LinkedIn account first.' },
-        { status: 400 }
-      );
+    const parsed = bodySchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 });
+    }
+    const { content, visibility, media, linkedInAccountId } = parsed.data;
+
+    let credentials;
+    try {
+      credentials = await resolveLinkedInCredentials(user.id, linkedInAccountId);
+    } catch (error) {
+      if (error instanceof LinkedInCredentialError) {
+        return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+      }
+      throw error;
     }
 
-    // Check if token is expired
-    if (user.linkedin_token_expiry && new Date(user.linkedin_token_expiry) < new Date()) {
-      return NextResponse.json(
-        { error: 'LinkedIn token expired. Please reconnect your LinkedIn account.' },
-        { status: 401 }
-      );
-    }
-
-    const { 
-      content, 
-      visibility = 'PUBLIC',
-      media,
-    } = await req.json();
-
-    if (!content) {
-      return NextResponse.json({ error: 'Content is required' }, { status: 400 });
-    }
-
-    // Determine author URN (personal member profile)
-    const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
-      headers: {
-        'Authorization': `Bearer ${user.linkedin_access_token}`,
-      },
-    });
-
-    if (!profileResponse.ok) {
-      return NextResponse.json(
-        { error: 'Failed to get LinkedIn profile. Please reconnect your account.' },
-        { status: 401 }
-      );
-    }
-
-    const profile = await profileResponse.json();
-    const authorUrn = `urn:li:person:${profile.sub}`;
-
-    // Build share content with media handling
     const shareContent = await buildLinkedInShareContent(
-      user.linkedin_access_token,
-      authorUrn,
+      credentials.accessToken,
+      credentials.personUrn,
       content,
-      media || null
+      media ?? null
     );
 
-    // Create post on LinkedIn
     const postResponse = await fetch('https://api.linkedin.com/v2/ugcPosts', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${user.linkedin_access_token}`,
+        Authorization: `Bearer ${credentials.accessToken}`,
         'Content-Type': 'application/json',
         'X-Restli-Protocol-Version': '2.0.0',
       },
       body: JSON.stringify({
-        author: authorUrn,
+        author: credentials.personUrn,
         lifecycleState: 'PUBLISHED',
         specificContent: {
           'com.linkedin.ugc.ShareContent': shareContent,
@@ -129,21 +109,22 @@ export async function POST(req: NextRequest) {
     });
 
     if (!postResponse.ok) {
-      const errorData = await postResponse.json();
+      const errorData = await postResponse.json().catch(() => ({}));
       console.error('LinkedIn post error:', errorData);
-      return NextResponse.json(
-        { error: 'Failed to post to LinkedIn', details: errorData },
-        { status: postResponse.status }
-      );
+      const message =
+        postResponse.status === 401
+          ? 'LinkedIn rejected the session. Reconnect the account in Settings → Accounts.'
+          : 'LinkedIn did not accept the post. Please try again.';
+      return NextResponse.json({ error: message }, { status: postResponse.status });
     }
 
     const postData = await postResponse.json();
 
-    // Save the posted content to database as a record
     await prisma.posts.create({
       data: {
         id: crypto.randomUUID(),
         user_id: user.id,
+        linkedin_account_id: credentials.accountId,
         title: content.substring(0, 100) || 'LinkedIn Post',
         raw_content: content,
         formatted_content: content,
@@ -154,7 +135,6 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Log activity
     await prisma.activity_logs.create({
       data: {
         id: crypto.randomUUID(),
@@ -162,6 +142,7 @@ export async function POST(req: NextRequest) {
         action: 'linkedin_post_now',
         metadata: JSON.stringify({
           postId: postData.id,
+          linkedInAccountId: credentials.accountId,
           hasMedia: !!media,
           mediaType: media?.type,
         }),
@@ -171,14 +152,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       postId: postData.id,
-      message: 'Successfully posted to LinkedIn',
+      accountName: credentials.accountName,
+      message: 'Published to LinkedIn',
     });
   } catch (error) {
     console.error('LinkedIn posting error:', error);
-    return NextResponse.json(
-      { error: 'Failed to post to LinkedIn' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to post to LinkedIn' }, { status: 500 });
   }
 }
-

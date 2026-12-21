@@ -5,45 +5,61 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
 import ScheduleModal from '@/components/ScheduleModal';
-import { Sparkles, Copy, Check, Save, Share2, Type, AlertCircle, Zap, ShieldAlert, Calendar } from 'lucide-react';
+import { Copy, Check, Save, Send, Type, Calendar, RotateCcw, Globe } from 'lucide-react';
+import { Modal, Notice, buttonClass, cx } from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 
 const POST_TYPES = [
-  { id: 'educational', label: 'Educational', desc: 'Step-by-step guides & frameworks' },
-  { id: 'story', label: 'Storytelling', desc: 'Personal journey & takeaways' },
-  { id: 'opinion', label: 'Thought Leader', desc: 'Bold takes & industry insights' },
-  { id: 'hook-based', label: 'Viral Hook', desc: 'Curiosity-gap formats' },
+  { id: 'educational', label: 'Educational', desc: 'Steps, frameworks, how-tos' },
+  { id: 'story', label: 'Story', desc: 'A personal moment and the lesson' },
+  { id: 'opinion', label: 'Opinion', desc: 'A clear take on your industry' },
+  { id: 'hook-based', label: 'Hook first', desc: 'Strong opening, short lines' },
 ] as const;
 
 const TONES = [
   { id: 'professional', label: 'Professional' },
   { id: 'conversational', label: 'Conversational' },
-  { id: 'bold', label: 'Direct & Bold' },
+  { id: 'bold', label: 'Direct' },
   { id: 'storytelling', label: 'Narrative' },
 ] as const;
 
 const LENGTHS = [
-  { id: 'short', label: 'Short (<150 words)', credits: 1 },
-  { id: 'medium', label: 'Medium (150-300 words)', credits: 1 },
-  { id: 'long', label: 'Long Form (300-600 words)', credits: 2 },
+  { id: 'short', label: 'Short', hint: 'Under 150 words', credits: 1 },
+  { id: 'medium', label: 'Medium', hint: '150–300 words', credits: 1 },
+  { id: 'long', label: 'Long', hint: '300–600 words', credits: 2 },
 ] as const;
+
+type LengthId = (typeof LENGTHS)[number]['id'];
+
+const TOPIC_MAX = 2000;
+
+function updateCachedCredits(credits: number) {
+  try {
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    localStorage.setItem('user', JSON.stringify({ ...user, creditsRemaining: credits }));
+  } catch {
+    // Ignore malformed cache
+  }
+}
 
 export default function GeneratePage() {
   const router = useRouter();
+  const { toast, confirm } = useFeedback();
   const [topic, setTopic] = useState('');
   const [postType, setPostType] = useState<string>('educational');
   const [tone, setTone] = useState<string>('professional');
-  const [length, setLength] = useState<string>('medium');
+  const [length, setLength] = useState<LengthId>('medium');
   const [generating, setGenerating] = useState(false);
   const [rawContent, setRawContent] = useState('');
   const [formattedContent, setFormattedContent] = useState('');
   const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
   const [copied, setCopied] = useState(false);
-  const [isPaidUser, setIsPaidUser] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [tier, setTier] = useState('free');
   const [creditsRemaining, setCreditsRemaining] = useState<number>(0);
-  const [showPaywall, setShowPaywall] = useState(false);
+  const [paywall, setPaywall] = useState<{ title: string; body: string } | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  const [isPostingLinkedIn, setIsPostingLinkedIn] = useState(false);
   const [userProfile, setUserProfile] = useState<{ name?: string; avatar?: string } | null>(null);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
 
@@ -53,62 +69,59 @@ export default function GeneratePage() {
       router.push('/login');
       return;
     }
-
-    const userStr = localStorage.getItem('user');
-    if (userStr) {
-      try {
-        const user = JSON.parse(userStr);
-        const paid = user.isPaid || user.subscriptionTier !== 'free';
-        setIsPaidUser(paid);
-        setCreditsRemaining(user.creditsRemaining ?? 0);
-        setUserProfile({
-          name: user.name || 'Your Profile',
-          avatar: user.avatar,
-        });
-
-        if (!paid && (user.creditsRemaining ?? 0) <= 0) {
-          setShowPaywall(true);
-        }
-      } catch (e) {
-        console.error('Error parsing user:', e);
-      }
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      setTier(user.subscriptionTier || 'free');
+      setCreditsRemaining(user.creditsRemaining ?? 0);
+      setUserProfile({ name: user.name || 'You', avatar: user.avatar });
+    } catch {
+      // Ignore malformed cache
     }
-    
+    // Prefill from Ideas (/generate?topic=...)
+    const prefill = new URLSearchParams(window.location.search).get('topic');
+    if (prefill) setTopic(prefill.slice(0, TOPIC_MAX));
     setIsCheckingAuth(false);
   }, [router]);
 
+  const isByok = tier === 'byok';
+  const cost = isByok ? 0 : LENGTHS.find((l) => l.id === length)!.credits;
+  const notEnoughCredits = !isByok && creditsRemaining < cost;
+  const wordCount = formattedContent.split(/\s+/).filter(Boolean).length;
+
   const handleGenerate = async () => {
     if (!topic.trim()) return;
-
-    if (!isPaidUser && creditsRemaining <= 0) {
-      setShowPaywall(true);
+    if (notEnoughCredits) {
+      setPaywall({
+        title: 'You are out of credits',
+        body:
+          tier === 'free'
+            ? 'You have used your free AI posts. Upgrade to keep generating. Formatting stays free.'
+            : `This post needs ${cost} credit${cost === 1 ? '' : 's'}. Add credits or upgrade your plan.`,
+      });
       return;
     }
 
     setGenerating(true);
     setError('');
-    setSuccessMessage('');
     const token = localStorage.getItem('token');
-
     try {
       const res = await fetch('/api/generate', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ topic, postType, tone, length }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ topic: topic.trim(), postType, tone, length }),
       });
-
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
         if (res.status === 403) {
-          setShowPaywall(true);
+          setPaywall({
+            title: data.code === 'plan_expired' ? 'Your plan has expired' : 'You are out of credits',
+            body: data.error || 'Upgrade to keep generating posts.',
+          });
+          if (typeof data.creditsRemaining === 'number') setCreditsRemaining(data.creditsRemaining);
           return;
         }
         setError(data.error || 'Generation failed. Please try again.');
-        setGenerating(false);
         return;
       }
 
@@ -116,79 +129,76 @@ export default function GeneratePage() {
       setFormattedContent(data.formattedContent);
       if (typeof data.creditsRemaining === 'number') {
         setCreditsRemaining(data.creditsRemaining);
+        updateCachedCredits(data.creditsRemaining);
       }
     } catch {
-      setError('Something went wrong. Please check your network and try again.');
+      setError('Could not reach the server. Check your connection and try again.');
     } finally {
       setGenerating(false);
     }
   };
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(formattedContent);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(formattedContent);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast('Could not copy to clipboard', 'error');
+    }
   };
 
   const handleSave = async () => {
+    setSaving(true);
     const token = localStorage.getItem('token');
     try {
       const res = await fetch('/api/posts', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          title: topic.slice(0, 100),
-          rawContent,
-          formattedContent,
-          postType,
-          tone,
-        }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ title: topic.slice(0, 100), rawContent, formattedContent, postType, tone }),
       });
-
-      if (res.ok) {
-        setSuccessMessage('Draft saved to dashboard successfully!');
-        setTimeout(() => setSuccessMessage(''), 3000);
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 403 && data.upgradeUrl) {
+        setPaywall({ title: 'Drafts are on paid plans', body: data.error || 'Upgrade to save drafts.' });
+        return;
       }
-    } catch {
-      setError('Failed to save draft');
+      if (!res.ok) throw new Error(data.error || 'Could not save the draft');
+      toast('Draft saved to your dashboard');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not save the draft', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handlePostToLinkedIn = async () => {
-    if (!formattedContent.trim()) return;
-    setIsPostingLinkedIn(true);
-    setError('');
-    setSuccessMessage('');
-    const token = localStorage.getItem('token');
+  const handlePublish = async () => {
+    const ok = await confirm({
+      title: 'Publish to LinkedIn now?',
+      description: 'The post goes live publicly on your primary LinkedIn profile straight away.',
+      confirmLabel: 'Publish now',
+      tone: 'primary',
+    });
+    if (!ok) return;
 
+    setPublishing(true);
+    const token = localStorage.getItem('token');
     try {
       const res = await fetch('/api/linkedin/post', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          content: formattedContent,
-          visibility: 'PUBLIC',
-        }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ content: formattedContent, visibility: 'PUBLIC' }),
       });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || 'Failed to post to LinkedIn. Ensure your account is connected.');
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 403 && data.upgradeUrl) {
+        setPaywall({ title: 'Publishing is on paid plans', body: 'Copy the post to LinkedIn yourself, or upgrade to publish and schedule from HookedIn.' });
         return;
       }
-
-      setSuccessMessage('🎉 Successfully published to your LinkedIn profile!');
-    } catch {
-      setError('Network error while communicating with LinkedIn');
+      if (!res.ok) throw new Error(data.error || 'Could not publish. Check your LinkedIn connection in Settings.');
+      toast(data.accountName ? `Published to ${data.accountName}'s LinkedIn` : 'Published to LinkedIn');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not publish', 'error');
     } finally {
-      setIsPostingLinkedIn(false);
+      setPublishing(false);
     }
   };
 
@@ -200,311 +210,299 @@ export default function GeneratePage() {
   if (isCheckingAuth) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#0b0f17]">
-        <div className="spinner spinner-lg text-[#0a66c2]"></div>
+        <span className="w-5 h-5 border-2 border-[#0a66c2] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
+  const chip = (active: boolean) =>
+    cx(
+      'h-9 px-4 rounded-full border text-sm font-medium transition-colors',
+      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2]',
+      active
+        ? 'bg-[#0a66c2] border-[#0a66c2] text-white'
+        : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-[#0a66c2] hover:text-[#0a66c2]'
+    );
+
   return (
     <DashboardLayout>
-      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8">
-        <div className="max-w-7xl mx-auto">
-          {/* Top Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-                <Sparkles className="w-6 h-6 text-[#0a66c2]" />
-                AI Creator Studio
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Prompt Google Gemini AI to draft high-engagement LinkedIn posts formatted for reach.
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">AI Studio</h1>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Describe a topic and get a LinkedIn post written in your voice.{' '}
+                <Link href="/settings" className="text-[#0a66c2] hover:underline">
+                  Tune your voice
+                </Link>
               </p>
             </div>
-
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                <span>{creditsRemaining} Credits Remaining</span>
-              </div>
-              {!isPaidUser && (
-                <Link
-                  href="/upgrade"
-                  className="px-3 py-1.5 text-xs font-semibold bg-[#0a66c2] hover:bg-[#004182] text-white rounded-lg transition-colors"
-                >
+            <div className="flex items-center gap-2">
+              <span
+                className={cx(
+                  'inline-flex items-center h-9 px-3 rounded-full border text-sm tabular-nums',
+                  notEnoughCredits
+                    ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                )}
+              >
+                {isByok ? 'Unlimited, own API key' : `${creditsRemaining} credit${creditsRemaining === 1 ? '' : 's'} left`}
+              </span>
+              {(tier === 'free' || notEnoughCredits) && (
+                <Link href="/upgrade" className={buttonClass('primary')}>
                   Upgrade
                 </Link>
               )}
             </div>
           </div>
 
-          {/* Feedback Messages */}
           {error && (
-            <div className="mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{error}</span>
+            <div className="mb-4">
+              <Notice tone="error" onDismiss={() => setError('')}>
+                {error}
+              </Notice>
             </div>
           )}
 
-          {successMessage && (
-            <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
-              <Check className="w-4 h-4 flex-shrink-0" />
-              <span>{successMessage}</span>
-            </div>
-          )}
-
-          {/* Studio Grid */}
           <div className="grid lg:grid-cols-12 gap-6 items-start">
-            {/* Left Form: Controls */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="bg-white dark:bg-[#161f30] rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-4">
-                {/* Topic */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                    Topic / Concept Prompt
-                  </label>
-                  <textarea
-                    value={topic}
-                    onChange={(e) => setTopic(e.target.value)}
-                    placeholder="e.g. 5 lessons from building a SaaS product to $10k MRR, or why most job seekers fail at networking..."
-                    className="w-full h-28 p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#0a66c2] resize-none"
-                  />
+            {/* Controls */}
+            <section className="lg:col-span-5 bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-6" aria-label="Post settings">
+              <div>
+                <label htmlFor="topic" className="block mb-1.5 text-sm font-medium text-slate-900 dark:text-white">
+                  What should the post be about?
+                </label>
+                <textarea
+                  id="topic"
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value.slice(0, TOPIC_MAX))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleGenerate();
+                  }}
+                  rows={5}
+                  placeholder="e.g. Three things I learned hiring our first ten engineers"
+                  className="w-full px-3 py-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0a66c2] focus:border-transparent resize-y"
+                />
+                <div className="mt-1 flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span>Specific topics give better posts.</span>
+                  <span className="tabular-nums">
+                    {topic.length}/{TOPIC_MAX}
+                  </span>
                 </div>
+              </div>
 
-                {/* Style */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                    Post Style
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {POST_TYPES.map((type) => (
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium text-slate-900 dark:text-white">Format</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {POST_TYPES.map((type) => {
+                    const active = postType === type.id;
+                    return (
                       <button
                         key={type.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setPostType(type.id)}
-                        className={`p-2.5 text-left rounded-lg border text-xs transition-colors ${
-                          postType === type.id
-                            ? 'border-[#0a66c2] bg-blue-50/70 dark:bg-blue-950/60 text-[#0a66c2] font-semibold'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-850'
-                        }`}
+                        className={cx(
+                          'p-3 text-left rounded-lg border transition-colors',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2]',
+                          active
+                            ? 'border-[#0a66c2] bg-blue-50 dark:bg-blue-950/40'
+                            : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                        )}
                       >
-                        <div className="font-semibold text-xs">{type.label}</div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 font-normal truncate mt-0.5">{type.desc}</div>
+                        <div className={cx('text-sm font-medium', active ? 'text-[#0a66c2] dark:text-blue-300' : 'text-slate-900 dark:text-white')}>
+                          {type.label}
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{type.desc}</div>
                       </button>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
+              </fieldset>
 
-                {/* Tone */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                    Tone of Voice
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {TONES.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setTone(t.id)}
-                        className={`px-3 py-1.5 text-center rounded-lg border text-xs font-medium transition-colors ${
-                          tone === t.id
-                            ? 'border-slate-900 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium text-slate-900 dark:text-white">Tone</legend>
+                <div className="flex flex-wrap gap-2">
+                  {TONES.map((t) => (
+                    <button key={t.id} type="button" aria-pressed={tone === t.id} onClick={() => setTone(t.id)} className={chip(tone === t.id)}>
+                      {t.label}
+                    </button>
+                  ))}
                 </div>
+              </fieldset>
 
-                {/* Length */}
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                    Length
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {LENGTHS.map((l) => (
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium text-slate-900 dark:text-white">Length</legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {LENGTHS.map((l) => {
+                    const active = length === l.id;
+                    return (
                       <button
                         key={l.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setLength(l.id)}
-                        className={`p-2 text-center rounded-lg border text-xs transition-colors ${
-                          length === l.id
-                            ? 'border-[#0a66c2] bg-blue-50 dark:bg-blue-950/60 text-[#0a66c2] font-semibold'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                        }`}
+                        className={cx(
+                          'p-2.5 rounded-lg border text-center transition-colors',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2]',
+                          active
+                            ? 'border-[#0a66c2] bg-blue-50 dark:bg-blue-950/40'
+                            : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                        )}
                       >
-                        <div className="font-semibold capitalize text-xs">{l.id}</div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 font-normal">{l.credits} credit</div>
+                        <div className={cx('text-sm font-medium', active ? 'text-[#0a66c2] dark:text-blue-300' : 'text-slate-900 dark:text-white')}>
+                          {l.label}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">{l.hint}</div>
+                        {!isByok && (
+                          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                            {l.credits} credit{l.credits === 1 ? '' : 's'}
+                          </div>
+                        )}
                       </button>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
+              </fieldset>
 
-                {/* Generate Button */}
+              <div>
                 <button
                   onClick={handleGenerate}
                   disabled={generating || !topic.trim()}
-                  className="w-full py-3 px-4 rounded-xl font-bold text-xs bg-[#0a66c2] hover:bg-[#004182] text-white shadow-xs disabled:opacity-50 flex items-center justify-center gap-2 transition-colors"
+                  className={cx(buttonClass('primary'), 'w-full h-11 text-sm')}
                 >
                   {generating ? (
                     <>
-                      <div className="spinner spinner-sm text-white" />
-                      <span>Generating with Gemini AI...</span>
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden />
+                      Writing your post…
+                    </>
+                  ) : formattedContent ? (
+                    <>
+                      <RotateCcw className="w-4 h-4" aria-hidden />
+                      Write another version
                     </>
                   ) : (
-                    <>
-                      <Sparkles className="w-4 h-4" />
-                      <span>Generate LinkedIn Post</span>
-                    </>
+                    'Write post'
                   )}
                 </button>
+                <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {isByok ? 'Uses your Gemini API key.' : `Uses ${cost} credit${cost === 1 ? '' : 's'}. Ctrl + Enter to start.`}
+                </p>
               </div>
-            </div>
+            </section>
 
-            {/* Right Form: Preview */}
-            <div className="lg:col-span-7 space-y-4">
-              <div className="bg-white dark:bg-[#161f30] rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs">
-                <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-[#0a66c2]"></span>
-                    <h2 className="font-bold text-xs uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                      LinkedIn Preview
-                    </h2>
-                  </div>
-                  {formattedContent && (
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {formattedContent.length} chars • ~{formattedContent.split(/\s+/).filter(Boolean).length} words
-                    </div>
-                  )}
-                </div>
-
-                {formattedContent ? (
-                  <div className="space-y-4">
-                    {/* LinkedIn Feed Card */}
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-white dark:bg-[#111827] space-y-3 shadow-xs">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-sm">
-                          {userProfile?.name?.charAt(0) || 'U'}
-                        </div>
-                        <div>
-                          <div className="font-bold text-xs text-slate-900 dark:text-white">
-                            {userProfile?.name || 'Your Profile'}
-                          </div>
-                          <div className="text-[11px] text-slate-400">Personal LinkedIn Post • Now • 🌐 Public</div>
-                        </div>
-                      </div>
-
-                      <div className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed linkedin-text">
-                        {formattedContent}
-                      </div>
-                    </div>
-
-                    {/* Action Bar */}
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
-                      <button
-                        onClick={handleCopy}
-                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                      >
-                        {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-                        <span>{copied ? 'Copied!' : 'Copy'}</span>
-                      </button>
-
-                      <button
-                        onClick={handleOpenInFormatter}
-                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                      >
-                        <Type className="w-3.5 h-3.5 text-[#0a66c2]" />
-                        <span>Format</span>
-                      </button>
-
-                      <button
-                        onClick={handleSave}
-                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                      >
-                        <Save className="w-3.5 h-3.5 text-purple-600" />
-                        <span>Save Draft</span>
-                      </button>
-
-                      <button
-                        onClick={() => setIsScheduleModalOpen(true)}
-                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/30 text-purple-600 text-xs font-bold transition-colors"
-                      >
-                        <Calendar className="w-3.5 h-3.5" />
-                        <span>Schedule</span>
-                      </button>
-
-                      <button
-                        onClick={handlePostToLinkedIn}
-                        disabled={isPostingLinkedIn}
-                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50"
-                      >
-                        {isPostingLinkedIn ? (
-                          <div className="spinner spinner-sm text-white" />
-                        ) : (
-                          <Share2 className="w-3.5 h-3.5" />
-                        )}
-                        <span>Post Now</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="py-16 text-center text-slate-400 dark:text-slate-500 space-y-2">
-                    <Sparkles className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
-                    <p className="text-xs font-medium text-slate-600 dark:text-slate-400">Ready to create</p>
-                    <p className="text-[11px] max-w-xs mx-auto text-slate-400">
-                      Enter your topic on the left and click generate to preview your post.
-                    </p>
-                  </div>
+            {/* Preview */}
+            <section className="lg:col-span-7 bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 rounded-xl" aria-label="Preview" aria-busy={generating}>
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Preview</h2>
+                {formattedContent && (
+                  <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                    {wordCount} words · {formattedContent.length.toLocaleString()} / 3,000 characters
+                  </span>
                 )}
               </div>
-            </div>
+
+              {generating && !formattedContent ? (
+                <div className="p-5 space-y-3 animate-pulse" aria-hidden>
+                  <div className="h-3 w-2/3 rounded bg-slate-200 dark:bg-slate-700" />
+                  <div className="h-3 w-full rounded bg-slate-200 dark:bg-slate-700" />
+                  <div className="h-3 w-5/6 rounded bg-slate-200 dark:bg-slate-700" />
+                  <div className="h-3 w-3/4 rounded bg-slate-200 dark:bg-slate-700" />
+                </div>
+              ) : formattedContent ? (
+                <div className="p-5">
+                  <article className="rounded-lg border border-slate-200 dark:border-slate-800 p-4">
+                    <header className="flex items-center gap-3 mb-3">
+                      {userProfile?.avatar ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={userProfile.avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
+                      ) : (
+                        <span className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center text-sm font-semibold">
+                          {userProfile?.name?.charAt(0).toUpperCase() || 'Y'}
+                        </span>
+                      )}
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900 dark:text-white">{userProfile?.name || 'You'}</div>
+                        <div className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                          Now · <Globe className="w-3 h-3" aria-label="Public" />
+                        </div>
+                      </div>
+                    </header>
+                    <div className={cx('text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed linkedin-text', generating && 'opacity-50')}>
+                      {formattedContent}
+                    </div>
+                  </article>
+
+                  <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="flex flex-wrap gap-2">
+                      <button onClick={handleCopy} className={buttonClass('secondary', 'sm')}>
+                        {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden /> : <Copy className="w-3.5 h-3.5" aria-hidden />}
+                        {copied ? 'Copied' : 'Copy'}
+                      </button>
+                      <button onClick={handleOpenInFormatter} className={buttonClass('secondary', 'sm')}>
+                        <Type className="w-3.5 h-3.5" aria-hidden />
+                        Edit in formatter
+                      </button>
+                      <button onClick={handleSave} disabled={saving} className={buttonClass('secondary', 'sm')}>
+                        <Save className="w-3.5 h-3.5" aria-hidden />
+                        {saving ? 'Saving…' : 'Save draft'}
+                      </button>
+                    </div>
+                    <div className="flex gap-2">
+                      <button onClick={() => setIsScheduleModalOpen(true)} className={buttonClass('secondary', 'sm')}>
+                        <Calendar className="w-3.5 h-3.5" aria-hidden />
+                        Schedule
+                      </button>
+                      <button onClick={handlePublish} disabled={publishing} className={buttonClass('primary', 'sm')}>
+                        <Send className="w-3.5 h-3.5" aria-hidden />
+                        {publishing ? 'Publishing…' : 'Publish'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="px-6 py-16 text-center">
+                  <p className="text-sm font-medium text-slate-900 dark:text-white">Your post will appear here</p>
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    Need a starting point?{' '}
+                    <Link href="/ideas" className="text-[#0a66c2] hover:underline">
+                      Browse ideas
+                    </Link>
+                  </p>
+                </div>
+              )}
+            </section>
           </div>
         </div>
       </div>
 
-      {/* Schedule Modal */}
       <ScheduleModal
         isOpen={isScheduleModalOpen}
         onClose={() => setIsScheduleModalOpen(false)}
         onSuccess={() => {
-          setSuccessMessage('✅ Post scheduled successfully!');
+          toast('Post scheduled');
           setIsScheduleModalOpen(false);
         }}
         initialContent={formattedContent}
       />
 
-      {/* Paywall Modal */}
-      {showPaywall && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-xl space-y-4">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center mx-auto">
-              <ShieldAlert className="w-5 h-5" />
-            </div>
-            <div className="text-center space-y-1">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Credits Needed</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                You have used your free generation credits. Upgrade to continue generating posts with AI.
-              </p>
-            </div>
-            <div className="space-y-2 pt-2">
-              <Link
-                href="/upgrade"
-                className="w-full py-2.5 text-center block rounded-xl font-bold text-xs bg-[#0a66c2] hover:bg-[#004182] text-white shadow-xs"
-              >
-                Upgrade to Pro Plan
-              </Link>
-              <button
-                onClick={() => setShowPaywall(false)}
-                className="w-full py-2 text-center text-xs font-semibold text-slate-500 hover:text-slate-700"
-              >
-                Close
+      {paywall && (
+        <Modal
+          title={paywall.title}
+          description={paywall.body}
+          onClose={() => setPaywall(null)}
+          footer={
+            <>
+              <button onClick={() => setPaywall(null)} className={buttonClass('secondary')}>
+                Not now
               </button>
-            </div>
-          </div>
-        </div>
+              <Link href="/upgrade" className={buttonClass('primary')}>
+                See plans
+              </Link>
+            </>
+          }
+        />
       )}
-
     </DashboardLayout>
   );
 }

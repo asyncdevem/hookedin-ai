@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
-import { PageHeader, Loading, Notice, Badge, buttonClass } from '@/components/admin/ui';
-import { useAdminFeedback } from '@/components/admin/feedback';
+import { PageHeader, Loading, Notice, Badge, buttonClass } from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import BlogForm, { type BlogSubmit } from '@/components/admin/BlogForm';
 import { adminFetch, errorMessage } from '@/lib/admin-client';
 
@@ -22,7 +22,7 @@ export default function EditBlogPage() {
   const router = useRouter();
   const params = useParams();
   const blogId = params.id as string;
-  const { toast } = useAdminFeedback();
+  const { toast } = useFeedback();
   const [blog, setBlog] = useState<Blog | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');

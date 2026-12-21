@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
+import { useFeedback } from '@/components/ui/feedback';
 import { 
   User, 
-  Sparkles, 
   Key, 
   Save, 
   AlertCircle, 
@@ -22,8 +22,24 @@ import {
   Shield,
   Star,
   Edit3,
-  ExternalLink
+  ExternalLink,
+  BookOpen,
+  Plug,
+  PenLine,
+  type LucideIcon,
 } from 'lucide-react';
+
+type SettingsTab = 'profile' | 'ai' | 'api' | 'accounts' | 'mcp' | 'knowledge' | 'security';
+
+const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: LucideIcon }> = [
+  { id: 'profile', label: 'Profile', icon: User },
+  { id: 'accounts', label: 'LinkedIn accounts', icon: Linkedin },
+  { id: 'ai', label: 'Writing voice', icon: PenLine },
+  { id: 'knowledge', label: 'Knowledge', icon: BookOpen },
+  { id: 'api', label: 'API key', icon: Key },
+  { id: 'mcp', label: 'MCP', icon: Plug },
+  { id: 'security', label: 'Security', icon: Shield },
+];
 
 const NICHES = ['Tech', 'Career', 'Marketing', 'Sales', 'Leadership', 'Entrepreneurship', 'Finance', 'Healthcare', 'Education', 'Design', 'Other'];
 const TONES = ['professional', 'conversational', 'bold', 'storytelling', 'inspirational', 'humorous'];
@@ -192,7 +208,8 @@ export default function SettingsPage() {
   const [testing, setTesting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [welcomeMessage, setWelcomeMessage] = useState('');
-  const [activeTab, setActiveTab] = useState<'profile' | 'ai' | 'api' | 'accounts' | 'mcp' | 'knowledge' | 'security'>('profile');
+  const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
+  const { confirm } = useFeedback();
   
   // Profile picture state
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -274,7 +291,7 @@ export default function SettingsPage() {
       setAvatar(data.avatar || null);
       
       // Check if GitHub is connected
-      setGithubConnected(!!data.githubId || (data.avatar && data.avatar.includes('github')));
+      setGithubConnected(!!data.githubId);
       
       // Check if user has password (not OAuth-only)
       setHasPassword(!!data.hasPassword);
@@ -491,7 +508,7 @@ export default function SettingsPage() {
   };
 
   const handleAvatarRemove = async () => {
-    if (!confirm('Are you sure you want to remove your profile picture?')) return;
+    if (!(await confirm({ title: 'Remove your profile picture?', confirmLabel: 'Remove' }))) return;
 
     setRemovingAvatar(true);
     setMessage(null);
@@ -553,7 +570,12 @@ export default function SettingsPage() {
   };
 
   const handleDeleteAccount = async (accountId: string, accountName: string) => {
-    if (!confirm(`Are you sure you want to remove "${accountName}" from your LinkedIn accounts?`)) return;
+    const ok = await confirm({
+      title: `Disconnect ${accountName}?`,
+      description: 'HookedIn can no longer publish to this profile. Scheduled posts for it will fail until you reconnect.',
+      confirmLabel: 'Disconnect',
+    });
+    if (!ok) return;
 
     const token = localStorage.getItem('token');
     setMessage(null);
@@ -575,6 +597,28 @@ export default function SettingsPage() {
       }
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to remove account' });
+    }
+  };
+
+  const handleDisconnectGithub = async () => {
+    const ok = await confirm({
+      title: 'Disconnect GitHub?',
+      description: 'You will no longer be able to sign in with GitHub.',
+      confirmLabel: 'Disconnect',
+    });
+    if (!ok) return;
+    setMessage(null);
+    try {
+      const res = await fetch('/api/user/github', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not disconnect GitHub');
+      setGithubConnected(false);
+      setMessage({ type: 'success', text: 'GitHub disconnected.' });
+    } catch (error) {
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Could not disconnect GitHub' });
     }
   };
 
@@ -639,7 +683,12 @@ export default function SettingsPage() {
   };
 
   const handleRevokeMcpKey = async (keyId: string, keyName: string) => {
-    if (!confirm(`Are you sure you want to revoke "${keyName}"? This action cannot be undone.`)) return;
+    const ok = await confirm({
+      title: `Revoke "${keyName}"?`,
+      description: 'Any tool using this key stops working immediately. This cannot be undone.',
+      confirmLabel: 'Revoke key',
+    });
+    if (!ok) return;
 
     const token = localStorage.getItem('token');
     setMessage(null);
@@ -732,10 +781,10 @@ export default function SettingsPage() {
     <DashboardLayout>
       <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8">
         <div className="max-w-5xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-[#2B2B6F] dark:text-white mb-2">Settings</h1>
-          <p className="text-[#74739E] dark:text-[#9493b8]">
-            Customize your profile and AI generation preferences
+        <div className="mb-6">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Settings</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Your profile, connected accounts and how the AI writes for you.
           </p>
         </div>
 
@@ -759,108 +808,32 @@ export default function SettingsPage() {
 
         {welcomeMessage && (
           <div className="mb-6 p-4 bg-blue-50 dark:bg-blue-900/20 text-blue-800 dark:text-blue-200 rounded-lg border border-blue-200 dark:border-blue-800">
-            <p className="font-medium">🎉 {welcomeMessage}</p>
+            <p className="font-medium">{welcomeMessage}</p>
           </div>
         )}
 
-        {/* Tabs - Responsive with scroll indicators */}
-        <div className="relative mb-6">
-          <div className="flex gap-1 border-b border-[#74739E]/20 overflow-x-auto pb-0 scrollbar-thin scrollbar-thumb-[#22AEAF]/20 scrollbar-track-transparent hover:scrollbar-thumb-[#22AEAF]/40">
-            <button
-              onClick={() => setActiveTab('profile')}
-              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
-                activeTab === 'profile'
-                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <User size={16} />
-                <span className="hidden sm:inline">Profile</span>
-              </div>
-            </button>
-            <button
-              onClick={() => setActiveTab('accounts')}
-              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
-                activeTab === 'accounts'
-                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <Linkedin size={16} />
-                <span className="hidden sm:inline">LinkedIn</span>
-              </div>
-            </button>
-            <button
-              onClick={() => setActiveTab('ai')}
-              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
-                activeTab === 'ai'
-                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <Brain size={16} />
-                <span className="hidden sm:inline">AI Prefs</span>
-              </div>
-            </button>
-            <button
-              onClick={() => setActiveTab('api')}
-              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
-                activeTab === 'api'
-                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <Key size={16} />
-                <span className="hidden sm:inline">API Key</span>
-              </div>
-            </button>
-            <button
-              onClick={() => setActiveTab('knowledge')}
-              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
-                activeTab === 'knowledge'
-                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <Brain size={16} />
-                <span className="hidden sm:inline">Knowledge</span>
-              </div>
-            </button>
-            <button
-              onClick={() => setActiveTab('mcp')}
-              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
-                activeTab === 'mcp'
-                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <Sparkles size={16} />
-                <span className="hidden sm:inline">MCP</span>
-              </div>
-            </button>
-            <button
-              onClick={() => setActiveTab('security')}
-              className={`px-4 py-3 font-medium transition-all whitespace-nowrap text-sm ${
-                activeTab === 'security'
-                  ? 'text-[#22AEAF] border-b-2 border-[#22AEAF]'
-                  : 'text-[#74739E] dark:text-[#9493b8] hover:text-[#2B2B6F] dark:hover:text-white'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <Shield size={16} />
-                <span className="hidden sm:inline">Security</span>
-              </div>
-            </button>
-          </div>
-          {/* Scroll hint for mobile */}
-          <div className="sm:hidden text-xs text-center text-[#74739E] dark:text-[#9493b8] mt-1 opacity-70">
-            ← Swipe to see more tabs →
+        {/* Tabs: labels always visible; the row scrolls sideways on small screens */}
+        <div className="mb-6 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto">
+          <div role="tablist" aria-label="Settings sections" className="flex gap-1 border-b border-slate-200 dark:border-slate-800 min-w-max">
+            {SETTINGS_TABS.map(({ id, label, icon: Icon }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(id)}
+                  className={`-mb-px flex items-center gap-1.5 px-3 py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] ${
+                    active
+                      ? 'text-[#0a66c2] border-[#0a66c2]'
+                      : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon size={16} aria-hidden />
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -868,10 +841,10 @@ export default function SettingsPage() {
         {activeTab === 'profile' && (
           <div className="space-y-6">
             {/* Profile Picture Section */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3 mb-6">
-                <Camera className="text-[#22AEAF]" size={24} />
-                <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                <Camera className="text-[#0a66c2]" size={24} />
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                   Profile Picture
                 </h3>
               </div>
@@ -883,10 +856,10 @@ export default function SettingsPage() {
                     <img
                       src={avatar}
                       alt="Profile"
-                      className="w-32 h-32 rounded-full object-cover border-4 border-[#22AEAF]/20"
+                      className="w-32 h-32 rounded-full object-cover border-4 border-[#0a66c2]/20"
                     />
                   ) : (
-                    <div className="w-32 h-32 rounded-full bg-gradient-to-br from-[#22AEAF] to-[#1d9899] flex items-center justify-center text-white text-4xl font-bold">
+                    <div className="w-32 h-32 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 text-4xl font-semibold">
                       {settings.name ? settings.name.charAt(0).toUpperCase() : 'U'}
                     </div>
                   )}
@@ -902,7 +875,7 @@ export default function SettingsPage() {
                   <div>
                     <label
                       htmlFor="avatar-upload"
-                      className={`inline-flex items-center gap-2 px-4 py-2 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-2 px-4 py-2 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-all cursor-pointer ${
                         uploadingAvatar ? 'opacity-50 cursor-not-allowed' : ''
                       }`}
                     >
@@ -930,7 +903,7 @@ export default function SettingsPage() {
                     </button>
                   )}
 
-                  <p className="text-xs text-[#74739E] dark:text-[#9493b8]">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Recommended: Square image, at least 400x400px. Max file size: 5MB.
                     <br />
                     Supported formats: JPEG, PNG, WEBP, GIF
@@ -940,17 +913,17 @@ export default function SettingsPage() {
             </div>
 
             {/* Personal Information Section */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-3 mb-6">
-              <User className="text-[#22AEAF]" size={24} />
-              <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+              <User className="text-[#0a66c2]" size={24} />
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                 Personal Information
               </h3>
             </div>
 
             <div className="space-y-6">
               <div>
-                <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                   Full Name *
                 </label>
                 <input
@@ -958,12 +931,12 @@ export default function SettingsPage() {
                   value={settings.name}
                   onChange={(e) => setSettings({ ...settings, name: e.target.value })}
                   placeholder="John Doe"
-                  className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                  className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2]"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                   Professional Bio
                 </label>
                 <textarea
@@ -971,22 +944,22 @@ export default function SettingsPage() {
                   onChange={(e) => setSettings({ ...settings, bio: e.target.value })}
                   placeholder="Tell us about yourself, your background, and what you do..."
                   rows={4}
-                  className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] resize-none"
+                  className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2] resize-none"
                 />
-                <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   This helps AI understand your background and create more personalized content
                 </p>
               </div>
 
               <div className="grid md:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                  <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                     Primary Niche *
                   </label>
                   <select
                     value={settings.niche}
                     onChange={(e) => setSettings({ ...settings, niche: e.target.value })}
-                    className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                    className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2]"
                   >
                     <option value="">Select your niche</option>
                     {NICHES.map((n) => (
@@ -996,13 +969,13 @@ export default function SettingsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                  <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                     Default Tone
                   </label>
                   <select
                     value={settings.defaultTone}
                     onChange={(e) => setSettings({ ...settings, defaultTone: e.target.value })}
-                    className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                    className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2]"
                   >
                     <option value="">Select default tone</option>
                     {TONES.map((t) => (
@@ -1014,7 +987,7 @@ export default function SettingsPage() {
 
               <div className="grid md:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                  <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                     Country
                   </label>
                   <select
@@ -1030,26 +1003,26 @@ export default function SettingsPage() {
                           : settings.timezone || 'UTC'
                       });
                     }}
-                    className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                    className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2]"
                   >
                     <option value="">Select your country</option>
                     {Object.keys(COUNTRY_TIMEZONES).sort().map((country) => (
                       <option key={country} value={country}>{country}</option>
                     ))}
                   </select>
-                  <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     Timezone will be auto-selected based on your country
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                  <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                     Timezone *
                   </label>
                   <select
                     value={settings.timezone}
                     onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
-                    className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                    className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2]"
                   >
                     <option value="">Select timezone</option>
                     <option value="UTC">UTC (Coordinated Universal Time)</option>
@@ -1110,14 +1083,14 @@ export default function SettingsPage() {
                       <option value="Africa/Nairobi">Nairobi, Kenya</option>
                     </optgroup>
                   </select>
-                  <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     Used for scheduling posts at the right time
                   </p>
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                   Areas of Expertise
                 </label>
                 <input
@@ -1125,15 +1098,15 @@ export default function SettingsPage() {
                   value={settings.expertise}
                   onChange={(e) => setSettings({ ...settings, expertise: e.target.value })}
                   placeholder="e.g., AI, Machine Learning, Product Management"
-                  className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                  className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2]"
                 />
-                <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   Comma-separated list of your key skills and expertise
                 </p>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                   Target Audience
                 </label>
                 <input
@@ -1141,9 +1114,9 @@ export default function SettingsPage() {
                   value={settings.targetAudience}
                   onChange={(e) => setSettings({ ...settings, targetAudience: e.target.value })}
                   placeholder="e.g., Tech professionals, Startup founders, Marketing managers"
-                  className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                  className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2]"
                 />
-                <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   Who do you want to reach with your content?
                 </p>
               </div>
@@ -1151,7 +1124,7 @@ export default function SettingsPage() {
               <button
                 onClick={handleSaveProfile}
                 disabled={saving}
-                className="w-full px-6 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="w-full px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {saving ? (
                   <>
@@ -1174,11 +1147,11 @@ export default function SettingsPage() {
         {activeTab === 'accounts' && (
           <div className="space-y-6">
             {/* Header with Limit Info */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
                   <Linkedin className="text-[#0a66c2]" size={24} />
-                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                     Connected LinkedIn Accounts
                   </h3>
                 </div>
@@ -1194,14 +1167,14 @@ export default function SettingsPage() {
 
               {/* Tier Info */}
               {accountLimit && (
-                <div className="mb-6 p-4 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
+                <div className="mb-6 p-4 bg-blue-50 dark:bg-blue-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
                   <div className="flex items-start gap-3">
                     <AlertCircle className="text-[#0a66c2] flex-shrink-0 mt-0.5" size={20} />
                     <div className="flex-1">
-                      <p className="text-sm font-semibold text-[#2B2B6F] dark:text-white mb-1">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white mb-1">
                         Your Plan: <span className="capitalize">{accountLimit.tier}</span>
                       </p>
-                      <p className="text-xs text-[#74739E] dark:text-[#9493b8]">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         {accountLimit.canAddMore
                           ? `You can add ${accountLimit.max - accountLimit.current} more LinkedIn account(s).`
                           : `You've reached your limit. Upgrade to add more accounts.`}
@@ -1209,7 +1182,7 @@ export default function SettingsPage() {
                       {!accountLimit.canAddMore && (
                         <Link
                           href="/upgrade"
-                          className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#22AEAF] hover:underline"
+                          className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#0a66c2] hover:underline"
                         >
                           Upgrade Plan →
                         </Link>
@@ -1224,12 +1197,12 @@ export default function SettingsPage() {
                 <div className="mb-6">
                   <button
                     onClick={() => window.location.href = '/api/auth/linkedin'}
-                    className="inline-flex items-center gap-2 px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-all shadow-md hover:shadow-lg font-medium"
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-colors font-medium"
                   >
                     <Plus size={20} />
                     <span>Add LinkedIn Account</span>
                   </button>
-                  <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-2">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
                     Connect another LinkedIn account to post from multiple profiles
                   </p>
                 </div>
@@ -1239,18 +1212,18 @@ export default function SettingsPage() {
               {loadingAccounts && (
                 <div className="py-12 text-center">
                   <div className="loader mx-auto mb-4" style={{ width: '40px', height: '40px', borderWidth: '4px' }}></div>
-                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">Loading accounts...</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Loading accounts...</p>
                 </div>
               )}
 
               {/* Accounts List */}
               {!loadingAccounts && linkedInAccounts.length === 0 && (
                 <div className="py-12 text-center">
-                  <Linkedin className="w-16 h-16 text-[#74739E]/30 dark:text-[#9493b8]/30 mx-auto mb-4" />
-                  <h4 className="text-lg font-semibold text-[#2B2B6F] dark:text-white mb-2">
+                  <Linkedin className="w-16 h-16 text-slate-500/30 dark:text-slate-400/30 mx-auto mb-4" />
+                  <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
                     No LinkedIn Accounts Connected
                   </h4>
-                  <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-6">
+                  <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
                     Connect your LinkedIn account to start posting directly from HookedIn
                   </p>
                   <button
@@ -1270,8 +1243,8 @@ export default function SettingsPage() {
                       key={account.id}
                       className={`p-6 rounded-xl border-2 transition-all ${
                         account.isPrimary
-                          ? 'border-[#22AEAF] bg-[#22AEAF]/5'
-                          : 'border-[#74739E]/20 hover:border-[#22AEAF]/50'
+                          ? 'border-[#0a66c2] bg-[#0a66c2]/5'
+                          : 'border-slate-200 dark:border-slate-800 hover:border-[#0a66c2]/50'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-4">
@@ -1291,11 +1264,11 @@ export default function SettingsPage() {
                           
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1">
-                              <h4 className="text-lg font-bold text-[#2B2B6F] dark:text-white truncate">
+                              <h4 className="text-lg font-bold text-slate-900 dark:text-white truncate">
                                 {account.name}
                               </h4>
                               {account.isPrimary && (
-                                <span className="flex items-center gap-1 px-2 py-1 bg-[#22AEAF] text-white text-xs font-bold rounded-full">
+                                <span className="flex items-center gap-1 px-2 py-1 bg-[#0a66c2] text-white text-xs font-bold rounded-full">
                                   <Star size={12} fill="currentColor" />
                                   <span>Primary</span>
                                 </span>
@@ -1307,11 +1280,11 @@ export default function SettingsPage() {
                               )}
                             </div>
                             {account.email && (
-                              <p className="text-sm text-[#74739E] dark:text-[#9493b8] truncate">
+                              <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
                                 {account.email}
                               </p>
                             )}
-                            <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                               Connected: {new Date(account.createdAt).toLocaleDateString()}
                             </p>
                           </div>
@@ -1322,7 +1295,7 @@ export default function SettingsPage() {
                           {!account.isPrimary && (
                             <button
                               onClick={() => handleSetPrimary(account.id)}
-                              className="flex items-center gap-1 px-3 py-1.5 text-xs border-2 border-[#22AEAF] text-[#22AEAF] rounded-lg hover:bg-[#22AEAF]/10 transition-all whitespace-nowrap"
+                              className="flex items-center gap-1 px-3 py-1.5 text-xs border-2 border-[#0a66c2] text-[#0a66c2] rounded-lg hover:bg-[#0a66c2]/10 transition-all whitespace-nowrap"
                             >
                               <Star size={14} />
                               <span>Set Primary</span>
@@ -1344,7 +1317,7 @@ export default function SettingsPage() {
             </div>
 
             {/* Info Card */}
-            <div className="bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-950/20 dark:to-pink-950/20 rounded-xl p-6 border border-purple-200 dark:border-purple-800">
+            <div className="bg-slate-50 dark:bg-slate-900/40 rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex items-start gap-3">
                 <AlertCircle className="text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" size={20} />
                 <div>
@@ -1367,10 +1340,10 @@ export default function SettingsPage() {
         {activeTab === 'ai' && (
           <div className="space-y-6">
             {/* Personality */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3 mb-6">
-                <Sparkles className="text-[#22AEAF]" size={24} />
-                <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                <PenLine className="text-[#0a66c2]" size={20} aria-hidden />
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                   Content Personality
                 </h3>
               </div>
@@ -1382,14 +1355,14 @@ export default function SettingsPage() {
                     onClick={() => setSettings({ ...settings, personality: p.value })}
                     className={`p-4 rounded-lg border-2 text-left transition-all ${
                       settings.personality === p.value
-                        ? 'border-[#22AEAF] bg-[#22AEAF]/10'
-                        : 'border-[#74739E]/20 hover:border-[#22AEAF]/50'
+                        ? 'border-[#0a66c2] bg-[#0a66c2]/10'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-[#0a66c2]/50'
                     }`}
                   >
-                    <div className="font-semibold text-[#2B2B6F] dark:text-white mb-1">
+                    <div className="font-semibold text-slate-900 dark:text-white mb-1">
                       {p.label}
                     </div>
-                    <div className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    <div className="text-sm text-slate-500 dark:text-slate-400">
                       {p.description}
                     </div>
                   </button>
@@ -1397,7 +1370,7 @@ export default function SettingsPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                   Writing Style Preferences
                 </label>
                 <textarea
@@ -1405,22 +1378,22 @@ export default function SettingsPage() {
                   onChange={(e) => setSettings({ ...settings, writingStyle: e.target.value })}
                   placeholder="Describe your preferred writing style... e.g., 'I prefer short, punchy sentences with lots of emojis' or 'I like detailed, analytical posts with data'"
                   rows={3}
-                  className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] resize-none"
+                  className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2] resize-none"
                 />
               </div>
             </div>
 
             {/* Topics */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3 mb-6">
-                <Target className="text-[#22AEAF]" size={24} />
-                <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                <Target className="text-[#0a66c2]" size={24} />
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                   Key Topics & Themes
                 </h3>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                   Topics You Want to Cover
                 </label>
                 <textarea
@@ -1428,33 +1401,33 @@ export default function SettingsPage() {
                   onChange={(e) => setSettings({ ...settings, keyTopics: e.target.value })}
                   placeholder="List the main topics you want to write about... e.g., 'Remote work, productivity hacks, team management, work-life balance'"
                   rows={3}
-                  className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] resize-none"
+                  className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2] resize-none"
                 />
-                <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   AI will use these topics to generate relevant content ideas
                 </p>
               </div>
             </div>
 
             {/* System Prompt */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
-                  <MessageSquare className="text-[#22AEAF]" size={24} />
-                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                  <MessageSquare className="text-[#0a66c2]" size={24} />
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                     Custom System Prompt
                   </h3>
                 </div>
                 <button
                   onClick={generateDefaultPrompt}
-                  className="px-4 py-2 text-sm border border-[#22AEAF] text-[#22AEAF] rounded-lg hover:bg-[#22AEAF]/10 transition-all"
+                  className="px-4 py-2 text-sm border border-[#0a66c2] text-[#0a66c2] rounded-lg hover:bg-[#0a66c2]/10 transition-all"
                 >
                   Generate from Profile
                 </button>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                   System Prompt (Advanced)
                 </label>
                 <textarea
@@ -1462,9 +1435,9 @@ export default function SettingsPage() {
                   onChange={(e) => setSettings({ ...settings, systemPrompt: e.target.value })}
                   placeholder="Enter a custom system prompt to guide AI generation... This will be sent to the AI model before generating content."
                   rows={6}
-                  className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] resize-none font-mono text-sm"
+                  className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2] resize-none font-mono text-sm"
                 />
-                <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   Advanced: This prompt will be used to instruct the AI on how to generate content in your style
                 </p>
               </div>
@@ -1474,7 +1447,7 @@ export default function SettingsPage() {
                   <AlertCircle className="text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" size={16} />
                   <div className="text-sm text-blue-800 dark:text-blue-300">
                     <p className="font-medium mb-1">Pro Tip:</p>
-                    <p>Fill out your profile details above, then click "Generate from Profile" to create a personalized system prompt automatically!</p>
+                    <p>Fill out your profile details above, then click “Generate from Profile” to create a personalized system prompt.</p>
                   </div>
                 </div>
               </div>
@@ -1483,7 +1456,7 @@ export default function SettingsPage() {
             <button
               onClick={handleSaveProfile}
               disabled={saving}
-              className="w-full px-6 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {saving ? (
                 <>
@@ -1502,28 +1475,28 @@ export default function SettingsPage() {
 
         {/* API Key Tab */}
         {activeTab === 'api' && (
-          <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+          <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-3 mb-6">
-              <Key className="text-[#22AEAF]" size={24} />
-              <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+              <Key className="text-[#0a66c2]" size={24} />
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                 Gemini API Key
               </h3>
             </div>
 
-            <div className="mb-6 p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+            <div className="mb-6 p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-medium text-[#2B2B6F] dark:text-white">Status:</span>
+                <span className="text-sm font-medium text-slate-900 dark:text-white">Status:</span>
                 <span className={`text-sm font-semibold ${hasApiKey ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                  {hasApiKey ? '✓ API key configured' : '✗ No API key'}
+                  {hasApiKey ? 'Key saved' : 'No key saved'}
                 </span>
               </div>
-              <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
                 Get your free Gemini API key at{' '}
                 <a 
                   href="https://makersuite.google.com/app/apikey" 
                   target="_blank" 
                   rel="noopener noreferrer" 
-                  className="text-[#22AEAF] hover:underline"
+                  className="text-[#0a66c2] hover:underline"
                 >
                   Google AI Studio
                 </a>
@@ -1532,7 +1505,7 @@ export default function SettingsPage() {
 
             <div className="space-y-6">
               <div>
-                <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                   {hasApiKey ? 'Update API Key' : 'Add API Key'}
                 </label>
                 <input
@@ -1540,14 +1513,14 @@ export default function SettingsPage() {
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder="AIza..."
-                  className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] font-mono"
+                  className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2] font-mono"
                 />
               </div>
 
               <button
                 onClick={handleSaveApiKey}
                 disabled={!apiKey || saving}
-                className="w-full px-6 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="w-full px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {testing ? (
                   <>
@@ -1584,11 +1557,11 @@ export default function SettingsPage() {
         {activeTab === 'mcp' && (
           <div className="space-y-6">
             {/* Header Section */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
-                  <Sparkles className="text-[#22AEAF]" size={24} />
-                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                  <Plug className="text-[#0a66c2]" size={20} aria-hidden />
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                     MCP API Keys
                   </h3>
                 </div>
@@ -1601,14 +1574,14 @@ export default function SettingsPage() {
                 </a>
               </div>
 
-              <div className="mb-6 p-4 bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-950/20 dark:to-purple-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
+              <div className="mb-6 p-4 bg-blue-50 dark:bg-blue-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
                 <div className="flex items-start gap-3">
                   <AlertCircle className="text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" size={20} />
                   <div>
-                    <p className="text-sm font-semibold text-[#2B2B6F] dark:text-white mb-2">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white mb-2">
                       What are MCP API Keys?
                     </p>
-                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
                       MCP (Model Context Protocol) API keys allow AI agents and external tools to access HookedIn on your behalf. 
                       Generate keys to integrate HookedIn with Kiro, Claude Desktop, or custom MCP clients.
                     </p>
@@ -1626,11 +1599,11 @@ export default function SettingsPage() {
                         API Key Created Successfully!
                       </h4>
                       <p className="text-sm text-green-800 dark:text-green-300 mb-4">
-                        Save this key now - you won't be able to see it again!
+                        Copy this key now. You won’t be able to see it again.
                       </p>
                       
-                      <div className="bg-white dark:bg-[#1a1a2e] p-4 rounded-lg border border-green-300 dark:border-green-700">
-                        <code className="text-sm text-[#2B2B6F] dark:text-white font-mono break-all">
+                      <div className="bg-white dark:bg-slate-900 p-4 rounded-lg border border-green-300 dark:border-green-700">
+                        <code className="text-sm text-slate-900 dark:text-white font-mono break-all">
                           {generatedKey}
                         </code>
                       </div>
@@ -1654,14 +1627,14 @@ export default function SettingsPage() {
                   </div>
                 </div>
               ) : (
-                <div className="mb-6 p-6 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg border border-[#74739E]/20">
-                  <h4 className="font-semibold text-[#2B2B6F] dark:text-white mb-4">
+                <div className="mb-6 p-6 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
+                  <h4 className="font-semibold text-slate-900 dark:text-white mb-4">
                     Create New API Key
                   </h4>
                   
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                      <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                         Key Name *
                       </label>
                       <input
@@ -1669,16 +1642,16 @@ export default function SettingsPage() {
                         value={newKeyName}
                         onChange={(e) => setNewKeyName(e.target.value)}
                         placeholder="e.g., Kiro Desktop, Production Server, Claude Desktop"
-                        className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#252540] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                        className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-[#161f30] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2]"
                         maxLength={100}
                       />
-                      <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                         A descriptive name to help you identify where this key is used
                       </p>
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
+                      <label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
                         Expiration (Optional)
                       </label>
                       <input
@@ -1688,9 +1661,9 @@ export default function SettingsPage() {
                         placeholder="Days until expiration (leave empty for no expiration)"
                         min="1"
                         max="365"
-                        className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#252540] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                        className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-[#161f30] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0a66c2]"
                       />
-                      <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                         Set an expiration date for added security (1-365 days)
                       </p>
                     </div>
@@ -1698,7 +1671,7 @@ export default function SettingsPage() {
                     <button
                       onClick={handleCreateMcpKey}
                       disabled={creatingMcpKey || !newKeyName.trim()}
-                      className="w-full px-6 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                      className="w-full px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                     >
                       {creatingMcpKey ? (
                         <>
@@ -1718,25 +1691,25 @@ export default function SettingsPage() {
             </div>
 
             {/* Existing Keys List */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
-              <h3 className="text-lg font-bold text-[#2B2B6F] dark:text-white mb-6">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-6">
                 Your API Keys
               </h3>
 
               {loadingMcpKeys && (
                 <div className="py-12 text-center">
                   <div className="loader mx-auto mb-4" style={{ width: '40px', height: '40px', borderWidth: '4px' }}></div>
-                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">Loading API keys...</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Loading API keys...</p>
                 </div>
               )}
 
               {!loadingMcpKeys && mcpApiKeys.length === 0 && (
                 <div className="py-12 text-center">
-                  <Key className="w-16 h-16 text-[#74739E]/30 dark:text-[#9493b8]/30 mx-auto mb-4" />
-                  <h4 className="text-lg font-semibold text-[#2B2B6F] dark:text-white mb-2">
+                  <Key className="w-16 h-16 text-slate-500/30 dark:text-slate-400/30 mx-auto mb-4" />
+                  <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">
                     No API Keys Yet
                   </h4>
-                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
                     Create your first MCP API key to start integrating with AI agents
                   </p>
                 </div>
@@ -1749,14 +1722,14 @@ export default function SettingsPage() {
                       key={key.id}
                       className={`p-6 rounded-xl border-2 transition-all ${
                         key.isActive
-                          ? 'border-[#74739E]/20 hover:border-[#22AEAF]/50'
+                          ? 'border-slate-200 dark:border-slate-800 hover:border-[#0a66c2]/50'
                           : 'border-red-200 dark:border-red-800 bg-red-50/30 dark:bg-red-950/10'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-2">
-                            <h4 className="text-lg font-bold text-[#2B2B6F] dark:text-white truncate">
+                            <h4 className="text-lg font-bold text-slate-900 dark:text-white truncate">
                               {key.keyName}
                             </h4>
                             {!key.isActive && (
@@ -1771,10 +1744,10 @@ export default function SettingsPage() {
                             )}
                           </div>
 
-                          <div className="space-y-1 text-sm text-[#74739E] dark:text-[#9493b8]">
+                          <div className="space-y-1 text-sm text-slate-500 dark:text-slate-400">
                             <p>
                               <span className="font-medium">Key:</span>{' '}
-                              <code className="bg-[#F8F9FA] dark:bg-[#1a1a2e] px-2 py-1 rounded font-mono text-xs">
+                              <code className="bg-slate-50 dark:bg-slate-900 px-2 py-1 rounded font-mono text-xs">
                                 {key.keyPrefix}••••••••••••••••••••
                               </code>
                             </p>
@@ -1809,7 +1782,7 @@ export default function SettingsPage() {
             </div>
 
             {/* Usage Guide */}
-            <div className="bg-gradient-to-r from-indigo-50 to-blue-50 dark:from-indigo-950/20 dark:to-blue-950/20 rounded-xl p-6 border border-indigo-200 dark:border-indigo-800">
+            <div className="bg-slate-50 dark:bg-slate-900/40 rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex items-start gap-3">
                 <AlertCircle className="text-indigo-600 dark:text-indigo-400 flex-shrink-0 mt-0.5" size={20} />
                 <div>
@@ -1819,7 +1792,7 @@ export default function SettingsPage() {
                   <div className="text-xs text-indigo-800 dark:text-indigo-300 space-y-2">
                     <p><strong>1. Copy your API key</strong> (shown once during creation)</p>
                     <p><strong>2. Add to your MCP configuration</strong> (e.g., mcp.json):</p>
-                    <pre className="bg-white dark:bg-[#1a1a2e] p-3 rounded-lg mt-2 overflow-x-auto">
+                    <pre className="bg-white dark:bg-slate-900 p-3 rounded-lg mt-2 overflow-x-auto">
 {`{
   "mcpServers": {
     "hookedin": {
@@ -1842,22 +1815,22 @@ export default function SettingsPage() {
         {activeTab === 'knowledge' && (
           <div className="space-y-6">
             {/* Header Section */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3 mb-6">
-                <Brain className="text-[#22AEAF]" size={24} />
-                <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                <Brain className="text-[#0a66c2]" size={24} />
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                   Your Knowledge Base
                 </h3>
               </div>
 
-              <div className="mb-6 p-4 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/20 dark:to-indigo-950/20 rounded-lg border border-purple-200 dark:border-purple-800">
+              <div className="mb-6 p-4 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-200 dark:border-slate-800">
                 <div className="flex items-start gap-3">
                   <AlertCircle className="text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" size={20} />
                   <div>
-                    <p className="text-sm font-semibold text-[#2B2B6F] dark:text-white mb-2">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white mb-2">
                       What is the Knowledge Base?
                     </p>
-                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
                       Your Knowledge Base stores your content ideas, successful post patterns, and expertise topics. 
                       The AI uses this information to generate better, more personalized content that matches your voice and style.
                     </p>
@@ -1865,53 +1838,26 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {/* Knowledge Graph Stats */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                <div className="p-4 bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/30 rounded-lg border border-blue-200 dark:border-blue-800">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-blue-900 dark:text-blue-200">Content Ideas</span>
-                    <Sparkles className="text-blue-600 dark:text-blue-400" size={20} />
-                  </div>
-                  <div className="text-3xl font-bold text-blue-900 dark:text-blue-100">
-                    {/* Will be populated from API */}
-                    0
-                  </div>
-                </div>
-
-                <div className="p-4 bg-gradient-to-br from-green-50 to-green-100 dark:from-green-950/30 dark:to-green-900/30 rounded-lg border border-green-200 dark:border-green-800">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-green-900 dark:text-green-200">Total Posts</span>
-                    <Star className="text-green-600 dark:text-green-400" size={20} />
-                  </div>
-                  <div className="text-3xl font-bold text-green-900 dark:text-green-100">
-                    {/* Will be populated from API */}
-                    0
-                  </div>
-                </div>
-
-                <div className="p-4 bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-950/30 dark:to-purple-900/30 rounded-lg border border-purple-200 dark:border-purple-800">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-purple-900 dark:text-purple-200">Key Topics</span>
-                    <Target className="text-purple-600 dark:text-purple-400" size={20} />
-                  </div>
-                  <div className="text-3xl font-bold text-purple-900 dark:text-purple-100">
-                    {settings.keyTopics?.split(',').filter(Boolean).length || 0}
-                  </div>
-                </div>
+              {/* Only real data here: key topics come from the saved profile */}
+              <div className="mb-6 inline-flex items-baseline gap-2 rounded-xl border border-slate-200 dark:border-slate-800 px-5 py-4">
+                <span className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">
+                  {settings.keyTopics?.split(',').map((t) => t.trim()).filter(Boolean).length || 0}
+                </span>
+                <span className="text-sm text-slate-500 dark:text-slate-400">key topics saved in Writing voice</span>
               </div>
 
               {/* Quick Actions */}
               <div className="flex flex-wrap gap-3">
                 <Link
                   href="/ideas"
-                  className="flex items-center gap-2 px-6 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg font-medium"
+                  className="flex items-center gap-2 px-6 py-3 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-colors font-medium"
                 >
                   <Plus size={20} />
                   <span>Add New Idea</span>
                 </Link>
                 <Link
                   href="/ideas"
-                  className="flex items-center gap-2 px-6 py-3 border-2 border-[#22AEAF] text-[#22AEAF] rounded-lg hover:bg-[#22AEAF] hover:text-white transition-all font-medium"
+                  className="flex items-center gap-2 px-6 py-3 border-2 border-[#0a66c2] text-[#0a66c2] rounded-lg hover:bg-[#0a66c2] hover:text-white transition-all font-medium"
                 >
                   <Edit3 size={20} />
                   <span>Manage Ideas</span>
@@ -1920,22 +1866,22 @@ export default function SettingsPage() {
             </div>
 
             {/* Profile Data That Feeds AI */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
-              <h3 className="text-lg font-bold text-[#2B2B6F] dark:text-white mb-6">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-6">
                 AI Context Data
               </h3>
-              <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-6">
+              <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
                 This information from your profile is used by AI to understand your expertise and generate relevant content.
               </p>
 
               <div className="space-y-4">
                 {/* Personality Type */}
-                <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
                   <div className="flex items-center gap-2 mb-2">
-                    <User className="text-[#22AEAF]" size={18} />
-                    <span className="font-semibold text-[#2B2B6F] dark:text-white">Personality Type</span>
+                    <User className="text-[#0a66c2]" size={18} />
+                    <span className="font-semibold text-slate-900 dark:text-white">Personality Type</span>
                   </div>
-                  <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
                     {settings.personality ? (
                       PERSONALITIES.find(p => p.value === settings.personality)?.label || settings.personality
                     ) : (
@@ -1946,12 +1892,12 @@ export default function SettingsPage() {
 
                 {/* Bio */}
                 {settings.bio && (
-                  <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                  <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
                     <div className="flex items-center gap-2 mb-2">
-                      <MessageSquare className="text-[#22AEAF]" size={18} />
-                      <span className="font-semibold text-[#2B2B6F] dark:text-white">Professional Bio</span>
+                      <MessageSquare className="text-[#0a66c2]" size={18} />
+                      <span className="font-semibold text-slate-900 dark:text-white">Professional Bio</span>
                     </div>
-                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
                       {settings.bio}
                     </p>
                   </div>
@@ -1959,12 +1905,12 @@ export default function SettingsPage() {
 
                 {/* Expertise */}
                 {settings.expertise && (
-                  <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                  <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
                     <div className="flex items-center gap-2 mb-2">
-                      <Star className="text-[#22AEAF]" size={18} />
-                      <span className="font-semibold text-[#2B2B6F] dark:text-white">Areas of Expertise</span>
+                      <Star className="text-[#0a66c2]" size={18} />
+                      <span className="font-semibold text-slate-900 dark:text-white">Areas of Expertise</span>
                     </div>
-                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
                       {settings.expertise}
                     </p>
                   </div>
@@ -1972,16 +1918,16 @@ export default function SettingsPage() {
 
                 {/* Key Topics */}
                 {settings.keyTopics && (
-                  <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                  <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
                     <div className="flex items-center gap-2 mb-2">
-                      <Target className="text-[#22AEAF]" size={18} />
-                      <span className="font-semibold text-[#2B2B6F] dark:text-white">Key Topics</span>
+                      <Target className="text-[#0a66c2]" size={18} />
+                      <span className="font-semibold text-slate-900 dark:text-white">Key Topics</span>
                     </div>
                     <div className="flex flex-wrap gap-2 mt-2">
                       {settings.keyTopics.split(',').filter(Boolean).map((topic, index) => (
                         <span
                           key={index}
-                          className="px-3 py-1 bg-[#22AEAF]/10 text-[#22AEAF] text-xs font-medium rounded-full border border-[#22AEAF]/30"
+                          className="px-3 py-1 bg-[#0a66c2]/10 text-[#0a66c2] text-xs font-medium rounded-full border border-[#0a66c2]/30"
                         >
                           {topic.trim()}
                         </span>
@@ -1992,12 +1938,12 @@ export default function SettingsPage() {
 
                 {/* Target Audience */}
                 {settings.targetAudience && (
-                  <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                  <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
                     <div className="flex items-center gap-2 mb-2">
-                      <Target className="text-[#22AEAF]" size={18} />
-                      <span className="font-semibold text-[#2B2B6F] dark:text-white">Target Audience</span>
+                      <Target className="text-[#0a66c2]" size={18} />
+                      <span className="font-semibold text-slate-900 dark:text-white">Target Audience</span>
                     </div>
-                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
                       {settings.targetAudience}
                     </p>
                   </div>
@@ -2005,12 +1951,12 @@ export default function SettingsPage() {
 
                 {/* Writing Style */}
                 {settings.writingStyle && (
-                  <div className="p-4 bg-[#F8F9FA] dark:bg-[#1a1a2e] rounded-lg">
+                  <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
                     <div className="flex items-center gap-2 mb-2">
-                      <Edit3 className="text-[#22AEAF]" size={18} />
-                      <span className="font-semibold text-[#2B2B6F] dark:text-white">Writing Style</span>
+                      <Edit3 className="text-[#0a66c2]" size={18} />
+                      <span className="font-semibold text-slate-900 dark:text-white">Writing Style</span>
                     </div>
-                    <p className="text-sm text-[#74739E] dark:text-[#9493b8]">
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
                       {settings.writingStyle}
                     </p>
                   </div>
@@ -2019,7 +1965,7 @@ export default function SettingsPage() {
 
               {/* CTA if no data */}
               {!settings.personality && !settings.bio && !settings.expertise && (
-                <div className="mt-6 p-6 bg-gradient-to-r from-orange-50 to-red-50 dark:from-orange-950/20 dark:to-red-950/20 rounded-lg border border-orange-200 dark:border-orange-800">
+                <div className="mt-6 p-6 bg-red-50 dark:bg-red-950/20 rounded-lg border border-red-200 dark:border-red-900">
                   <div className="flex items-start gap-3">
                     <AlertCircle className="text-orange-600 dark:text-orange-400 flex-shrink-0 mt-0.5" size={20} />
                     <div>
@@ -2042,7 +1988,7 @@ export default function SettingsPage() {
             </div>
 
             {/* How Knowledge Base Improves Content */}
-            <div className="bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/20 dark:to-indigo-950/20 rounded-xl p-6 border border-purple-200 dark:border-purple-800">
+            <div className="bg-slate-50 dark:bg-slate-900/40 rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <h4 className="text-lg font-bold text-purple-900 dark:text-purple-200 mb-4">
                 How This Improves Your Content
               </h4>
@@ -2072,26 +2018,26 @@ export default function SettingsPage() {
         {activeTab === 'security' && (
           <div className="space-y-6">
             {/* Authentication Methods Section */}
-            <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
+            <div className="bg-white dark:bg-[#161f30] rounded-xl p-6 border border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3 mb-6">
-                <Shield className="text-[#22AEAF]" size={24} />
-                <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
+                <Shield className="text-[#0a66c2]" size={24} />
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                   Authentication Methods
                 </h3>
               </div>
 
-              <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-6">
+              <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
                 Configure how you can sign in to your HookedIn account. You can enable multiple authentication methods for added flexibility.
               </p>
 
               <div className="space-y-4">
                 {/* Email/Password Auth */}
-                <div className="p-6 border-2 border-[#E8E8F5] dark:border-[#3a3a5a] rounded-lg hover:border-[#22AEAF]/30 transition-all">
+                <div className="p-6 border border-slate-200 dark:border-slate-800 rounded-lg hover:border-[#0a66c2]/30 transition-all">
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-3 mb-2">
-                        <Key className="text-[#22AEAF]" size={20} />
-                        <h4 className="font-semibold text-[#2B2B6F] dark:text-white">
+                        <Key className="text-[#0a66c2]" size={20} />
+                        <h4 className="font-semibold text-slate-900 dark:text-white">
                           Email & Password
                         </h4>
                         {hasPassword ? (
@@ -2104,35 +2050,35 @@ export default function SettingsPage() {
                           </span>
                         )}
                       </div>
-                      <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-3">
+                      <p className="text-sm text-slate-500 dark:text-slate-400 mb-3">
                         Sign in using your email address and password. This is the traditional authentication method.
                       </p>
                       {hasPassword ? (
                         <div className="flex items-center gap-2 text-sm">
                           <CheckCircle className="text-green-500" size={16} />
-                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                          <span className="text-slate-500 dark:text-slate-400">
                             Password authentication enabled
                           </span>
                         </div>
                       ) : (
                         <div className="flex items-center gap-2 text-sm">
                           <AlertCircle className="text-orange-500" size={16} />
-                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                          <span className="text-slate-500 dark:text-slate-400">
                             You signed up with LinkedIn/GitHub - no password set
                           </span>
                         </div>
                       )}
                     </div>
                   </div>
-                  <div className="mt-4 pt-4 border-t border-[#E8E8F5] dark:border-[#3a3a5a]">
+                  <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
                     {hasPassword ? (
                       <>
-                        <p className="text-xs text-[#74739E] dark:text-[#9493b8] mb-2">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
                           Need to change your password? Use the forgot password flow to receive a secure reset link via email.
                         </p>
                         <Link
                           href="/forgot-password"
-                          className="text-sm text-[#22AEAF] hover:text-[#1d9899] font-medium"
+                          className="text-sm text-[#0a66c2] hover:text-[#004182] font-medium"
                         >
                           Reset Password via Email →
                         </Link>
@@ -2141,12 +2087,12 @@ export default function SettingsPage() {
                       <>
                         {!showPasswordForm ? (
                           <>
-                            <p className="text-xs text-[#74739E] dark:text-[#9493b8] mb-3">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
                               You currently use OAuth to login. Add a password as an alternative login method.
                             </p>
                             <button
                               onClick={() => setShowPasswordForm(true)}
-                              className="inline-flex items-center gap-2 px-4 py-2 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all font-medium text-sm"
+                              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-all font-medium text-sm"
                             >
                               <Key size={16} />
                               <span>Set Up Password</span>
@@ -2173,14 +2119,14 @@ export default function SettingsPage() {
                             )}
 
                             <div>
-                              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-1">
+                              <label className="block text-sm font-medium text-slate-900 dark:text-white mb-1">
                                 New Password
                               </label>
                               <input
                                 type="password"
                                 value={newPassword}
                                 onChange={(e) => setNewPassword(e.target.value)}
-                                className="w-full px-3 py-2 bg-white dark:bg-[#0f1629] border border-[#E8E8F5] dark:border-[#3a3a5a] rounded-lg focus:outline-none focus:border-[#22AEAF] text-[#2B2B6F] dark:text-white text-sm"
+                                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-[#0a66c2] text-slate-900 dark:text-white text-sm"
                                 placeholder="Enter new password (min 8 characters)"
                                 required
                                 minLength={8}
@@ -2189,14 +2135,14 @@ export default function SettingsPage() {
                             </div>
 
                             <div>
-                              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-1">
+                              <label className="block text-sm font-medium text-slate-900 dark:text-white mb-1">
                                 Confirm Password
                               </label>
                               <input
                                 type="password"
                                 value={confirmPassword}
                                 onChange={(e) => setConfirmPassword(e.target.value)}
-                                className="w-full px-3 py-2 bg-white dark:bg-[#0f1629] border border-[#E8E8F5] dark:border-[#3a3a5a] rounded-lg focus:outline-none focus:border-[#22AEAF] text-[#2B2B6F] dark:text-white text-sm"
+                                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-[#0a66c2] text-slate-900 dark:text-white text-sm"
                                 placeholder="Confirm your password"
                                 required
                                 minLength={8}
@@ -2208,7 +2154,7 @@ export default function SettingsPage() {
                               <button
                                 type="submit"
                                 disabled={settingPassword}
-                                className="flex-1 px-4 py-2 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="flex-1 px-4 py-2 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-all font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                               >
                                 {settingPassword ? 'Setting Password...' : 'Set Password'}
                               </button>
@@ -2234,12 +2180,12 @@ export default function SettingsPage() {
                 </div>
 
                 {/* LinkedIn OAuth */}
-                <div className="p-6 border-2 border-[#E8E8F5] dark:border-[#3a3a5a] rounded-lg hover:border-[#22AEAF]/30 transition-all">
+                <div className="p-6 border border-slate-200 dark:border-slate-800 rounded-lg hover:border-[#0a66c2]/30 transition-all">
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-3 mb-2">
-                        <Linkedin className="text-[#0077B5]" size={20} />
-                        <h4 className="font-semibold text-[#2B2B6F] dark:text-white">
+                        <Linkedin className="text-[#0a66c2]" size={20} />
+                        <h4 className="font-semibold text-slate-900 dark:text-white">
                           Continue with LinkedIn
                         </h4>
                         {linkedInAccounts.length > 0 ? (
@@ -2252,38 +2198,38 @@ export default function SettingsPage() {
                           </span>
                         )}
                       </div>
-                      <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-3">
+                      <p className="text-sm text-slate-500 dark:text-slate-400 mb-3">
                         Sign in with your LinkedIn account for seamless integration and posting capabilities.
                       </p>
                       {linkedInAccounts.length > 0 ? (
                         <div className="flex items-center gap-2 text-sm">
                           <CheckCircle className="text-green-500" size={16} />
-                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                          <span className="text-slate-500 dark:text-slate-400">
                             {linkedInAccounts.length} LinkedIn account(s) connected
                           </span>
                         </div>
                       ) : (
                         <div className="flex items-center gap-2 text-sm">
                           <AlertCircle className="text-orange-500" size={16} />
-                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                          <span className="text-slate-500 dark:text-slate-400">
                             Connect LinkedIn to post directly from HookedIn
                           </span>
                         </div>
                       )}
                     </div>
                   </div>
-                  <div className="mt-4 pt-4 border-t border-[#E8E8F5] dark:border-[#3a3a5a]">
+                  <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
                     {linkedInAccounts.length > 0 ? (
                       <button
                         onClick={() => setActiveTab('accounts')}
-                        className="text-sm text-[#22AEAF] hover:text-[#1d9899] font-medium"
+                        className="text-sm text-[#0a66c2] hover:text-[#004182] font-medium"
                       >
                         Manage LinkedIn Accounts →
                       </button>
                     ) : (
                       <a
                         href="/api/auth/linkedin"
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-[#0077B5] text-white rounded-lg hover:bg-[#006399] transition-all font-medium text-sm"
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-[#0a66c2] text-white rounded-lg hover:bg-[#004182] transition-all font-medium text-sm"
                       >
                         <Linkedin size={18} />
                         <span>Connect LinkedIn Account</span>
@@ -2293,14 +2239,14 @@ export default function SettingsPage() {
                 </div>
 
                 {/* GitHub OAuth */}
-                <div className="p-6 border-2 border-[#E8E8F5] dark:border-[#3a3a5a] rounded-lg hover:border-[#22AEAF]/30 transition-all">
+                <div className="p-6 border border-slate-200 dark:border-slate-800 rounded-lg hover:border-[#0a66c2]/30 transition-all">
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-3 mb-2">
                         <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                           <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
                         </svg>
-                        <h4 className="font-semibold text-[#2B2B6F] dark:text-white">
+                        <h4 className="font-semibold text-slate-900 dark:text-white">
                           Continue with GitHub
                         </h4>
                         {githubConnected ? (
@@ -2313,41 +2259,37 @@ export default function SettingsPage() {
                           </span>
                         )}
                       </div>
-                      <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-3">
+                      <p className="text-sm text-slate-500 dark:text-slate-400 mb-3">
                         Sign in with your GitHub account for quick access. Perfect for developers.
                       </p>
                       {githubConnected ? (
                         <div className="flex items-center gap-2 text-sm">
                           <CheckCircle className="text-green-500" size={16} />
-                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                          <span className="text-slate-500 dark:text-slate-400">
                             GitHub account connected
                           </span>
                         </div>
                       ) : (
                         <div className="flex items-center gap-2 text-sm">
                           <AlertCircle className="text-orange-500" size={16} />
-                          <span className="text-[#74739E] dark:text-[#9493b8]">
+                          <span className="text-slate-500 dark:text-slate-400">
                             Connect GitHub for alternative login method
                           </span>
                         </div>
                       )}
                     </div>
                   </div>
-                  <div className="mt-4 pt-4 border-t border-[#E8E8F5] dark:border-[#3a3a5a]">
+                  <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
                     {githubConnected ? (
                       <div className="flex items-center gap-3">
                         <button
-                          onClick={() => {
-                            if (confirm('Are you sure you want to disconnect your GitHub account? You can still use email/password to login.')) {
-                              setMessage({ type: 'error', text: 'GitHub disconnect feature coming soon' });
-                            }
-                          }}
-                          className="text-sm text-red-500 hover:text-red-600 font-medium"
+                          onClick={handleDisconnectGithub}
+                          className="text-sm text-red-600 hover:text-red-700 dark:text-red-400 font-medium"
                         >
                           Disconnect GitHub
                         </button>
-                        <span className="text-xs text-[#74739E] dark:text-[#9493b8]">
-                          • Email/password login will still work
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          {hasPassword ? 'You can still sign in with your email and password.' : 'Set a password first so you can still sign in.'}
                         </span>
                       </div>
                     ) : (
@@ -2367,7 +2309,7 @@ export default function SettingsPage() {
             </div>
 
             {/* Security Recommendations */}
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 rounded-xl p-6 border border-blue-200 dark:border-blue-800">
+            <div className="bg-blue-50 dark:bg-blue-950/20 rounded-xl p-6 border border-blue-200 dark:border-blue-800">
               <h4 className="text-lg font-bold text-blue-900 dark:text-blue-200 mb-4 flex items-center gap-2">
                 <Shield className="text-blue-600 dark:text-blue-400" size={20} />
                 Security Best Practices

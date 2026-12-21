@@ -1,429 +1,275 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import AuthShell from '@/components/AuthShell';
+import { Notice, Field, buttonClass, inputClass, cx } from '@/components/ui/primitives';
 
 const NICHES = ['Tech', 'Career', 'Marketing', 'Sales', 'Leadership', 'Entrepreneurship', 'Finance', 'Other'];
-const TONES = ['professional', 'conversational', 'bold', 'storytelling'];
+const TONES = [
+  { id: 'professional', label: 'Professional', desc: 'Clear and polished' },
+  { id: 'conversational', label: 'Conversational', desc: 'Like talking to a colleague' },
+  { id: 'bold', label: 'Direct', desc: 'Short sentences, strong opinions' },
+  { id: 'storytelling', label: 'Narrative', desc: 'Starts from a story' },
+];
+const STEP_TITLES = ['What do you write about?', 'How should posts sound?', 'Bring your own Gemini key'];
+
+async function cacheProfile(token: string) {
+  const res = await fetch('/api/user/profile', { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) return;
+  const data = await res.json();
+  localStorage.setItem(
+    'user',
+    JSON.stringify({
+      id: data.id,
+      email: data.email,
+      name: data.name,
+      role: data.role,
+      avatar: data.avatar,
+      subscriptionTier: data.subscriptionTier,
+      subscriptionStatus: data.subscriptionStatus,
+      creditsRemaining: data.creditsRemaining,
+      creditsTotal: data.creditsTotal,
+      creditsResetDate: data.creditsResetDate,
+      isPaid: data.isPaid,
+      hasLinkedInAuth: data.hasLinkedInAuth,
+      emailVerified: data.emailVerified,
+      onboardingCompleted: data.onboardingCompleted,
+    })
+  );
+}
 
 function OnboardingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [step, setStep] = useState(1);
+  const [ready, setReady] = useState(false);
+  const [step, setStep] = useState(0);
   const [niche, setNiche] = useState('');
   const [tone, setTone] = useState('');
+  const [timezone, setTimezone] = useState('UTC');
   const [apiKey, setApiKey] = useState('');
-  const [timezone, setTimezone] = useState('');
-  const [country, setCountry] = useState('');
-  const [testing, setTesting] = useState(false);
+  const [keyStatus, setKeyStatus] = useState<'idle' | 'testing' | 'valid' | 'invalid'>('idle');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+
+  const timezones = useMemo(() => {
+    try {
+      return (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
+    } catch {
+      return [];
+    }
+  }, []);
 
   useEffect(() => {
-    // Handle OAuth callback with token in URL (from LinkedIn/GitHub signup)
     const urlToken = searchParams.get('token');
-    
     if (urlToken) {
-      console.log('[Onboarding] OAuth callback detected, storing token...');
       localStorage.setItem('token', urlToken);
-      // Fetch user profile data
-      fetchUserProfile(urlToken);
-      // Clean URL by replacing state without reloading
+      cacheProfile(urlToken).catch(() => {});
       router.replace('/onboarding');
-      setIsLoading(false);
-      return;
-    }
-
-    // Check authentication
-    const token = localStorage.getItem('token');
-    if (!token) {
+    } else if (!localStorage.getItem('token')) {
       router.push('/login');
       return;
     }
-    
-    // Auto-detect timezone and country
     try {
-      const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      setTimezone(detectedTimezone);
-      
-      // Try to get country from timezone (basic mapping)
-      const timezoneToCountry: Record<string, string> = {
-        'America/New_York': 'United States',
-        'America/Chicago': 'United States',
-        'America/Denver': 'United States',
-        'America/Los_Angeles': 'United States',
-        'Europe/London': 'United Kingdom',
-        'Europe/Paris': 'France',
-        'Europe/Berlin': 'Germany',
-        'Asia/Dubai': 'United Arab Emirates',
-        'Asia/Karachi': 'Pakistan',
-        'Asia/Kolkata': 'India',
-        'Asia/Dhaka': 'Bangladesh',
-        'Asia/Bangkok': 'Thailand',
-        'Asia/Shanghai': 'China',
-        'Asia/Tokyo': 'Japan',
-        'Australia/Sydney': 'Australia',
-      };
-      
-      const detectedCountry = timezoneToCountry[detectedTimezone] || '';
-      setCountry(detectedCountry);
-    } catch (error) {
-      console.error('Failed to detect timezone:', error);
-      setTimezone('UTC');
+      setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    } catch {
+      // Keep UTC
     }
-    
-    setIsLoading(false);
+    setReady(true);
   }, [router, searchParams]);
 
-  const fetchUserProfile = async (token: string) => {
-    try {
-      const res = await fetch('/api/user/profile', {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        // Store in localStorage
-        localStorage.setItem('user', JSON.stringify({
-          id: data.id,
-          email: data.email,
-          name: data.name,
-          role: data.role,
-          avatar: data.avatar,
-          subscriptionTier: data.subscriptionTier,
-          subscriptionStatus: data.subscriptionStatus,
-          creditsRemaining: data.creditsRemaining,
-          creditsTotal: data.creditsTotal,
-          creditsResetDate: data.creditsResetDate,
-          isPaid: data.isPaid,
-          hasLinkedInAuth: data.hasLinkedInAuth,
-          emailVerified: data.emailVerified,
-          onboardingCompleted: data.onboardingCompleted,
-        }));
-      }
-    } catch (error) {
-      console.error('Failed to fetch user profile:', error);
-    }
-  };
-
-  const handleTestKey = async () => {
-    setTesting(true);
-    setError('');
-
+  const testKey = async () => {
+    setKeyStatus('testing');
     try {
       const res = await fetch('/api/user/api-key/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey }),
+        body: JSON.stringify({ apiKey: apiKey.trim() }),
       });
-
-      const data = await res.json();
-
-      if (!data.valid) {
-        setError('Invalid API key. Please check and try again.');
-      }
+      const data = await res.json().catch(() => ({}));
+      setKeyStatus(data.valid ? 'valid' : 'invalid');
     } catch {
-      setError('Failed to test API key');
-    } finally {
-      setTesting(false);
+      setKeyStatus('invalid');
     }
   };
 
-  const handleComplete = async () => {
+  const finish = async (withKey: boolean) => {
     const token = localStorage.getItem('token');
     if (!token) return;
-
-    setLoading(true);
+    setSaving(true);
     setError('');
-
     try {
       const res = await fetch('/api/user/profile', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ 
-          niche, 
-          defaultTone: tone, 
-          timezone, 
-          country,
-          onboardingCompleted: true 
-        }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ niche, defaultTone: tone, timezone, onboardingCompleted: true }),
       });
+      if (!res.ok) throw new Error('Could not save your settings.');
 
-      if (!res.ok) {
-        throw new Error('Failed to save profile');
+      if (withKey && apiKey.trim()) {
+        const keyRes = await fetch('/api/user/api-key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ apiKey: apiKey.trim() }),
+        });
+        if (!keyRes.ok) throw new Error('Your settings were saved, but the API key was not. Add it later in Settings.');
       }
-
-      await fetch('/api/user/api-key', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ apiKey }),
-      });
-
-      router.push('/dashboard');
-    } catch {
-      setError('Failed to save settings');
-      setLoading(false);
+      await cacheProfile(token).catch(() => {});
+      router.push('/generate');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save your settings.');
+      setSaving(false);
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4">
-        <div className="text-center">
-          <div className="loader mx-auto mb-4"></div>
-          <p className="text-[#74739E] dark:text-[#9493b8]">Loading...</p>
-        </div>
-      </div>
+  if (!ready) return <AuthShell title="Setting up…">{null}</AuthShell>;
+
+  const chip = (active: boolean) =>
+    cx(
+      'h-10 px-4 rounded-full border text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2]',
+      active
+        ? 'bg-[#0a66c2] border-[#0a66c2] text-white'
+        : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#0a66c2] hover:text-[#0a66c2]'
     );
-  }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4">
-      <div className="w-full max-w-2xl">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold mb-2 text-[#2B2B6F] dark:text-white">Let&apos;s set up your account</h1>
-          <p className="text-[#74739E] dark:text-[#9493b8]">Step {step} of 4</p>
-        </div>
-
-        {/* Progress Bar */}
-        <div className="flex items-center justify-center mb-8">
-          <div className="flex items-center space-x-2">
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step > 1 ? 'bg-green-500' : 'bg-[#22AEAF]'}`}>
-              {step > 1 ? (
-                <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              ) : (
-                <span className="text-white text-sm font-bold">1</span>
-              )}
-            </div>
-            <div className={`w-12 h-1 ${step > 1 ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}></div>
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step > 2 ? 'bg-green-500' : step === 2 ? 'bg-[#22AEAF]' : 'bg-gray-200 dark:bg-gray-700'}`}>
-              {step > 2 ? (
-                <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              ) : (
-                <span className={`text-sm font-bold ${step === 2 ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`}>2</span>
-              )}
-            </div>
-            <div className={`w-12 h-1 ${step > 2 ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}></div>
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step > 3 ? 'bg-green-500' : step === 3 ? 'bg-[#22AEAF]' : 'bg-gray-200 dark:bg-gray-700'}`}>
-              {step > 3 ? (
-                <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              ) : (
-                <span className={`text-sm font-bold ${step === 3 ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`}>3</span>
-              )}
-            </div>
-            <div className={`w-12 h-1 ${step > 3 ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}></div>
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step === 4 ? 'bg-[#22AEAF]' : 'bg-gray-200 dark:bg-gray-700'}`}>
-              <span className={`text-sm font-bold ${step === 4 ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`}>4</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
-          {step === 1 && (
-            <div>
-              <h2 className="text-xl font-semibold mb-4 text-[#2B2B6F] dark:text-white">Select your LinkedIn niche</h2>
-              <div className="grid grid-cols-2 gap-3 mb-6">
-                {NICHES.map((n) => (
-                  <button
-                    key={n}
-                    onClick={() => setNiche(n)}
-                    className={`p-4 border rounded-lg text-left transition-all ${
-                      niche === n
-                        ? 'border-[#22AEAF] bg-[#22AEAF]/10 text-[#2B2B6F] dark:text-white shadow-md'
-                        : 'border-[#74739E]/30 hover:border-[#22AEAF]/50 text-[#2B2B6F] dark:text-white'
-                    }`}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-              <button
-                onClick={() => setStep(2)}
-                disabled={!niche}
-                className="w-full py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg"
-              >
-                Continue
-              </button>
-            </div>
-          )}
-
-          {step === 2 && (
-            <div>
-              <h2 className="text-xl font-semibold mb-4 text-[#2B2B6F] dark:text-white">Confirm your location</h2>
-              <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-4">
-                This helps us schedule posts at the right time in your local timezone.
-              </p>
-              
-              <div className="space-y-4 mb-6">
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">
-                    Timezone
-                  </label>
-                  <input
-                    type="text"
-                    value={timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                    placeholder="e.g., Asia/Karachi"
-                    className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] focus:border-transparent transition-all"
-                  />
-                  <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
-                    Detected: {timezone || 'UTC'}
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">
-                    Country (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                    placeholder="e.g., Pakistan"
-                    className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] focus:border-transparent transition-all"
-                  />
-                </div>
-              </div>
-              
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setStep(1)}
-                  className="flex-1 py-3 border border-[#74739E]/30 rounded-lg font-medium hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white transition-all"
-                >
-                  Back
-                </button>
-                <button
-                  onClick={() => setStep(3)}
-                  disabled={!timezone}
-                  className="flex-1 py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg"
-                >
-                  Continue
-                </button>
-              </div>
-            </div>
-          )}
-
-          {step === 3 && (
-            <div>
-              <h2 className="text-xl font-semibold mb-4 text-[#2B2B6F] dark:text-white">Choose your default tone</h2>
-              <div className="space-y-3 mb-6">
-                {TONES.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setTone(t)}
-                    className={`w-full p-4 border rounded-lg text-left transition-all ${
-                      tone === t
-                        ? 'border-[#22AEAF] bg-[#22AEAF]/10 shadow-md'
-                        : 'border-[#74739E]/30 hover:border-[#22AEAF]/50'
-                    }`}
-                  >
-                    <div className="font-medium capitalize text-[#2B2B6F] dark:text-white">{t}</div>
-                  </button>
-                ))}
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setStep(2)}
-                  className="flex-1 py-3 border border-[#74739E]/30 rounded-lg font-medium hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white transition-all"
-                >
-                  Back
-                </button>
-                <button
-                  onClick={() => setStep(4)}
-                  disabled={!tone}
-                  className="flex-1 py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg"
-                >
-                  Continue
-                </button>
-              </div>
-            </div>
-          )}
-
-          {step === 4 && (
-            <div>
-              <h2 className="text-xl font-semibold mb-2 text-[#2B2B6F] dark:text-white">Add your Gemini API key</h2>
-              <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-4">
-                Your API key is encrypted and never shared. Get one at{' '}
-                <a href="https://makersuite.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="text-[#22AEAF] hover:text-[#1d9899] underline transition-colors">
-                  Google AI Studio
-                </a>
-              </p>
-
-              {error && (
-                <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-lg text-sm border border-red-200 dark:border-red-800">
-                  {error}
-                </div>
-              )}
-
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="AIza..."
-                className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] focus:border-transparent transition-all mb-3"
-              />
-
-              <button
-                onClick={handleTestKey}
-                disabled={!apiKey || testing}
-                className="w-full py-2 mb-4 border border-[#74739E]/30 rounded-lg font-medium hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] disabled:opacity-50 disabled:cursor-not-allowed text-[#2B2B6F] dark:text-white transition-all"
-              >
-                {testing ? 'Testing...' : 'Test Key'}
-              </button>
-
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setStep(3)}
-                  className="flex-1 py-3 border border-[#74739E]/30 rounded-lg font-medium hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white transition-all"
-                >
-                  Back
-                </button>
-                <button
-                  onClick={handleComplete}
-                  disabled={!apiKey || loading}
-                  className="flex-1 py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2"
-                >
-                  {loading ? (
-                    <>
-                      <div className="loader border-white/30 border-t-white" style={{ width: '16px', height: '16px' }}></div>
-                      <span>Saving...</span>
-                    </>
-                  ) : (
-                    'Complete Setup'
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+    <AuthShell title={STEP_TITLES[step]} subtitle={`Step ${step + 1} of 3`}>
+      <div className="mb-6 flex gap-1.5" aria-hidden>
+        {STEP_TITLES.map((_, i) => (
+          <span key={i} className={cx('h-1 flex-1 rounded-full', i <= step ? 'bg-[#0a66c2]' : 'bg-slate-200 dark:bg-slate-800')} />
+        ))}
       </div>
-    </div>
+
+      {error && (
+        <div className="mb-4">
+          <Notice tone="error">{error}</Notice>
+        </div>
+      )}
+
+      {step === 0 && (
+        <>
+          <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">We use this to suggest topics and pick examples.</p>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Niche">
+            {NICHES.map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={niche === n} onClick={() => setNiche(n)} className={chip(niche === n)}>
+                {n}
+              </button>
+            ))}
+          </div>
+          <button onClick={() => setStep(1)} disabled={!niche} className={cx(buttonClass('primary'), 'mt-8 w-full h-11')}>
+            Continue
+          </button>
+        </>
+      )}
+
+      {step === 1 && (
+        <>
+          <div className="space-y-2" role="radiogroup" aria-label="Default tone">
+            {TONES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="radio"
+                aria-checked={tone === t.id}
+                onClick={() => setTone(t.id)}
+                className={cx(
+                  'w-full text-left p-3 rounded-lg border transition-colors',
+                  tone === t.id ? 'border-[#0a66c2] bg-blue-50 dark:bg-blue-950/40' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                )}
+              >
+                <div className="text-sm font-medium text-slate-900 dark:text-white">{t.label}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">{t.desc}</div>
+              </button>
+            ))}
+          </div>
+          <div className="mt-6">
+            <Field label="Your time zone" htmlFor="ob-timezone" hint="Used to schedule posts at your local time.">
+              {timezones.length ? (
+                <select id="ob-timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)} className={cx(inputClass, 'h-11')}>
+                  {!timezones.includes(timezone) && <option value={timezone}>{timezone}</option>}
+                  {timezones.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {tz.replace(/_/g, ' ')}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input id="ob-timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)} className={cx(inputClass, 'h-11')} />
+              )}
+            </Field>
+          </div>
+          <div className="mt-8 flex gap-2">
+            <button onClick={() => setStep(0)} className={cx(buttonClass('secondary'), 'h-11 flex-1')}>
+              Back
+            </button>
+            <button onClick={() => setStep(2)} disabled={!tone || !timezone} className={cx(buttonClass('primary'), 'h-11 flex-1')}>
+              Continue
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === 2 && (
+        <>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Optional. You already have 10 free AI posts. Add your own key only if you plan to use the BYOK plan, which has no credit limits.
+          </p>
+          <div className="mt-4">
+            <Field
+              label="Gemini API key"
+              htmlFor="ob-key"
+              hint={
+                <>
+                  Create one in{' '}
+                  <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="text-[#0a66c2] underline">
+                    Google AI Studio
+                  </a>
+                  . It is stored encrypted.
+                </>
+              }
+            >
+              <div className="flex gap-2">
+                <input
+                  id="ob-key"
+                  type="password"
+                  autoComplete="off"
+                  value={apiKey}
+                  onChange={(e) => {
+                    setApiKey(e.target.value);
+                    setKeyStatus('idle');
+                  }}
+                  placeholder="AIza…"
+                  className={cx(inputClass, 'h-11 font-mono')}
+                />
+                <button onClick={testKey} disabled={!apiKey.trim() || keyStatus === 'testing'} className={cx(buttonClass('secondary'), 'h-11')}>
+                  {keyStatus === 'testing' ? 'Testing…' : 'Test'}
+                </button>
+              </div>
+            </Field>
+            {keyStatus === 'valid' && <p className="mt-1.5 text-xs text-emerald-700 dark:text-emerald-400">Key works.</p>}
+            {keyStatus === 'invalid' && <p className="mt-1.5 text-xs text-red-700 dark:text-red-400">That key did not work. Check it and try again.</p>}
+          </div>
+          <div className="mt-8 flex gap-2">
+            <button onClick={() => setStep(1)} disabled={saving} className={cx(buttonClass('secondary'), 'h-11 flex-1')}>
+              Back
+            </button>
+            <button
+              onClick={() => finish(true)}
+              disabled={saving || (!!apiKey.trim() && keyStatus === 'invalid')}
+              className={cx(buttonClass('primary'), 'h-11 flex-1')}
+            >
+              {saving ? 'Saving…' : apiKey.trim() ? 'Save and finish' : 'Skip and finish'}
+            </button>
+          </div>
+        </>
+      )}
+    </AuthShell>
   );
 }
 
 export default function OnboardingPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4">
-        <div className="text-center">
-          <div className="loader mx-auto mb-4"></div>
-          <p className="text-[#74739E] dark:text-[#9493b8]">Loading...</p>
-        </div>
-      </div>
-    }>
+    <Suspense fallback={<AuthShell title="Setting up…">{null}</AuthShell>}>
       <OnboardingContent />
     </Suspense>
   );

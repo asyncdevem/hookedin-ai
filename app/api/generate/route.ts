@@ -8,14 +8,14 @@ import { formatForLinkedIn } from '@/lib/formatting-engine';
 import { logActivity } from '@/lib/admin-auth';
 import { isPaidUser } from '@/lib/subscription';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
-import { checkCredits, deductCredits, getGenerationCost } from '@/lib/credits';
+import { getGenerationCost } from '@/lib/credits';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
 
 
 const generateSchema = z.object({
-  topic: z.string().min(1),
+  topic: z.string().trim().min(1).max(2000),
   postType: z.enum(['educational', 'story', 'opinion', 'hook-based']),
   tone: z.enum(['professional', 'conversational', 'bold', 'storytelling']),
   length: z.enum(['short', 'medium', 'long']),
@@ -78,57 +78,76 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Check if user has paid subscription
-    const hasPaidSubscription = isPaidUser(
-      user.subscription_tier,
-      user.subscription_status,
-      user.subscription_ends_at
-    );
+    const isByok = user.subscription_tier === 'byok';
+    const isFree = user.subscription_tier === 'free';
 
-    if (!hasPaidSubscription) {
+    // Paid plans must be active. Free accounts generate with their trial credits.
+    if (!isFree && !isPaidUser(user.subscription_tier, user.subscription_status, user.subscription_ends_at)) {
       return NextResponse.json(
-        { 
-          error: 'This feature requires a Pro subscription',
-          upgradeUrl: '/upgrade',
-          feature: 'generate'
-        },
-        { status: 403 }
-      );
-    }
-
-    // Check and deduct credits
-    const operation = params.length === 'long' ? 'longPost' : 'basicPost';
-    const creditCheck = await checkCredits(userId, operation);
-    
-    if (!creditCheck.allowed) {
-      return NextResponse.json(
-        { 
-          error: creditCheck.error,
+        {
+          error: 'Your plan has expired. Renew it to keep generating posts.',
           upgradeUrl: '/upgrade',
           feature: 'generate',
-          creditsNeeded: creditCheck.creditsNeeded,
-          creditsRemaining: creditCheck.creditsRemaining,
+          code: 'plan_expired',
         },
         { status: 403 }
       );
     }
 
-    if (!user.api_keys || user.api_keys.length === 0) {
+    // BYOK generates with the customer's own Gemini key; credit plans may use
+    // their own key if they added one, otherwise the platform key.
+    const ownKey = user.api_keys?.[0]?.encrypted_key;
+    if (isByok && !ownKey) {
       return NextResponse.json(
-        { error: 'No API key configured. Please add your Gemini API key in Settings.' },
+        { error: 'Add your Gemini API key in Settings to generate on the BYOK plan.', code: 'api_key_required' },
         { status: 400 }
       );
     }
 
-    let apiKey: string;
-    try {
-      apiKey = decrypt(user.api_keys[0].encrypted_key);
-    } catch (decryptError) {
-      console.error('Decryption error:', decryptError);
+    let apiKey: string | undefined;
+    if (ownKey) {
+      try {
+        apiKey = decrypt(ownKey);
+      } catch (decryptError) {
+        console.error('Decryption error:', decryptError);
+        return NextResponse.json(
+          { error: 'Your saved API key could not be read. Re-add it in Settings.', code: 'api_key_invalid' },
+          { status: 400 }
+        );
+      }
+    } else {
+      apiKey = process.env.GEMINI_API_KEY;
+    }
+    if (!apiKey) {
+      console.error('[generate] GEMINI_API_KEY is not configured');
       return NextResponse.json(
-        { error: 'Failed to decrypt API key. Please re-add your API key in Settings.' },
-        { status: 500 }
+        { error: 'Post generation is temporarily unavailable. Please try again later.' },
+        { status: 503 }
       );
+    }
+
+    // Reserve credits up front with a conditional update so parallel requests
+    // cannot overspend; refunded below if generation fails. BYOK is free.
+    const operation = params.length === 'long' ? 'longPost' : 'basicPost';
+    const cost = isByok ? 0 : getGenerationCost(params.length);
+    if (cost > 0) {
+      const reserved = await prisma.users.updateMany({
+        where: { id: userId, credits_remaining: { gte: cost } },
+        data: { credits_remaining: { decrement: cost } },
+      });
+      if (reserved.count === 0) {
+        return NextResponse.json(
+          {
+            error: `This post needs ${cost} credit${cost === 1 ? '' : 's'} and you have ${user.credits_remaining ?? 0}.`,
+            upgradeUrl: '/upgrade',
+            feature: 'generate',
+            code: 'insufficient_credits',
+            creditsNeeded: cost,
+            creditsRemaining: user.credits_remaining ?? 0,
+          },
+          { status: 403 }
+        );
+      }
     }
 
     const generationParams: GenerationParams = {
@@ -145,42 +164,69 @@ export async function POST(req: NextRequest) {
       },
     };
 
-    const rawContent = await generatePost(apiKey, generationParams);
+    let rawContent: string;
+    try {
+      rawContent = await generatePost(apiKey, generationParams);
+    } catch (generationError) {
+      if (cost > 0) {
+        await prisma.users.update({
+          where: { id: userId },
+          data: { credits_remaining: { increment: cost } },
+        });
+      }
+      console.error('[generate] Generation failed, credits refunded:', generationError);
+      return NextResponse.json(
+        { error: 'The AI could not write this post. No credits were used. Please try again.' },
+        { status: 502 }
+      );
+    }
     const formattedContent = formatForLinkedIn(rawContent);
 
-    // Deduct credits after successful generation
-    const deductResult = await deductCredits(userId, operation, {
-      topic: params.topic,
-      postType: params.postType,
-      length: params.length,
+    const after = await prisma.users.findUnique({
+      where: { id: userId },
+      select: { credits_remaining: true },
     });
+    const creditsRemaining = after?.credits_remaining ?? 0;
 
-    if (!deductResult.success) {
-      // Log the error but don't fail the request - user already got their content
-      console.error('Failed to deduct credits:', deductResult.error);
+    // Same record lib/credits.ts writes, so the admin credit history stays complete.
+    if (cost > 0) {
+      await prisma.activity_logs.create({
+        data: {
+          id: crypto.randomUUID(),
+          user_id: userId,
+          action: 'credit_deducted',
+          metadata: JSON.stringify({
+            operation,
+            creditsDeducted: cost,
+            creditsRemaining,
+            topic: params.topic,
+            postType: params.postType,
+            length: params.length,
+          }),
+        },
+      });
     }
 
-    await logActivity(userId, 'generate_post', { 
-      topic: params.topic, 
+    await logActivity(userId, 'generate_post', {
+      topic: params.topic,
       postType: params.postType,
-      creditsUsed: getGenerationCost(params.length),
-      creditsRemaining: deductResult.creditsRemaining,
+      operation,
+      creditsUsed: cost,
+      creditsRemaining,
     }, req);
 
     return NextResponse.json({
       rawContent,
       formattedContent,
-      creditsUsed: getGenerationCost(params.length),
-      creditsRemaining: deductResult.creditsRemaining,
+      creditsUsed: cost,
+      creditsRemaining,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: error.issues }, { status: 400 });
+      return NextResponse.json({ error: 'Check the topic and options and try again.' }, { status: 400 });
     }
-    if (error instanceof Error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-    return NextResponse.json({ error: 'Generation failed' }, { status: 500 });
+    console.error('[generate] Unexpected error:', error);
+    return NextResponse.json({ error: 'Generation failed. Please try again.' }, { status: 500 });
   }
 }
 

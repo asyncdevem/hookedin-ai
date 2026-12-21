@@ -7,32 +7,32 @@ export default function AboutPage() {
     <>
       <Header />
       
-      <div className="min-h-screen bg-white dark:bg-[#1a1a2e]">
+      <div className="min-h-screen bg-white dark:bg-[#0b0f17]">
         <section className="pt-32 pb-20 px-6">
           <div className="max-w-7xl mx-auto">
             <div className="text-center mb-16">
-              <div className="inline-flex items-center justify-center w-16 h-16 bg-[#22AEAF]/10 rounded-full mb-6">
-                <Heart className="w-8 h-8 text-[#22AEAF]" />
+              <div className="inline-flex items-center justify-center w-16 h-16 bg-[#0a66c2]/10 rounded-full mb-6">
+                <Heart className="w-8 h-8 text-[#0a66c2]" />
               </div>
-              <h1 className="text-4xl md:text-5xl font-bold text-[#2B2B6F] dark:text-white mb-4">
+              <h1 className="text-4xl md:text-5xl font-bold text-[#0f172a] dark:text-white mb-4">
                 About HookedIn
               </h1>
-              <p className="text-xl text-[#74739E] dark:text-[#9493b8] max-w-3xl mx-auto">
+              <p className="text-xl text-[#64748b] dark:text-[#94a3b8] max-w-3xl mx-auto">
                 Empowering professionals to create engaging LinkedIn content with AI-powered tools
               </p>
             </div>
 
             {/* Mission Section */}
             <div className="max-w-4xl mx-auto mb-20">
-              <div className="bg-[#F8F9FA] dark:bg-[#252540] rounded-2xl p-8 md:p-12 border border-[#74739E]/20">
+              <div className="bg-[#ffffff] dark:bg-[#161f30] rounded-2xl p-8 md:p-12 border border-[#64748b]/20">
                 <div className="flex items-center gap-3 mb-6">
-                  <Target className="w-8 h-8 text-[#22AEAF]" />
-                  <h2 className="text-3xl font-bold text-[#2B2B6F] dark:text-white">Our Mission</h2>
+                  <Target className="w-8 h-8 text-[#0a66c2]" />
+                  <h2 className="text-3xl font-bold text-[#0f172a] dark:text-white">Our Mission</h2>
                 </div>
-                <p className="text-lg text-[#74739E] dark:text-[#9493b8] leading-relaxed mb-4">
+                <p className="text-lg text-[#64748b] dark:text-[#94a3b8] leading-relaxed mb-4">
                   At HookedIn, we believe that everyone has valuable insights to share on LinkedIn. Our mission is to remove the barriers that prevent professionals from consistently creating engaging content.
                 </p>
-                <p className="text-lg text-[#74739E] dark:text-[#9493b8] leading-relaxed">
+                <p className="text-lg text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
                   We combine the power of AI with proven LinkedIn formatting strategies to help you write posts that stop the scroll and drive meaningful engagement.
                 </p>
               </div>
@@ -40,42 +40,42 @@ export default function AboutPage() {
 
             {/* Values Section */}
             <div className="mb-20">
-              <h2 className="text-3xl font-bold text-[#2B2B6F] dark:text-white text-center mb-12">
+              <h2 className="text-3xl font-bold text-[#0f172a] dark:text-white text-center mb-12">
                 Our Values
               </h2>
               <div className="grid md:grid-cols-3 gap-8">
-                <div className="bg-[#F8F9FA] dark:bg-[#252540] rounded-2xl p-8 border border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all">
-                  <div className="w-14 h-14 bg-gradient-to-br from-[#2B2B6F] to-[#22AEAF] rounded-xl flex items-center justify-center mb-6">
-                    <Users className="w-7 h-7 text-white" />
+                <div className="bg-[#ffffff] dark:bg-[#161f30] rounded-2xl p-8 border border-[#64748b]/20 hover:border-[#0a66c2]/50 transition-all">
+                  <div className="w-14 h-14 bg-blue-50 dark:bg-blue-950/40 rounded-xl flex items-center justify-center mb-6">
+                    <Users className="w-7 h-7 text-[#0a66c2]" />
                   </div>
-                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white mb-3">
+                  <h3 className="text-xl font-bold text-[#0f172a] dark:text-white mb-3">
                     User-Centric
                   </h3>
-                  <p className="text-[#74739E] dark:text-[#9493b8] leading-relaxed">
+                  <p className="text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
                     Your success is our success. We build features based on real user needs and continuously improve based on feedback.
                   </p>
                 </div>
 
-                <div className="bg-[#F8F9FA] dark:bg-[#252540] rounded-2xl p-8 border border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all">
-                  <div className="w-14 h-14 bg-gradient-to-br from-[#2B2B6F] to-[#22AEAF] rounded-xl flex items-center justify-center mb-6">
-                    <Zap className="w-7 h-7 text-white" />
+                <div className="bg-[#ffffff] dark:bg-[#161f30] rounded-2xl p-8 border border-[#64748b]/20 hover:border-[#0a66c2]/50 transition-all">
+                  <div className="w-14 h-14 bg-blue-50 dark:bg-blue-950/40 rounded-xl flex items-center justify-center mb-6">
+                    <Zap className="w-7 h-7 text-[#0a66c2]" />
                   </div>
-                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white mb-3">
+                  <h3 className="text-xl font-bold text-[#0f172a] dark:text-white mb-3">
                     Simplicity
                   </h3>
-                  <p className="text-[#74739E] dark:text-[#9493b8] leading-relaxed">
-                    Creating great content shouldn't be complicated. We focus on intuitive design and streamlined workflows.
+                  <p className="text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
+                    Creating great content shouldn’t be complicated. We focus on intuitive design and streamlined workflows.
                   </p>
                 </div>
 
-                <div className="bg-[#F8F9FA] dark:bg-[#252540] rounded-2xl p-8 border border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all">
-                  <div className="w-14 h-14 bg-gradient-to-br from-[#2B2B6F] to-[#22AEAF] rounded-xl flex items-center justify-center mb-6">
-                    <Lightbulb className="w-7 h-7 text-white" />
+                <div className="bg-[#ffffff] dark:bg-[#161f30] rounded-2xl p-8 border border-[#64748b]/20 hover:border-[#0a66c2]/50 transition-all">
+                  <div className="w-14 h-14 bg-blue-50 dark:bg-blue-950/40 rounded-xl flex items-center justify-center mb-6">
+                    <Lightbulb className="w-7 h-7 text-[#0a66c2]" />
                   </div>
-                  <h3 className="text-xl font-bold text-[#2B2B6F] dark:text-white mb-3">
+                  <h3 className="text-xl font-bold text-[#0f172a] dark:text-white mb-3">
                     Innovation
                   </h3>
-                  <p className="text-[#74739E] dark:text-[#9493b8] leading-relaxed">
+                  <p className="text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
                     We leverage cutting-edge AI technology while maintaining the human touch that makes content authentic.
                   </p>
                 </div>
@@ -84,10 +84,10 @@ export default function AboutPage() {
 
             {/* Story Section */}
             <div className="max-w-4xl mx-auto mb-20">
-              <h2 className="text-3xl font-bold text-[#2B2B6F] dark:text-white mb-8 text-center">
+              <h2 className="text-3xl font-bold text-[#0f172a] dark:text-white mb-8 text-center">
                 Our Story
               </h2>
-              <div className="space-y-6 text-lg text-[#74739E] dark:text-[#9493b8] leading-relaxed">
+              <div className="space-y-6 text-lg text-[#64748b] dark:text-[#94a3b8] leading-relaxed">
                 <p>
                   HookedIn was born from a simple observation: many talented professionals struggle to maintain a consistent LinkedIn presence. They have valuable insights to share but find it challenging to craft engaging posts that resonate with their audience.
                 </p>
@@ -102,12 +102,12 @@ export default function AboutPage() {
 
             {/* Open Source Section */}
             <div className="max-w-4xl mx-auto mb-20">
-              <div className="bg-[#F8F9FA] dark:bg-[#252540] rounded-2xl p-8 md:p-12 border border-[#74739E]/20">
+              <div className="bg-[#ffffff] dark:bg-[#161f30] rounded-2xl p-8 md:p-12 border border-[#64748b]/20">
                 <div className="flex items-center gap-3 mb-6">
-                  <Github className="w-8 h-8 text-[#22AEAF]" />
-                  <h2 className="text-3xl font-bold text-[#2B2B6F] dark:text-white">Open Source</h2>
+                  <Github className="w-8 h-8 text-[#0a66c2]" />
+                  <h2 className="text-3xl font-bold text-[#0f172a] dark:text-white">Open Source</h2>
                 </div>
-                <p className="text-lg text-[#74739E] dark:text-[#9493b8] leading-relaxed mb-6">
+                <p className="text-lg text-[#64748b] dark:text-[#94a3b8] leading-relaxed mb-6">
                   HookedIn is completely open source. You can self-host it on your own infrastructure for free, customize it to your needs, and contribute to its development. We believe in transparency and giving users full control over their tools.
                 </p>
                 <div className="flex flex-wrap gap-4">
@@ -115,7 +115,7 @@ export default function AboutPage() {
                     href="https://github.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-6 py-3 bg-[#2B2B6F] text-white rounded-lg hover:bg-[#1f1f52] transition-all shadow-md hover:shadow-lg"
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-[#0f172a] text-white rounded-lg hover:bg-[#1e293b] transition-all shadow-md hover:shadow-lg"
                   >
                     <Github className="w-5 h-5" />
                     View on GitHub
@@ -124,7 +124,7 @@ export default function AboutPage() {
                     href="https://github.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-6 py-3 border-2 border-[#2B2B6F] text-[#2B2B6F] dark:text-white dark:border-white rounded-lg hover:bg-[#2B2B6F] hover:text-white dark:hover:bg-white dark:hover:text-[#2B2B6F] transition-all"
+                    className="inline-flex items-center gap-2 px-6 py-3 border-2 border-[#0f172a] text-[#0f172a] dark:text-white dark:border-white rounded-lg hover:bg-[#0f172a] hover:text-white dark:hover:bg-white dark:hover:text-[#0f172a] transition-all"
                   >
                     <Code className="w-5 h-5" />
                     Documentation
@@ -134,7 +134,7 @@ export default function AboutPage() {
             </div>
 
             {/* Why Choose Us Section */}
-            <div className="bg-gradient-to-br from-[#2B2B6F] to-[#22AEAF] rounded-2xl p-8 md:p-12 text-white">
+            <div className="bg-[#0a66c2] rounded-2xl p-8 md:p-12 text-white">
               <div className="max-w-3xl mx-auto text-center">
                 <div className="inline-flex items-center justify-center w-16 h-16 bg-white/10 rounded-full mb-6">
                   <TrendingUp className="w-8 h-8 text-white" />

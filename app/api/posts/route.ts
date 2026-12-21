@@ -4,18 +4,29 @@ import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { logActivity } from '@/lib/admin-auth';
 import { isPaidUser } from '@/lib/subscription';
+import type { Prisma } from '@prisma/client';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
 
 
+// Newest drafts and scheduled posts returned to the dashboard (each).
+const POSTS_PAGE_LIMIT = 100;
+
 const createPostSchema = z.object({
-  title: z.string().optional(),
+  title: z.string().max(200).optional(),
   rawContent: z.string(),
-  formattedContent: z.string(),
+  formattedContent: z.string().min(1).max(10000),
   postType: z.string().optional(),
   tone: z.string().optional(),
-  linkedInAccountId: z.string().optional(),
+  // null means "no specific account" (the New post dialog sends null for All profiles)
+  linkedInAccountId: z.string().nullish(),
+  hasMedia: z.boolean().optional(),
+  mediaType: z.enum(['image', 'video', 'document', 'article']).nullish(),
+  mediaUrl: z.string().max(2048).nullish(),
+  mediaTitle: z.string().max(500).nullish(),
+  mediaDescription: z.string().max(2000).nullish(),
+  mediaThumbnail: z.string().max(2048).nullish(),
 });
 
 function getUserIdFromRequest(req: NextRequest): string | null {
@@ -60,7 +71,7 @@ export async function POST(req: NextRequest) {
     if (!hasPaidSubscription) {
       return NextResponse.json(
         { 
-          error: 'Saving drafts requires a Pro subscription',
+          error: 'Saving drafts is available on paid plans. Copy the post for now, or upgrade to keep drafts.',
           upgradeUrl: '/upgrade',
           feature: 'saveDrafts'
         },
@@ -78,6 +89,12 @@ export async function POST(req: NextRequest) {
         formatted_content: data.formattedContent,
         post_type: data.postType,
         tone: data.tone,
+        has_media: !!(data.hasMedia && data.mediaUrl),
+        media_type: data.mediaUrl ? data.mediaType ?? null : null,
+        media_url: data.mediaUrl ?? null,
+        media_title: data.mediaTitle ?? null,
+        media_description: data.mediaDescription ?? null,
+        media_thumbnail: data.mediaThumbnail ?? null,
         updated_at: new Date(),
       },
     });
@@ -87,7 +104,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(post);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: error.issues }, { status: 400 });
+      return NextResponse.json({ error: error.issues[0]?.message ?? 'Invalid post data' }, { status: 400 });
     }
     return NextResponse.json({ error: 'Failed to create post' }, { status: 500 });
   }
@@ -106,7 +123,8 @@ export async function GET(req: NextRequest) {
   console.log('[API /posts GET] User:', userId, 'AccountId filter:', accountId);
 
   // Build where clause for filtering
-  let whereClause: any = { user_id: userId };
+  // Shared by posts and scheduled_posts, which have the same filter columns.
+  let whereClause: Prisma.postsWhereInput & Prisma.scheduled_postsWhereInput = { user_id: userId };
   
   if (accountId && accountId !== 'all') {
     // Filter by specific LinkedIn account
@@ -136,12 +154,12 @@ export async function GET(req: NextRequest) {
     prisma.posts.findMany({
       where: whereClause,
       orderBy: { created_at: 'desc' },
-      take: 20,
+      take: POSTS_PAGE_LIMIT,
     }),
     prisma.scheduled_posts.findMany({
       where: whereClause,
       orderBy: { updated_at: 'desc' },
-      take: 20,
+      take: POSTS_PAGE_LIMIT,
     }),
   ]);
 

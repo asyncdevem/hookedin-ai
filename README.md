@@ -52,71 +52,38 @@ Generate LinkedIn posts that stop the scroll. AI-powered content creation with p
 - Prisma (PostgreSQL)
 - Google Gemini AI
 
-## Setup
+## Quick start
 
-1. Install dependencies:
+Requires Node.js 20.9+ and PostgreSQL.
+
 ```bash
 npm install
-```
-
-2. Set up environment variables:
-```bash
-cp .env.example .env
-```
-
-Edit `.env` and configure:
-- `DATABASE_URL`: PostgreSQL connection string
-- `JWT_SECRET`: Random secret for JWT tokens
-- `ENCRYPTION_KEY`: 32-character key for API key encryption
-
-3. Set up database:
-```bash
-npx prisma migrate dev --name init
-npx prisma generate
-```
-
-4. Run development server:
-```bash
+cp .env.example .env      # set DATABASE_URL, JWT_SECRET, ENCRYPTION_KEY, NEXT_PUBLIC_APP_URL
+npx prisma db push        # create the tables from prisma/schema.prisma
 npm run dev
 ```
 
-5. Open [http://localhost:3000](http://localhost:3000)
+Open [http://localhost:3000](http://localhost:3000).
+
+## Documentation
+
+- [Self-hosting guide](docs/self-hosting.md): full setup, LinkedIn app, QStash, storage, deployment, troubleshooting
+- [Configuration reference](docs/configuration.md): every environment variable and what breaks without it
+- [Architecture](docs/architecture.md): code map and core flows, written for contributors and coding agents
+- [Docs index](docs/README.md)
 
 ## Getting a Gemini API Key
 
-1. Visit [Google AI Studio](https://makersuite.google.com/app/apikey)
+1. Visit [Google AI Studio](https://aistudio.google.com/app/apikey)
 2. Create a new API key
-3. Add it during onboarding or in Settings
-
-## Project Structure
-
-```
-app/
-├── api/              # API routes
-├── dashboard/        # Main dashboard
-├── generate/         # Post generator
-├── login/           # Authentication
-├── signup/
-├── onboarding/
-└── settings/
-
-lib/
-├── auth.ts          # Authentication utilities
-├── encryption.ts    # API key encryption
-├── ai-generator.ts  # Gemini AI integration
-├── formatting-engine.ts  # LinkedIn formatting
-└── prisma.ts        # Database client
-
-prisma/
-└── schema.prisma    # Database schema
-```
+3. Set it as `GEMINI_API_KEY` for the whole instance, or let users add their own during onboarding or in Settings
 
 ## Admin Dashboard
 
-To make a user an admin:
+To make a user an admin, update the database, then have the user log in again:
 
-```bash
-npx tsx scripts/make-admin.ts user@example.com
+```sql
+UPDATE users SET role = 'admin' WHERE email = 'user@example.com';
 ```
 
 Admin features:
@@ -203,3 +170,11 @@ Two methods supported:
 - **JWT Token**: `Authorization: Bearer token` header
 
 API keys are user-specific and can be managed in Settings.
+
+## License
+
+Copyright © 2026 HookedIn
+
+HookedIn is free software licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
+
+You can use, study, modify and self-host it. If you run a modified version as a network service, you must make your modified source code available to its users under the same license.

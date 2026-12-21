@@ -11,8 +11,8 @@ import {
   EmptyState,
   Notice,
   buttonClass,
-} from '@/components/admin/ui';
-import { useAdminFeedback } from '@/components/admin/feedback';
+} from '@/components/ui/primitives';
+import { useFeedback } from '@/components/ui/feedback';
 import { adminFetch, downloadWithAuth, formatRelative } from '@/lib/admin-client';
 
 interface Analytics {
@@ -67,7 +67,7 @@ function lastSevenDays(daily: Analytics['dailyPosts']) {
 }
 
 export default function AdminOverviewPage() {
-  const { toast } = useAdminFeedback();
+  const { toast } = useFeedback();
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

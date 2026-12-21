@@ -15,7 +15,7 @@ import {
   ChevronsRight,
   Lightbulb,
   X,
-  LayoutTemplate,
+  Image as ImageIcon,
   ShieldCheck,
 } from 'lucide-react';
 
@@ -32,7 +32,7 @@ const NAV_ITEMS = [
   { href: '/generate', icon: PenSquare, label: 'AI Studio' },
   { href: '/ideas', icon: Lightbulb, label: 'Ideas' },
   { href: '/schedule', icon: Calendar, label: 'Calendar' },
-  { href: '/templates', icon: LayoutTemplate, label: 'Templates' },
+  { href: '/media', icon: ImageIcon, label: 'Media' },
   { href: '/format', icon: Type, label: 'Format', badge: 'Free' },
   { href: '/mcp', icon: Bot, label: 'MCP Server' },
 ];

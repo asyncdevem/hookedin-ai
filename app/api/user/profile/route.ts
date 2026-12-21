@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { logError, createErrorResponse } from '@/lib/error-handler';
+import type { Prisma } from '@prisma/client';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
@@ -123,7 +124,7 @@ export async function PUT(req: NextRequest) {
     const data = updateProfileSchema.parse(body);
 
     // Transform camelCase to snake_case for Prisma
-    const prismaData: any = {};
+    const prismaData: Prisma.usersUpdateInput = {};
     if (data.name !== undefined) prismaData.name = data.name;
     if (data.niche !== undefined) prismaData.niche = data.niche;
     if (data.defaultTone !== undefined) prismaData.default_tone = data.defaultTone;

@@ -70,64 +70,10 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/**
- * POST /api/user/subscription
- * Update subscription (for webhook handlers or admin)
- */
-export async function POST(req: NextRequest) {
-  const userId = getUserIdFromRequest(req);
-  if (!userId) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  try {
-    const body = await req.json();
-    const { 
-      tier, 
-      status, 
-      creditsTotal,
-      creditsRemaining,
-      creditsResetDate,
-      subscriptionStartDate,
-      subscriptionEndDate,
-      stripeCustomerId, 
-      stripeSubscriptionId 
-    } = body;
-
-    const updateData: any = {};
-    
-    if (tier) updateData.subscription_tier = tier;
-    if (status) updateData.subscription_status = status;
-    if (creditsTotal !== undefined) updateData.credits_total = creditsTotal;
-    if (creditsRemaining !== undefined) updateData.credits_remaining = creditsRemaining;
-    if (creditsResetDate) updateData.credits_reset_date = new Date(creditsResetDate);
-    if (subscriptionStartDate) updateData.subscription_start_date = new Date(subscriptionStartDate);
-    if (subscriptionEndDate) updateData.subscription_end_date = new Date(subscriptionEndDate);
-    if (stripeCustomerId) updateData.stripe_customer_id = stripeCustomerId;
-    if (stripeSubscriptionId) updateData.stripe_subscription_id = stripeSubscriptionId;
-
-    const user = await prisma.users.update({
-      where: { id: userId },
-      data: updateData,
-    });
-
-    return NextResponse.json({ 
-      success: true,
-      user: {
-        subscriptionTier: user.subscription_tier,
-        subscriptionStatus: user.subscription_status,
-        creditsRemaining: user.credits_remaining,
-        creditsTotal: user.credits_total,
-      }
-    });
-  } catch (error) {
-    console.error('Error updating subscription:', error);
-    return NextResponse.json(
-      { error: 'Failed to update subscription' },
-      { status: 500 }
-    );
-  }
-}
+// SECURITY: There is deliberately no POST handler. A previous version let any
+// signed-in user set their own tier, status and credit balance. Plan changes
+// happen only through admin payment approval, trials, coupons and (later)
+// verified payment-provider webhooks.
 
 /**
  * DELETE /api/user/subscription
@@ -146,6 +92,8 @@ export async function DELETE(req: NextRequest) {
         subscription_tier: true,
         subscription_status: true,
         credits_reset_date: true,
+        subscription_end_date: true,
+        subscription_ends_at: true,
       },
     });
 
@@ -167,14 +115,20 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    // Set subscription end date to the next reset date (end of current billing period)
-    const subscriptionEndDate = user.credits_reset_date || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    // Keep the period the customer already paid for. Only fall back to the
+    // credit reset date when no end date was ever recorded.
+    const subscriptionEndDate =
+      user.subscription_end_date ||
+      user.subscription_ends_at ||
+      user.credits_reset_date ||
+      new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     await prisma.users.update({
       where: { id: userId },
       data: {
         subscription_status: 'canceled',
         subscription_end_date: subscriptionEndDate,
+        subscription_ends_at: subscriptionEndDate,
       },
     });
 

@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Zap, Crown, Rocket, Sparkles } from 'lucide-react';
 import Link from 'next/link';
+import { Check } from 'lucide-react';
 import { PricingPlan } from '@/config/pricing';
+import { BILLING_PERIODS, PERIOD_LABELS, PERIOD_MONTHS, type BillingPeriodId } from '@/lib/billing';
+import { cx } from '@/components/ui/primitives';
 
-export type BillingPeriod = 'monthly' | 'quarterly' | 'biannual' | 'annual';
+export type BillingPeriod = BillingPeriodId;
 
 interface PricingSelectorProps {
   plans: PricingPlan[];
@@ -16,277 +18,132 @@ interface PricingSelectorProps {
   ctaHref?: string;
 }
 
+/** Billing is flat per month: a longer period is the monthly price times the months. */
+function totalFor(plan: PricingPlan, period: BillingPeriod): number {
+  return (plan.monthlyPrice || 0) * PERIOD_MONTHS[period];
+}
+
 export default function PricingSelector({
   plans,
   currentTier = 'free',
   onSelectPlan,
   showCurrentPlan = false,
-  ctaText = 'Get Started',
+  ctaText = 'Get started',
   ctaHref,
 }: PricingSelectorProps) {
-  const [billingPeriod, setBillingPeriod] = useState<BillingPeriod>('monthly');
-
-  const getPriceForPeriod = (plan: PricingPlan, period: BillingPeriod): number => {
-    switch (period) {
-      case 'monthly':
-        return plan.monthlyPrice || 0;
-      case 'quarterly':
-        return plan.quarterlyPrice || (plan.monthlyPrice || 0) * 3;
-      case 'biannual':
-        return plan.biannualPrice || (plan.monthlyPrice || 0) * 6;
-      case 'annual':
-        return plan.annualPrice || (plan.monthlyPrice || 0) * 12;
-      default:
-        return plan.monthlyPrice || 0;
-    }
-  };
-
-  const getMonthlyEquivalent = (plan: PricingPlan, period: BillingPeriod): number => {
-    const totalPrice = getPriceForPeriod(plan, period);
-    switch (period) {
-      case 'monthly':
-        return totalPrice;
-      case 'quarterly':
-        return totalPrice / 3;
-      case 'biannual':
-        return totalPrice / 6;
-      case 'annual':
-        return totalPrice / 12;
-      default:
-        return totalPrice;
-    }
-  };
-
-  const getPeriodLabel = (period: BillingPeriod): string => {
-    switch (period) {
-      case 'monthly':
-        return 'Monthly';
-      case 'quarterly':
-        return '3 Months';
-      case 'biannual':
-        return '6 Months';
-      case 'annual':
-        return 'Annual';
-    }
-  };
-
-  const getPeriodDuration = (period: BillingPeriod): number => {
-    switch (period) {
-      case 'monthly':
-        return 1;
-      case 'quarterly':
-        return 3;
-      case 'biannual':
-        return 6;
-      case 'annual':
-        return 12;
-    }
-  };
-
-  const getPlanIcon = (planId: string) => {
-    switch (planId) {
-      case 'byok':
-        return <Sparkles className="w-6 h-6" />;
-      case 'starter':
-        return <Zap className="w-6 h-6" />;
-      case 'pro':
-        return <Crown className="w-6 h-6" />;
-      case 'business':
-        return <Rocket className="w-6 h-6" />;
-      default:
-        return <Zap className="w-6 h-6" />;
-    }
-  };
-
-  const isCurrentPlan = (planId: string) => {
-    return currentTier === planId;
-  };
+  const [period, setPeriod] = useState<BillingPeriod>('monthly');
+  const months = PERIOD_MONTHS[period];
 
   return (
     <div className="w-full">
-      {/* Billing Period Toggle */}
-      <div className="flex justify-center mb-8">
-        <div className="inline-flex bg-white dark:bg-[#252540] rounded-xl p-1.5 shadow-lg border border-zinc-200 dark:border-zinc-700">
-          {(['monthly', 'quarterly', 'biannual', 'annual'] as BillingPeriod[]).map((period) => (
+      <div className="flex flex-col items-center gap-2 mb-8">
+        <div role="radiogroup" aria-label="Billing period" className="inline-flex max-w-full overflow-x-auto rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1">
+          {BILLING_PERIODS.map((p) => (
             <button
-              key={period}
-              onClick={() => setBillingPeriod(period)}
-              className={`px-4 py-2.5 text-sm font-semibold rounded-lg transition-all ${
-                billingPeriod === period
-                  ? 'bg-[#22AEAF] text-white shadow-md'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
-              }`}
-            >
-              {getPeriodLabel(period)}
-              {period !== 'monthly' && (
-                <div className="text-[10px] font-normal mt-0.5 opacity-90">
-                  Save {Math.round((1 - getMonthlyEquivalent(plans[1] || plans[0], period) / (plans[1]?.monthlyPrice || plans[0]?.monthlyPrice || 1)) * 100)}%
-                </div>
+              key={p}
+              role="radio"
+              aria-checked={period === p}
+              onClick={() => setPeriod(p)}
+              className={cx(
+                'h-9 px-4 rounded-full text-sm font-medium whitespace-nowrap transition-colors',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2]',
+                period === p ? 'bg-[#0a66c2] text-white' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               )}
+            >
+              {PERIOD_LABELS[p]}
             </button>
           ))}
         </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">Same monthly price on every period. Credits arrive each month.</p>
       </div>
 
-      {/* Pricing Cards */}
-      <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div
+        className={cx(
+          'grid gap-4',
+          plans.length >= 5 ? 'md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5' : plans.length === 4 ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3'
+        )}
+      >
         {plans.map((plan) => {
-          const isPro = plan.id === 'pro';
-          const isCurrent = isCurrentPlan(plan.id);
-          const totalPrice = getPriceForPeriod(plan, billingPeriod);
-          const monthlyEquivalent = getMonthlyEquivalent(plan, billingPeriod);
-          const duration = getPeriodDuration(billingPeriod);
+          const featured = !!plan.popular;
+          const isCurrent = showCurrentPlan && currentTier === plan.id;
+          const total = totalFor(plan, period);
+          const href = ctaHref
+            ? plan.id === 'free'
+              ? ctaHref
+              : `${ctaHref}${ctaHref.includes('?') ? '&' : '?'}plan=${plan.id}&period=${period}`
+            : `/payment/upload?plan=${plan.id}&period=${period}`;
+          const ctaClass = cx(
+            'block w-full h-10 leading-10 text-center rounded-lg text-sm font-medium transition-colors',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2',
+            isCurrent
+              ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 cursor-not-allowed'
+              : featured
+              ? 'bg-[#0a66c2] text-white hover:bg-[#004182]'
+              : 'border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800'
+          );
 
           return (
             <div
               key={plan.id}
-              className={`relative rounded-2xl shadow-xl transition-all ${
-                isPro
-                  ? 'bg-gradient-to-br from-[#2B2B6F] to-[#22AEAF] transform scale-105 border-2 border-[#22AEAF]'
-                  : 'bg-white dark:bg-[#252540] border border-zinc-200 dark:border-zinc-700'
-              } ${isCurrent && showCurrentPlan ? 'ring-4 ring-green-500' : ''}`}
+              className={cx(
+                'relative flex flex-col rounded-xl bg-white dark:bg-[#161f30] p-6',
+                featured ? 'border-2 border-[#0a66c2]' : 'border border-slate-200 dark:border-slate-800'
+              )}
             >
-              {plan.popular && (
-                <div className="absolute -top-3 left-1/2 transform -translate-x-1/2 z-10">
-                  <span className="bg-[#22AEAF] text-white px-3 py-1 rounded-full text-xs font-bold shadow-lg">
-                    MOST POPULAR
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">{plan.name}</h3>
+                {isCurrent ? (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    Your plan
                   </span>
-                </div>
-              )}
-
-              {isCurrent && showCurrentPlan && (
-                <div className="absolute -top-3 right-4 z-10">
-                  <span className="bg-green-500 text-white px-3 py-1 rounded-full text-xs font-bold shadow-lg">
-                    CURRENT
+                ) : featured ? (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-[#0a66c2] dark:bg-blue-950/50 dark:text-blue-300">
+                    Most popular
                   </span>
+                ) : null}
+              </div>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{plan.description}</p>
+
+              <div className="mt-5">
+                <span className="text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">${plan.monthlyPrice}</span>
+                <span className="text-sm text-slate-500 dark:text-slate-400">{plan.id === 'free' ? ' forever' : ' / month'}</span>
+                <div className="mt-0.5 h-4 text-xs text-slate-500 dark:text-slate-400">
+                  {months > 1 && plan.id !== 'free' && `$${total} billed every ${months} months`}
                 </div>
-              )}
+              </div>
 
-              <div className="p-6">
-                {/* Icon */}
-                <div
-                  className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 ${
-                    isPro ? 'bg-white/20' : 'bg-gradient-to-br from-blue-500 to-blue-600'
-                  }`}
-                >
-                  <div className="text-white">{getPlanIcon(plan.id)}</div>
+              <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-sm">
+                <div className="font-medium text-slate-900 dark:text-white">
+                  {plan.monthlyCredits === 'unlimited'
+                    ? 'Unlimited posts with your own API key'
+                    : plan.id === 'free'
+                    ? `${plan.monthlyCredits} one-time credits`
+                    : `${plan.monthlyCredits} credits a month`}
                 </div>
-
-                {/* Plan Name */}
-                <h3
-                  className={`text-xl font-bold mb-1 ${
-                    isPro ? 'text-white' : 'text-[#2B2B6F] dark:text-white'
-                  }`}
-                >
-                  {plan.displayName || plan.name}
-                </h3>
-
-                {/* Price */}
-                <div className="mb-4">
-                  <div className="flex items-baseline gap-1">
-                    <span
-                      className={`text-4xl font-bold ${
-                        isPro ? 'text-white' : 'text-[#2B2B6F] dark:text-white'
-                      }`}
-                    >
-                      ${totalPrice}
-                    </span>
-                    {billingPeriod !== 'monthly' && (
-                      <span
-                        className={`text-sm ${
-                          isPro ? 'text-white/80' : 'text-zinc-500 dark:text-zinc-400'
-                        }`}
-                      >
-                        / {duration} {duration > 1 ? 'months' : 'month'}
-                      </span>
-                    )}
-                  </div>
-                  {billingPeriod !== 'monthly' && (
-                    <div
-                      className={`text-xs mt-1 ${
-                        isPro ? 'text-white/70' : 'text-zinc-500 dark:text-zinc-400'
-                      }`}
-                    >
-                      ${monthlyEquivalent.toFixed(2)}/month
-                    </div>
-                  )}
+                <div className="text-slate-500 dark:text-slate-400">
+                  {plan.limits.scheduling === 'unlimited' ? 'Unlimited scheduling' : `${plan.limits.scheduling} scheduled posts a month`}
                 </div>
+              </div>
 
-                {/* Credits & Scheduling */}
-                <div
-                  className={`mb-6 pb-6 border-b ${
-                    isPro ? 'border-white/20' : 'border-zinc-200 dark:border-zinc-700'
-                  }`}
-                >
-                  <div
-                    className={`text-sm font-semibold mb-1 ${
-                      isPro ? 'text-white' : 'text-[#22AEAF]'
-                    }`}
-                  >
-                    {plan.monthlyCredits === 'unlimited' ? '∞' : plan.monthlyCredits} credits/month
-                  </div>
-                  <div
-                    className={`text-xs ${
-                      isPro ? 'text-white/70' : 'text-zinc-500 dark:text-zinc-400'
-                    }`}
-                  >
-                    {plan.limits.scheduling === 'unlimited' || plan.limits.scheduling === 999999
-                      ? 'Unlimited scheduling'
-                      : `${plan.limits.scheduling} scheduled posts/month`}
-                  </div>
-                  <p
-                    className={`text-xs mt-2 ${
-                      isPro ? 'text-white/80' : 'text-zinc-600 dark:text-zinc-400'
-                    }`}
-                  >
-                    {plan.description}
-                  </p>
-                </div>
+              <ul className="mt-4 space-y-2 flex-1">
+                {plan.features
+                  .filter((f) => f.included)
+                  .slice(0, 5)
+                  .map((f) => (
+                    <li key={f.name} className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
+                      <Check className="w-4 h-4 mt-0.5 shrink-0 text-[#0a66c2]" aria-hidden />
+                      <span>{f.value ? `${f.name}: ${f.value}` : f.name}</span>
+                    </li>
+                  ))}
+              </ul>
 
-                {/* Features */}
-                <ul className="space-y-2.5 mb-6">
-                  {plan.features.slice(0, 5).map((feature, idx) =>
-                    feature.included ? (
-                      <li key={idx} className="flex items-start gap-2 text-xs">
-                        <Check
-                          className={`w-4 h-4 flex-shrink-0 ${
-                            isPro ? 'text-white' : 'text-green-500'
-                          }`}
-                        />
-                        <span
-                          className={isPro ? 'text-white/90' : 'text-zinc-700 dark:text-zinc-300'}
-                        >
-                          {feature.value || feature.name}
-                        </span>
-                      </li>
-                    ) : null
-                  )}
-                </ul>
-
-                {/* CTA Button */}
+              <div className="mt-6">
                 {onSelectPlan ? (
-                  <button
-                    onClick={() => onSelectPlan(plan.id, billingPeriod)}
-                    disabled={isCurrent && showCurrentPlan}
-                    className={`w-full py-3 px-4 rounded-xl font-semibold text-sm transition-all ${
-                      isCurrent && showCurrentPlan
-                        ? 'bg-zinc-200 dark:bg-zinc-700 text-zinc-500 cursor-not-allowed'
-                        : isPro
-                        ? 'bg-white text-[#2B2B6F] hover:bg-zinc-100'
-                        : 'bg-[#22AEAF] text-white hover:bg-[#1d9d9e]'
-                    }`}
-                  >
-                    {isCurrent && showCurrentPlan ? 'Current Plan' : ctaText}
+                  <button onClick={() => onSelectPlan(plan.id, period)} disabled={isCurrent} className={ctaClass}>
+                    {isCurrent ? 'Current plan' : ctaText}
                   </button>
                 ) : (
-                  <Link
-                    href={ctaHref || `/payment/upload?plan=${plan.id}&period=${billingPeriod}`}
-                    className={`block w-full py-3 px-4 text-center rounded-xl font-semibold text-sm transition-all ${
-                      isPro
-                        ? 'bg-white text-[#2B2B6F] hover:bg-zinc-100'
-                        : 'bg-[#22AEAF] text-white hover:bg-[#1d9d9e]'
-                    }`}
-                  >
+                  <Link href={href} className={ctaClass}>
                     {ctaText}
                   </Link>
                 )}
@@ -294,13 +151,6 @@ export default function PricingSelector({
             </div>
           );
         })}
-      </div>
-
-      {/* Note about credits distribution */}
-      <div className="mt-8 text-center">
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          💡 Credits are distributed monthly, not upfront. {billingPeriod !== 'monthly' && `You'll receive your monthly credits every month for ${getPeriodDuration(billingPeriod)} months.`}
-        </p>
       </div>
     </div>
   );

@@ -105,11 +105,7 @@ export async function POST(req: NextRequest) {
     const base64 = buffer.toString('base64');
     const dataUrl = `data:${detectedType.mime};base64,${base64}`; // Use detected MIME type
 
-    // Use Prisma MCP to update user avatar
-    const projectId = process.env.PRISMA_PROJECT_ID || 'proj_cmkjlk14q07ovywflrpozycy7';
-    const databaseId = process.env.PRISMA_DATABASE_ID || 'db_cmkjlk14q07otywfl11o6vjm9';
-
-    // For now, we'll use direct Prisma client (MCP would be called from server action)
+    // Avatars are stored inline as data URLs on the users row (no object storage needed)
     const { prisma } = await import('@/lib/prisma');
     
     const user = await prisma.users.update({

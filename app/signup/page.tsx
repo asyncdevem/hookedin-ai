@@ -3,8 +3,18 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import AuthShell, { OAuthButtons, Divider } from '@/components/AuthShell';
+import { Notice, Field, buttonClass, inputClass, cx } from '@/components/ui/primitives';
+
+const OAUTH_ERRORS: Record<string, string> = {
+  github_auth_failed: 'GitHub sign-up failed. Please try again.',
+  github_token_failed: 'GitHub sign-up failed. Please try again.',
+  linkedin_auth_failed: 'LinkedIn sign-up failed. Please try again.',
+  linkedin_token_failed: 'LinkedIn sign-up failed. Please try again.',
+  no_email: 'We could not get an email address from that account.',
+  github_auth_error: 'Something went wrong with GitHub.',
+  linkedin_auth_error: 'Something went wrong with LinkedIn.',
+};
 
 function SignupForm() {
   const router = useRouter();
@@ -13,294 +23,209 @@ function SignupForm() {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
   const [loading, setLoading] = useState(false);
-  const [verificationSent, setVerificationSent] = useState(false);
-  const [userEmail, setUserEmail] = useState('');
+  const [sentTo, setSentTo] = useState('');
 
   useEffect(() => {
-    // Handle OAuth callback with token in URL
-    const token = searchParams.get('token');
     const errorParam = searchParams.get('error');
+    if (errorParam) setError(OAUTH_ERRORS[errorParam] || 'Sign-up failed. Please try again.');
 
-    if (errorParam) {
-      const errorMessages: Record<string, string> = {
-        'github_auth_failed': 'GitHub authentication failed',
-        'github_token_failed': 'Failed to get GitHub access token',
-        'linkedin_auth_failed': 'LinkedIn authentication failed',
-        'linkedin_token_failed': 'Failed to get LinkedIn access token',
-        'no_email': 'No email found in your account',
-        'github_auth_error': 'An error occurred during GitHub authentication',
-        'linkedin_auth_error': 'An error occurred during LinkedIn authentication',
-      };
-      setError(errorMessages[errorParam] || 'Authentication failed');
-    }
-
-    if (token) {
-      localStorage.setItem('token', token);
-      // Fetch user profile and then redirect
-      fetchUserProfile(token).then(() => {
-        router.replace('/onboarding');
-      });
-    }
+    const token = searchParams.get('token');
+    if (!token) return;
+    localStorage.setItem('token', token);
+    fetch('/api/user/profile', { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) {
+          localStorage.setItem(
+            'user',
+            JSON.stringify({
+              id: data.id,
+              email: data.email,
+              name: data.name,
+              role: data.role,
+              avatar: data.avatar,
+              subscriptionTier: data.subscriptionTier,
+              subscriptionStatus: data.subscriptionStatus,
+              creditsRemaining: data.creditsRemaining,
+              creditsTotal: data.creditsTotal,
+              creditsResetDate: data.creditsResetDate,
+              isPaid: data.isPaid,
+              hasLinkedInAuth: data.hasLinkedInAuth,
+              emailVerified: data.emailVerified,
+              onboardingCompleted: data.onboardingCompleted,
+            })
+          );
+        }
+      })
+      .catch(() => {})
+      .finally(() => router.replace('/onboarding'));
   }, [searchParams, router]);
 
-  const fetchUserProfile = async (token: string) => {
-    try {
-      const res = await fetch('/api/user/profile', {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        localStorage.setItem('user', JSON.stringify({
-          id: data.id,
-          email: data.email,
-          name: data.name,
-          role: data.role,
-          avatar: data.avatar,
-          subscriptionTier: data.subscriptionTier,
-          subscriptionStatus: data.subscriptionStatus,
-          creditsRemaining: data.creditsRemaining,
-          creditsTotal: data.creditsTotal,
-          creditsResetDate: data.creditsResetDate,
-          isPaid: data.isPaid,
-          hasLinkedInAuth: data.hasLinkedInAuth,
-          emailVerified: data.emailVerified,
-          onboardingCompleted: data.onboardingCompleted,
-        }));
-      }
-    } catch (error) {
-      console.error('Failed to fetch user profile:', error);
-    }
-  };
+  const passwordTooShort = password.length > 0 && password.length < 8;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (password.length < 8) {
+      setError('Use at least 8 characters for your password.');
+      return;
+    }
     setError('');
     setLoading(true);
-
     try {
       const res = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, name }),
+        body: JSON.stringify({ email: email.trim(), password, name: name.trim() }),
       });
-
-      const data = await res.json();
-
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || 'Signup failed');
-        setLoading(false);
+        setError(data.error || 'Could not create your account.');
         return;
       }
-
-      // Show verification pending screen instead of redirecting
-      setVerificationSent(true);
-      setUserEmail(data.email);
-      setLoading(false);
+      setSentTo(data.email || email.trim());
     } catch {
-      setError('Something went wrong');
+      setError('Could not reach the server. Check your connection and try again.');
+    } finally {
       setLoading(false);
     }
   };
 
-  const handleResendVerification = async () => {
+  const resend = async () => {
     setLoading(true);
+    setError('');
+    setInfo('');
     try {
       const res = await fetch('/api/auth/resend-verification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: userEmail }),
+        body: JSON.stringify({ email: sentTo }),
       });
-
-      const data = await res.json();
-
-      if (data.success) {
-        alert('Verification email sent! Please check your inbox.');
-      } else {
-        setError(data.error || 'Failed to resend verification email');
-      }
-    } catch {
-      setError('Failed to resend verification email');
+      const data = await res.json().catch(() => ({}));
+      if (!data.success) throw new Error(data.error || 'Could not resend the email.');
+      setInfo('Sent again. It can take a minute to arrive.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not resend the email.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
-  const handleGitHubSignup = () => {
-    window.location.href = '/api/auth/github?returnTo=/onboarding';
-  };
-
-  const handleLinkedInSignup = () => {
-    window.location.href = '/api/auth/linkedin?returnTo=/onboarding';
-  };
-
-  // Show verification pending screen
-  if (verificationSent) {
+  if (sentTo) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4 pt-20">
-        <div className="w-full max-w-md">
-          <div className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg text-center">
-            <div className="w-16 h-16 bg-[#22AEAF]/10 rounded-full flex items-center justify-center mx-auto mb-6">
-              <svg className="w-8 h-8 text-[#22AEAF]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-            </div>
-            <h1 className="text-2xl font-bold mb-4 text-[#2B2B6F] dark:text-white">Verify your email</h1>
-            <p className="text-[#74739E] dark:text-[#9493b8] mb-4">
-              We&apos;ve sent a verification link to <strong className="text-[#2B2B6F] dark:text-white">{userEmail}</strong>
-            </p>
-            <p className="text-sm text-[#74739E] dark:text-[#9493b8] mb-6">
-              Click the link in the email to verify your account. If you don&apos;t see it, check your spam folder.
-            </p>
-            <div className="space-y-3">
-              <button
-                onClick={handleResendVerification}
-                disabled={loading}
-                className="w-full py-3 border border-[#22AEAF] text-[#22AEAF] rounded-lg font-medium hover:bg-[#22AEAF]/10 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-              >
-                {loading ? 'Sending...' : 'Resend verification email'}
-              </button>
-              <Link
-                href="/login"
-                className="block w-full py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] transition-all"
-              >
-                Go to login
-              </Link>
-            </div>
+      <AuthShell
+        title="Check your email"
+        subtitle={
+          <>
+            We sent a verification link to <span className="font-medium text-slate-900 dark:text-white">{sentTo}</span>. Open it to finish
+            creating your account.
+          </>
+        }
+      >
+        {error && (
+          <div className="mb-4">
+            <Notice tone="error">{error}</Notice>
           </div>
+        )}
+        {info && (
+          <div className="mb-4">
+            <Notice tone="success">{info}</Notice>
+          </div>
+        )}
+        <div className="space-y-2">
+          <Link href="/login" className={cx(buttonClass('primary'), 'w-full h-11')}>
+            Go to log in
+          </Link>
+          <button onClick={resend} disabled={loading} className={cx(buttonClass('secondary'), 'w-full h-11')}>
+            {loading ? 'Sending…' : 'Resend the email'}
+          </button>
         </div>
-      </div>
+        <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Not there? Check your spam folder.</p>
+      </AuthShell>
     );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4 pt-20">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold mb-2 text-[#2B2B6F] dark:text-white">Create your account</h1>
-          <p className="text-[#74739E] dark:text-[#9493b8]">Start writing better LinkedIn posts today</p>
+    <AuthShell
+      title="Create your account"
+      subtitle="10 free AI posts. No card needed."
+      footer={
+        <>
+          Already have an account?{' '}
+          <Link href="/login" className="font-medium text-[#0a66c2] hover:underline">
+            Log in
+          </Link>
+        </>
+      }
+    >
+      {error && (
+        <div className="mb-4">
+          <Notice tone="error" onDismiss={() => setError('')}>
+            {error}
+          </Notice>
         </div>
+      )}
 
-        <form onSubmit={handleSubmit} className="bg-white dark:bg-[#252540] rounded-xl p-8 shadow-lg">
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-lg text-sm border border-red-200 dark:border-red-800">
-              {error}
-            </div>
-          )}
+      <OAuthButtons returnTo="/onboarding" label="Sign up with" />
+      <Divider label="or with email" />
 
-          <div className="mb-4">
-            <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">Name</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] focus:border-transparent transition-all"
-              placeholder="Your name"
-            />
-          </div>
-
-          <div className="mb-4">
-            <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] focus:border-transparent transition-all"
-              placeholder="you@example.com"
-            />
-          </div>
-
-          <div className="mb-6">
-            <label className="block text-sm font-medium mb-2 text-[#2B2B6F] dark:text-white">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={8}
-              className="w-full px-4 py-3 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] focus:border-transparent transition-all"
-              placeholder="At least 8 characters"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 bg-[#2B2B6F] text-white rounded-lg font-medium hover:bg-[#1f1f52] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md hover:shadow-lg transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
-          >
-            {loading ? (
-              <>
-                <div className="loader" style={{ width: '20px', height: '20px' }}></div>
-                <span>Creating account...</span>
-              </>
-            ) : (
-              'Sign up'
-            )}
-          </button>
-
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-[#74739E]/30 dark:border-[#74739E]/50"></div>
-            </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="px-2 bg-white dark:bg-[#252540] text-[#74739E] dark:text-[#9493b8]">
-                Or sign up with
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={handleGitHubSignup}
-              className="flex items-center justify-center gap-2 py-3 px-4 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] transition-all"
-            >
-              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                <path fillRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" clipRule="evenodd" />
-              </svg>
-              <span className="text-sm font-medium text-[#2B2B6F] dark:text-white">GitHub</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLinkedInSignup}
-              className="flex items-center justify-center gap-2 py-3 px-4 border border-[#74739E]/30 dark:border-[#74739E]/50 rounded-lg hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] transition-all"
-            >
-              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
-              </svg>
-              <span className="text-sm font-medium text-[#2B2B6F] dark:text-white">LinkedIn</span>
-            </button>
-          </div>
-
-          <p className="mt-6 text-center text-sm text-[#74739E] dark:text-[#9493b8]">
-            Already have an account?{' '}
-            <Link href="/login" className="font-medium text-[#22AEAF] hover:text-[#1d9899] transition-colors">
-              Log in
-            </Link>
-          </p>
-        </form>
-      </div>
-    </div>
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <Field label="Name" htmlFor="signup-name">
+          <input id="signup-name" type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={cx(inputClass, 'h-11')} />
+        </Field>
+        <Field label="Email" htmlFor="signup-email" required>
+          <input
+            id="signup-email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            className={cx(inputClass, 'h-11')}
+          />
+        </Field>
+        <Field
+          label="Password"
+          htmlFor="signup-password"
+          required
+          hint={<span className={passwordTooShort ? 'text-red-700 dark:text-red-400' : undefined}>At least 8 characters</span>}
+        >
+          <input
+            id="signup-password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            minLength={8}
+            aria-invalid={passwordTooShort || undefined}
+            className={cx(inputClass, 'h-11')}
+          />
+        </Field>
+        <button type="submit" disabled={loading || !email.trim() || !password} className={cx(buttonClass('primary'), 'w-full h-11')}>
+          {loading ? 'Creating account…' : 'Create account'}
+        </button>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          By creating an account you agree to the{' '}
+          <Link href="/terms" className="underline">
+            terms
+          </Link>{' '}
+          and{' '}
+          <Link href="/privacy" className="underline">
+            privacy policy
+          </Link>
+          .
+        </p>
+      </form>
+    </AuthShell>
   );
 }
 
 export default function SignupPage() {
   return (
-    <>
-      <Header />
-      <Suspense fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA] dark:bg-[#1a1a2e] px-4 pt-20">
-          <div className="text-center">
-            <div className="loader mx-auto mb-4"></div>
-            <p className="text-[#74739E] dark:text-[#9493b8]">Loading...</p>
-          </div>
-        </div>
-      }>
-        <SignupForm />
-      </Suspense>
-      <Footer />
-    </>
+    <Suspense fallback={<AuthShell title="Create your account">{null}</AuthShell>}>
+      <SignupForm />
+    </Suspense>
   );
 }
