@@ -37,29 +37,24 @@ export async function GET(req: NextRequest) {
       orderBy: { tier: 'asc' },
     });
 
-    // If no pricing in database, return default from config
-    if (dbPricing.length === 0) {
-      const defaultPricing = PRICING_PLANS.map(plan => ({
+    // Always return every plan, in plan order, with one shape. Database rows
+    // override the config defaults.
+    const pricing = PRICING_PLANS.map(plan => {
+      const db = dbPricing.find(p => p.tier === plan.id);
+      const unlimited = plan.monthlyCredits === 'unlimited';
+      const defaultCredits = unlimited ? null : (plan.monthlyCredits as number);
+      return {
         tier: plan.id,
-        monthlyPrice: plan.monthlyPrice,
-        quarterlyPrice: plan.quarterlyPrice,
-        biannualPrice: plan.biannualPrice,
-        annualPrice: plan.annualPrice,
-        monthlyCredits: plan.monthlyCredits,
-        isDefault: true,
-      }));
-      return NextResponse.json({ pricing: defaultPricing });
-    }
-
-    // Return database pricing
-    const pricing = dbPricing.map(p => ({
-      id: p.id,
-      tier: p.tier,
-      price: p.price,
-      credits: p.credits,
-      updatedAt: p.updated_at,
-      isDefault: false,
-    }));
+        name: plan.name,
+        price: db ? db.price : plan.monthlyPrice,
+        credits: unlimited ? null : db ? db.credits : defaultCredits,
+        unlimitedCredits: unlimited,
+        defaultPrice: plan.monthlyPrice,
+        defaultCredits,
+        isDefault: !db,
+        updatedAt: db ? db.updated_at : null,
+      };
+    });
 
     return NextResponse.json({ pricing });
   } catch (error) {

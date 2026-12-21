@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
     usersThisMonth,
     totalBlogs,
     publishedBlogs,
+    pendingPayments,
     recentActivity,
   ] = await Promise.all([
     prisma.users.count(),
@@ -41,8 +42,9 @@ export async function GET(req: NextRequest) {
     prisma.users.count({ where: { created_at: { gte: monthAgo } } }),
     prisma.blogs.count(),
     prisma.blogs.count({ where: { published: true } }),
+    prisma.payment_proofs.count({ where: { status: 'pending' } }),
     prisma.activity_logs.findMany({
-      take: 50,
+      take: 8,
       orderBy: { created_at: 'desc' },
       include: {
         users: {
@@ -93,13 +95,19 @@ export async function GET(req: NextRequest) {
       usersThisMonth,
       totalBlogs,
       publishedBlogs,
+      pendingPayments,
     },
     dailyPosts: dailyPosts.map((d: { date: Date; count: bigint }) => ({
       date: d.date,
       count: Number(d.count),
     })),
     topUsers,
-    recentActivity,
+    recentActivity: recentActivity.map((activity) => ({
+      id: activity.id,
+      action: activity.action,
+      createdAt: activity.created_at,
+      user: activity.users || { email: 'Unknown', name: 'Unknown User' }, // Map users -> user and add fallback
+    })),
   });
 }
 

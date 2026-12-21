@@ -33,10 +33,40 @@ export async function GET(req: NextRequest) {
 
     const searchParams = req.nextUrl.searchParams;
     const status = searchParams.get('status') || 'pending';
+    const allowedStatuses = ['pending', 'approved', 'rejected', 'all'];
+    if (!allowedStatuses.includes(status)) {
+      return NextResponse.json({ error: 'Invalid status filter' }, { status: 400 });
+    }
 
-    const paymentProofs = await prisma.payment_proofs.findMany({
+    const grouped = await prisma.payment_proofs.groupBy({
+      by: ['status'],
+      _count: { _all: true },
+    });
+    const counts = { pending: 0, approved: 0, rejected: 0, all: 0 };
+    for (const row of grouped) {
+      if (row.status in counts) counts[row.status as 'pending' | 'approved' | 'rejected'] = row._count._all;
+      counts.all += row._count._all;
+    }
+
+    // `summary=1` returns only the counts (used for the admin nav badge).
+    if (searchParams.get('summary') === '1') {
+      return NextResponse.json({ counts });
+    }
+
+    // Select explicit fields so the proof image bytes are not sent with the list.
+    const rows = await prisma.payment_proofs.findMany({
       where: status === 'all' ? {} : { status },
-      include: {
+      select: {
+        id: true,
+        amount: true,
+        currency: true,
+        payment_method: true,
+        transaction_id: true,
+        notes: true,
+        status: true,
+        admin_comment: true,
+        reviewed_at: true,
+        created_at: true,
         users_payment_proofs_user_idTousers: {
           select: {
             id: true,
@@ -57,7 +87,28 @@ export async function GET(req: NextRequest) {
       orderBy: { created_at: 'desc' },
     });
 
-    return NextResponse.json({ paymentProofs });
+    const paymentProofs = rows.map((p) => ({
+      id: p.id,
+      amount: p.amount,
+      currency: p.currency,
+      paymentMethod: p.payment_method,
+      transactionId: p.transaction_id,
+      notes: p.notes,
+      status: p.status,
+      adminComment: p.admin_comment,
+      reviewedAt: p.reviewed_at,
+      createdAt: p.created_at,
+      user: {
+        id: p.users_payment_proofs_user_idTousers.id,
+        email: p.users_payment_proofs_user_idTousers.email,
+        name: p.users_payment_proofs_user_idTousers.name,
+        subscriptionTier: p.users_payment_proofs_user_idTousers.subscription_tier,
+        subscriptionStatus: p.users_payment_proofs_user_idTousers.subscription_status,
+      },
+      reviewer: p.users_payment_proofs_reviewed_byTousers,
+    }));
+
+    return NextResponse.json({ paymentProofs, counts });
   } catch (error) {
     console.error('Get payment proofs error:', error);
     return NextResponse.json(

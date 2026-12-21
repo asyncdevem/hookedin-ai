@@ -1,332 +1,242 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { DollarSign, Save, RotateCcw, AlertCircle, Check } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  PageHeader,
+  Panel,
+  Badge,
+  Loading,
+  Notice,
+  buttonClass,
+  inputClass,
+  thClass,
+  tdClass,
+  trClass,
+  cx,
+} from '@/components/admin/ui';
+import { useAdminFeedback } from '@/components/admin/feedback';
+import { adminFetch, errorMessage, formatDate } from '@/lib/admin-client';
 
-interface PricingItem {
-  id?: string;
+interface PricingRow {
   tier: string;
+  name: string;
   price: number;
-  credits: number;
-  isDefault?: boolean;
-  updatedAt?: string;
+  credits: number | null;
+  unlimitedCredits: boolean;
+  defaultPrice: number;
+  defaultCredits: number | null;
+  isDefault: boolean;
+  updatedAt: string | null;
 }
 
 export default function PricingManagementPage() {
-  const [pricing, setPricing] = useState<PricingItem[]>([]);
+  const { toast, confirm } = useAdminFeedback();
+  const [saved, setSaved] = useState<PricingRow[]>([]);
+  const [draft, setDraft] = useState<PricingRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  useEffect(() => {
-    fetchPricing();
-  }, []);
-
-  const fetchPricing = async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('/api/admin/pricing', {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setPricing(data.pricing);
-      }
-    } catch (error) {
-      console.error('Error fetching pricing:', error);
+      const res = await adminFetch('/api/admin/pricing');
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not load pricing.'));
+      const data = await res.json();
+      setSaved(data.pricing ?? []);
+      setDraft(data.pricing ?? []);
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Could not load pricing.');
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const dirty = useMemo(
+    () => draft.some((d, i) => d.price !== saved[i]?.price || d.credits !== saved[i]?.credits),
+    [draft, saved]
+  );
+  const invalid = draft.some((d) => d.price < 0 || (d.credits !== null && d.credits < 0));
+  const hasOverrides = saved.some((s) => !s.isDefault);
+
+  const update = (tier: string, field: 'price' | 'credits', raw: string) => {
+    const value = raw === '' ? 0 : Number(raw);
+    if (Number.isNaN(value)) return;
+    setDraft((rows) => rows.map((r) => (r.tier === tier ? { ...r, [field]: field === 'credits' ? Math.round(value) : value } : r)));
   };
 
-  const handlePriceChange = (tier: string, value: string) => {
-    const numValue = parseFloat(value) || 0;
-    setPricing(prev => prev.map(p => 
-      p.tier === tier ? { ...p, price: numValue } : p
-    ));
-  };
-
-  const handleCreditsChange = (tier: string, value: string) => {
-    const numValue = parseInt(value) || 0;
-    setPricing(prev => prev.map(p => 
-      p.tier === tier ? { ...p, credits: numValue } : p
-    ));
-  };
-
-  const handleSave = async () => {
+  const save = async () => {
     setSaving(true);
-    setMessage(null);
-
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('/api/admin/pricing', {
+      const res = await adminFetch('/api/admin/pricing', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ pricing }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          // Send only edited plans so untouched plans keep following the defaults.
+          pricing: draft.filter((r, i) => r.price !== saved[i]?.price || r.credits !== saved[i]?.credits).map((r) => ({
+            tier: r.tier,
+            price: r.tier === 'free' ? 0 : r.price,
+            ...(r.unlimitedCredits ? { monthlyCredits: 'unlimited' } : { credits: r.credits ?? 0 }),
+          })),
+        }),
       });
-
-      if (res.ok) {
-        setMessage({ type: 'success', text: 'Pricing updated successfully!' });
-        fetchPricing();
-      } else {
-        const data = await res.json();
-        setMessage({ type: 'error', text: data.error || 'Failed to update pricing' });
-      }
-    } catch (error) {
-      console.error('Error saving pricing:', error);
-      setMessage({ type: 'error', text: 'Failed to update pricing' });
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not save pricing.'));
+      toast('Pricing saved. New signups and renewals use these values.');
+      load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not save pricing.', 'error');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleReset = async () => {
-    if (!confirm('Are you sure you want to reset pricing to defaults? This will affect all users.')) {
-      return;
-    }
-
+  const reset = async () => {
+    const ok = await confirm({
+      title: 'Reset all plans to default pricing?',
+      description: 'Every custom price and credit amount is removed. New signups and renewals use the defaults.',
+      confirmLabel: 'Reset pricing',
+    });
+    if (!ok) return;
+    setSaving(true);
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('/api/admin/pricing', {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        setMessage({ type: 'success', text: 'Pricing reset to defaults' });
-        fetchPricing();
-      } else {
-        const data = await res.json();
-        setMessage({ type: 'error', text: data.error || 'Failed to reset pricing' });
-      }
-    } catch (error) {
-      console.error('Error resetting pricing:', error);
-      setMessage({ type: 'error', text: 'Failed to reset pricing' });
+      const res = await adminFetch('/api/admin/pricing', { method: 'DELETE' });
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not reset pricing.'));
+      toast('Pricing reset to defaults');
+      load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not reset pricing.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
-
-  const getTierName = (tier: string) => {
-    switch (tier) {
-      case 'free': return 'Free';
-      case 'starter': return 'Starter';
-      case 'pro': return 'Pro';
-      case 'business': return 'Business';
-      default: return tier;
-    }
-  };
-
-  const getTierColor = (tier: string) => {
-    switch (tier) {
-      case 'free': return 'from-gray-500 to-gray-600';
-      case 'starter': return 'from-blue-500 to-blue-600';
-      case 'pro': return 'from-purple-500 to-purple-600';
-      case 'business': return 'from-green-500 to-green-600';
-      default: return 'from-gray-500 to-gray-600';
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="loader"></div>
-      </div>
-    );
-  }
 
   return (
-    <div>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-zinc-900 dark:text-white mb-2">
-            Pricing Management
-          </h1>
-          <p className="text-zinc-600 dark:text-zinc-400">
-            Adjust pricing and credits for all subscription tiers
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <button
-            onClick={handleReset}
-            disabled={saving}
-            className="px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-lg text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-all flex items-center gap-2 disabled:opacity-50"
-          >
-            <RotateCcw size={20} />
-            Reset to Defaults
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="px-4 py-2 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg flex items-center gap-2 disabled:opacity-50"
-          >
-            {saving ? (
-              <>
-                <div className="loader" style={{ width: '20px', height: '20px', borderWidth: '2px' }}></div>
-                <span>Saving...</span>
-              </>
-            ) : (
-              <>
-                <Save size={20} />
-                <span>Save Changes</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
+    <>
+      <PageHeader
+        title="Pricing"
+        description="Monthly price and credits per plan. Quarterly, 6-month and annual prices are the monthly price multiplied by the period."
+        actions={
+          <>
+            <button onClick={reset} disabled={saving || !hasOverrides} className={buttonClass('secondary')}>
+              Reset to defaults
+            </button>
+            <button onClick={save} disabled={saving || !dirty || invalid} className={buttonClass('primary')}>
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+          </>
+        }
+      />
 
-      {/* Message */}
-      {message && (
-        <div className={`
-          mb-6 p-4 rounded-lg flex items-start gap-3
-          ${message.type === 'success' ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800' : ''}
-          ${message.type === 'error' ? 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800' : ''}
-        `}>
-          {message.type === 'success' ? (
-            <Check className="text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" size={20} />
-          ) : (
-            <AlertCircle className="text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" size={20} />
+      {loading ? (
+        <Loading label="Loading pricing…" />
+      ) : loadError ? (
+        <Notice tone="error">
+          {loadError}{' '}
+          <button onClick={load} className="font-medium underline underline-offset-2">
+            Try again
+          </button>
+        </Notice>
+      ) : (
+        <>
+          <div className="mb-4">
+            <Notice tone="warning">
+              Changes apply to new signups and renewals. Existing subscriptions keep their price until they renew.
+            </Notice>
+          </div>
+
+          {dirty && (
+            <p className="mb-3 text-sm text-amber-700 dark:text-amber-400" role="status">
+              You have unsaved changes.
+            </p>
           )}
-          <p className={`text-sm ${
-            message.type === 'success' ? 'text-green-800 dark:text-green-300' : 'text-red-800 dark:text-red-300'
-          }`}>
-            {message.text}
+
+          <Panel padded={false}>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px]">
+                <thead>
+                  <tr>
+                    <th className={thClass}>Plan</th>
+                    <th className={thClass}>Monthly price (USD)</th>
+                    <th className={thClass}>Credits per month</th>
+                    <th className={cx(thClass, 'text-right')}>Per credit</th>
+                    <th className={thClass}>Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {draft.map((row, i) => {
+                    const changed = row.price !== saved[i]?.price || row.credits !== saved[i]?.credits;
+                    const perCredit =
+                      row.unlimitedCredits || !row.credits ? null : row.price / row.credits;
+                    return (
+                      <tr key={row.tier} className={trClass}>
+                        <td className={tdClass}>
+                          <span className="font-medium text-slate-900 dark:text-white">{row.name}</span>
+                          {changed && <span className="ml-2 text-xs text-amber-700 dark:text-amber-400">Edited</span>}
+                        </td>
+                        <td className={tdClass}>
+                          <div className="relative w-32">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              aria-label={`${row.name} monthly price`}
+                              value={row.price}
+                              onChange={(e) => update(row.tier, 'price', e.target.value)}
+                              disabled={row.tier === 'free'}
+                              min={0}
+                              step={1}
+                              className={cx(inputClass, 'pl-7 tabular-nums')}
+                            />
+                          </div>
+                        </td>
+                        <td className={tdClass}>
+                          {row.unlimitedCredits ? (
+                            <span className="text-slate-500">Unlimited (own API key)</span>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                aria-label={`${row.name} credits`}
+                                value={row.credits ?? 0}
+                                onChange={(e) => update(row.tier, 'credits', e.target.value)}
+                                min={0}
+                                step={10}
+                                className={cx(inputClass, 'w-28 tabular-nums')}
+                              />
+                              {row.tier === 'free' && <span className="text-xs text-slate-500">one-time</span>}
+                            </div>
+                          )}
+                        </td>
+                        <td className={cx(tdClass, 'text-right tabular-nums text-slate-500')}>
+                          {perCredit === null || row.tier === 'free' ? '—' : `$${perCredit.toFixed(3)}`}
+                        </td>
+                        <td className={tdClass}>
+                          {row.isDefault ? (
+                            <Badge>Default</Badge>
+                          ) : (
+                            <span className="text-xs text-slate-500" title={`Default: $${row.defaultPrice}`}>
+                              Custom · {formatDate(row.updatedAt)}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+            Free plan price is fixed at $0. Plan features and limits are set in code and are not affected.
           </p>
-        </div>
+        </>
       )}
-
-      {/* Warning */}
-      <div className="mb-6 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
-        <div className="flex items-start gap-3">
-          <AlertCircle className="text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" size={20} />
-          <div>
-            <p className="text-sm text-yellow-800 dark:text-yellow-300 font-medium mb-1">
-              Important: Pricing changes affect all users
-            </p>
-            <p className="text-xs text-yellow-700 dark:text-yellow-400">
-              • Changes apply immediately to new signups and renewals<br />
-              • Existing subscriptions continue at their original price until renewal<br />
-              • Free tier pricing cannot be changed (always $0)<br />
-              • Plan structure (features, limits) remains the same
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Pricing Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {pricing.map((item) => (
-          <div
-            key={item.tier}
-            className="bg-white dark:bg-zinc-800 rounded-xl shadow-lg border border-zinc-200 dark:border-zinc-700 overflow-hidden"
-          >
-            {/* Header */}
-            <div className={`bg-gradient-to-r ${getTierColor(item.tier)} p-6 text-white`}>
-              <div className="flex items-center gap-2 mb-2">
-                <DollarSign size={24} />
-                <h3 className="text-xl font-bold">{getTierName(item.tier)}</h3>
-              </div>
-              {item.isDefault && (
-                <span className="text-xs bg-white/20 px-2 py-1 rounded">Default</span>
-              )}
-            </div>
-
-            {/* Content */}
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-zinc-900 dark:text-white mb-2">
-                  Monthly Price (USD)
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-zinc-500 dark:text-zinc-400">
-                    $
-                  </span>
-                  <input
-                    type="number"
-                    value={item.price}
-                    onChange={(e) => handlePriceChange(item.tier, e.target.value)}
-                    disabled={item.tier === 'free'}
-                    min="0"
-                    step="1"
-                    className="w-full pl-8 pr-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] disabled:opacity-50 disabled:cursor-not-allowed"
-                  />
-                </div>
-                {item.tier === 'free' && (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    Free tier price cannot be changed
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-zinc-900 dark:text-white mb-2">
-                  Credits per Month
-                </label>
-                <input
-                  type="number"
-                  value={item.credits}
-                  onChange={(e) => handleCreditsChange(item.tier, e.target.value)}
-                  min="0"
-                  step="10"
-                  className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-                />
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  {item.tier === 'free' ? 'One-time credits' : 'Monthly recurring'}
-                </p>
-              </div>
-
-              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-700">
-                <div className="text-xs text-zinc-500 dark:text-zinc-400 space-y-1">
-                  <div className="flex justify-between">
-                    <span>Price per credit:</span>
-                    <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                      {item.credits > 0 ? `$${(item.price / item.credits).toFixed(3)}` : 'N/A'}
-                    </span>
-                  </div>
-                  {item.updatedAt && (
-                    <div className="flex justify-between">
-                      <span>Last updated:</span>
-                      <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                        {new Date(item.updatedAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Info Section */}
-      <div className="mt-8 bg-white dark:bg-zinc-800 rounded-xl p-6 border border-zinc-200 dark:border-zinc-700">
-        <h3 className="text-lg font-semibold text-zinc-900 dark:text-white mb-4">
-          Pricing Guidelines
-        </h3>
-        <div className="grid md:grid-cols-2 gap-6 text-sm text-zinc-600 dark:text-zinc-400">
-          <div>
-            <h4 className="font-medium text-zinc-900 dark:text-white mb-2">Best Practices</h4>
-            <ul className="space-y-1 list-disc list-inside">
-              <li>Keep pricing competitive with market rates</li>
-              <li>Maintain clear value progression between tiers</li>
-              <li>Consider price per credit ratio</li>
-              <li>Test pricing changes with small user groups first</li>
-            </ul>
-          </div>
-          <div>
-            <h4 className="font-medium text-zinc-900 dark:text-white mb-2">What Stays the Same</h4>
-            <ul className="space-y-1 list-disc list-inside">
-              <li>Plan features and capabilities</li>
-              <li>Scheduling limits (10 for Starter, unlimited for Pro/Business)</li>
-              <li>Credit rollover limits (50/150/300)</li>
-              <li>Access to analytics, API, and other features</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
+    </>
   );
 }

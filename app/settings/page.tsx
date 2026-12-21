@@ -240,6 +240,10 @@ export default function SettingsPage() {
       return;
     }
 
+    // Allow deep links such as /settings?tab=accounts from the dashboard.
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    if (requestedTab === 'accounts') setActiveTab('accounts');
+
     fetchProfile(token);
     checkApiKey(token);
     fetchLinkedInAccounts(token);
@@ -726,7 +730,7 @@ export default function SettingsPage() {
 
   return (
     <DashboardLayout>
-      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8">
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8">
         <div className="max-w-5xl mx-auto">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-[#2B2B6F] dark:text-white mb-2">Settings</h1>

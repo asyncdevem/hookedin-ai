@@ -1,9 +1,28 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Gift, Clock, XCircle, CheckCircle, Calendar } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Search } from 'lucide-react';
+import {
+  PageHeader,
+  Panel,
+  Badge,
+  Tabs,
+  Loading,
+  EmptyState,
+  Notice,
+  Modal,
+  Field,
+  buttonClass,
+  inputClass,
+  thClass,
+  tdClass,
+  trClass,
+  cx,
+} from '@/components/admin/ui';
+import { useAdminFeedback } from '@/components/admin/feedback';
+import { adminFetch, errorMessage, formatDate, tierLabel } from '@/lib/admin-client';
 
-interface User {
+interface TrialUser {
   id: string;
   email: string;
   name: string | null;
@@ -13,335 +32,255 @@ interface User {
   trialGrantedAt: string | null;
   usedCouponCode: string | null;
   createdAt: string;
-  trialGranter: {
-    name: string | null;
-    email: string;
-  } | null;
+  trialGranter: { name: string | null; email: string } | null;
 }
 
+type Filter = 'all' | 'active' | 'expired' | 'eligible';
+type TrialTier = 'starter' | 'pro' | 'business';
+
+const isTrialActive = (u: TrialUser) => !!u.trialEndsAt && new Date(u.trialEndsAt) > new Date();
+const isEligible = (u: TrialUser) => !isTrialActive(u) && u.subscriptionStatus !== 'active';
+
 export default function TrialsManagementPage() {
-  const [users, setUsers] = useState<User[]>([]);
+  const { toast, confirm } = useAdminFeedback();
+  const [users, setUsers] = useState<TrialUser[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedUser, setSelectedUser] = useState<string | null>(null);
-  const [showGrantModal, setShowGrantModal] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [search, setSearch] = useState('');
+  const [grantFor, setGrantFor] = useState<TrialUser | null>(null);
   const [duration, setDuration] = useState<'1week' | '1month'>('1month');
-  const [tier, setTier] = useState<'starter' | 'pro' | 'business'>('pro');
+  const [tier, setTier] = useState<TrialTier>('pro');
   const [processing, setProcessing] = useState(false);
 
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const fetchUsers = async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('/api/admin/trials', {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setUsers(data.users);
-      }
-    } catch (error) {
-      console.error('Error fetching users:', error);
+      const res = await adminFetch('/api/admin/trials');
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not load users.'));
+      const data = await res.json();
+      setUsers(data.users ?? []);
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Could not load users.');
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const counts = useMemo(
+    () => ({
+      all: users.length,
+      active: users.filter(isTrialActive).length,
+      expired: users.filter((u) => u.trialEndsAt && !isTrialActive(u)).length,
+      eligible: users.filter(isEligible).length,
+    }),
+    [users]
+  );
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return users.filter((u) => {
+      if (filter === 'active' && !isTrialActive(u)) return false;
+      if (filter === 'expired' && !(u.trialEndsAt && !isTrialActive(u))) return false;
+      if (filter === 'eligible' && !isEligible(u)) return false;
+      if (!q) return true;
+      return u.email.toLowerCase().includes(q) || (u.name ?? '').toLowerCase().includes(q);
+    });
+  }, [users, filter, search]);
+
+  const closeGrant = () => {
+    setGrantFor(null);
+    setDuration('1month');
+    setTier('pro');
   };
 
-  const handleGrantTrial = async () => {
-    if (!selectedUser) return;
-
+  const grant = async () => {
+    if (!grantFor) return;
     setProcessing(true);
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('/api/admin/trials', {
+      const res = await adminFetch('/api/admin/trials', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          userId: selectedUser,
-          duration,
-          tier,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: grantFor.id, duration, tier }),
       });
-
-      if (res.ok) {
-        alert('Trial granted successfully!');
-        setShowGrantModal(false);
-        setSelectedUser(null);
-        fetchUsers();
-      } else {
-        const data = await res.json();
-        alert(data.error || 'Failed to grant trial');
-      }
-    } catch (error) {
-      console.error('Error granting trial:', error);
-      alert('Failed to grant trial');
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not grant trial.'));
+      toast(`${tierLabel(tier)} trial granted to ${grantFor.name || grantFor.email}`);
+      closeGrant();
+      load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not grant trial.', 'error');
     } finally {
       setProcessing(false);
     }
   };
 
-  const handleRevokeTrial = async (userId: string) => {
-    if (!confirm('Are you sure you want to revoke this trial? User will be downgraded to free tier.')) {
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem('token');
-      const res = await fetch(`/api/admin/trials?userId=${userId}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        alert('Trial revoked successfully');
-        fetchUsers();
-      } else {
-        const data = await res.json();
-        alert(data.error || 'Failed to revoke trial');
-      }
-    } catch (error) {
-      console.error('Error revoking trial:', error);
-      alert('Failed to revoke trial');
-    }
-  };
-
-  const formatDate = (dateString: string | null) => {
-    if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
+  const revoke = async (u: TrialUser) => {
+    const ok = await confirm({
+      title: `Revoke trial for ${u.name || u.email}?`,
+      description: 'The trial ends now and the account moves to the Free plan.',
+      confirmLabel: 'Revoke trial',
     });
+    if (!ok) return;
+    try {
+      const res = await adminFetch(`/api/admin/trials?userId=${encodeURIComponent(u.id)}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not revoke trial.'));
+      toast('Trial revoked');
+      load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not revoke trial.', 'error');
+    }
   };
 
-  const isTrialActive = (user: User) => {
-    return user.trialEndsAt && new Date(user.trialEndsAt) > new Date();
+  const trialCell = (u: TrialUser) => {
+    if (isTrialActive(u)) return <Badge tone="amber">Ends {formatDate(u.trialEndsAt)}</Badge>;
+    if (u.trialEndsAt) return <span className="text-slate-500">Ended {formatDate(u.trialEndsAt)}</span>;
+    return <span className="text-slate-400">—</span>;
   };
 
-  const tierColors: Record<string, string> = {
-    free: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300',
-    starter: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300',
-    pro: 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300',
-    business: 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300',
+  const actionCell = (u: TrialUser) => {
+    if (isTrialActive(u)) {
+      return (
+        <button onClick={() => revoke(u)} className={cx(buttonClass('ghost', 'sm'), 'text-red-600 dark:text-red-400')}>
+          Revoke
+        </button>
+      );
+    }
+    if (isEligible(u)) {
+      return (
+        <button onClick={() => setGrantFor(u)} className={buttonClass('secondary', 'sm')}>
+          Grant trial
+        </button>
+      );
+    }
+    return <span className="text-xs text-slate-400">Paying customer</span>;
   };
-
-  const statusColors: Record<string, string> = {
-    trial: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300',
-    active: 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300',
-    inactive: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300',
-    canceled: 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300',
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="loader"></div>
-      </div>
-    );
-  }
 
   return (
-    <div>
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold text-zinc-900 dark:text-white mb-2">
-          Free Trials Management
-        </h1>
-        <p className="text-zinc-600 dark:text-zinc-400">
-          Grant and manage free trials for beta users
-        </p>
-      </div>
+    <>
+      <PageHeader title="Trials" description="Give customers temporary access to a paid plan." />
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-        <div className="bg-white dark:bg-zinc-800 rounded-xl p-6 border border-zinc-200 dark:border-zinc-700">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 bg-green-100 dark:bg-green-900/30 rounded-lg flex items-center justify-center">
-              <CheckCircle className="text-green-600 dark:text-green-400" size={20} />
-            </div>
-            <div>
-              <div className="text-2xl font-bold text-zinc-900 dark:text-white">
-                {users.filter(u => isTrialActive(u)).length}
-              </div>
-              <div className="text-sm text-zinc-500 dark:text-zinc-400">Active Trials</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-zinc-800 rounded-xl p-6 border border-zinc-200 dark:border-zinc-700">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 bg-red-100 dark:bg-red-900/30 rounded-lg flex items-center justify-center">
-              <XCircle className="text-red-600 dark:text-red-400" size={20} />
-            </div>
-            <div>
-              <div className="text-2xl font-bold text-zinc-900 dark:text-white">
-                {users.filter(u => u.trialEndsAt && !isTrialActive(u)).length}
-              </div>
-              <div className="text-sm text-zinc-500 dark:text-zinc-400">Expired Trials</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-zinc-800 rounded-xl p-6 border border-zinc-200 dark:border-zinc-700">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center">
-              <Gift className="text-blue-600 dark:text-blue-400" size={20} />
-            </div>
-            <div>
-              <div className="text-2xl font-bold text-zinc-900 dark:text-white">
-                {users.filter(u => u.usedCouponCode).length}
-              </div>
-              <div className="text-sm text-zinc-500 dark:text-zinc-400">Coupon Users</div>
+      {loading ? (
+        <Loading label="Loading trials…" />
+      ) : loadError ? (
+        <Notice tone="error">
+          {loadError}{' '}
+          <button onClick={load} className="font-medium underline underline-offset-2">
+            Try again
+          </button>
+        </Notice>
+      ) : (
+        <Panel padded={false}>
+          <div className="flex flex-col md:flex-row md:items-center gap-3 p-4 border-b border-slate-200 dark:border-slate-800">
+            <Tabs
+              label="Filter trials"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: 'All', count: counts.all },
+                { value: 'active', label: 'On trial', count: counts.active },
+                { value: 'expired', label: 'Ended', count: counts.expired },
+                { value: 'eligible', label: 'Eligible', count: counts.eligible },
+              ]}
+            />
+            <div className="relative md:ml-auto md:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search name or email"
+                aria-label="Search users"
+                className={cx(inputClass, 'pl-9')}
+              />
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* Users Table */}
-      <div className="bg-white dark:bg-zinc-800 rounded-xl shadow-lg border border-zinc-200 dark:border-zinc-700 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-zinc-50 dark:bg-zinc-900">
-              <tr>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-zinc-900 dark:text-white">User</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-zinc-900 dark:text-white">Tier</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-zinc-900 dark:text-white">Status</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-zinc-900 dark:text-white">Trial Ends</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-zinc-900 dark:text-white">Granted By</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-zinc-900 dark:text-white">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-700">
-              {users.map((user) => (
-                <tr key={user.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-700/50 transition-colors">
-                  <td className="px-6 py-4">
-                    <div>
-                      <div className="font-medium text-zinc-900 dark:text-white">
-                        {user.name || 'No name'}
-                      </div>
-                      <div className="text-sm text-zinc-500 dark:text-zinc-400">{user.email}</div>
-                      {user.usedCouponCode && (
-                        <div className="text-xs text-blue-600 dark:text-blue-400 mt-1">
-                          Coupon: {user.usedCouponCode}
-                        </div>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`px-3 py-1 rounded-full text-xs font-medium ${tierColors[user.subscriptionTier] || ''}`}>
-                      {user.subscriptionTier}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColors[user.subscriptionStatus] || ''}`}>
-                      {user.subscriptionStatus}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-zinc-500 dark:text-zinc-400">
-                    {formatDate(user.trialEndsAt)}
-                  </td>
-                  <td className="px-6 py-4 text-sm text-zinc-500 dark:text-zinc-400">
-                    {user.trialGranter?.name || user.trialGranter?.email || 'N/A'}
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex gap-2">
-                      {!isTrialActive(user) && user.subscriptionStatus !== 'active' && (
-                        <button
-                          onClick={() => {
-                            setSelectedUser(user.id);
-                            setShowGrantModal(true);
-                          }}
-                          className="px-3 py-1 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all text-sm"
-                        >
-                          Grant Trial
-                        </button>
-                      )}
-                      {isTrialActive(user) && (
-                        <button
-                          onClick={() => handleRevokeTrial(user.id)}
-                          className="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-all text-sm"
-                        >
-                          Revoke
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Grant Trial Modal */}
-      {showGrantModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-800 rounded-xl shadow-2xl max-w-md w-full border border-zinc-200 dark:border-zinc-700">
-            <div className="p-6">
-              <h3 className="text-xl font-bold text-zinc-900 dark:text-white mb-4">
-                Grant Free Trial
-              </h3>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-zinc-900 dark:text-white mb-2">
-                    Duration
-                  </label>
-                  <select
-                    value={duration}
-                    onChange={(e) => setDuration(e.target.value as any)}
-                    className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-                  >
-                    <option value="1week">1 Week</option>
-                    <option value="1month">1 Month</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-900 dark:text-white mb-2">
-                    Tier
-                  </label>
-                  <select
-                    value={tier}
-                    onChange={(e) => setTier(e.target.value as any)}
-                    className="w-full px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-                  >
-                    <option value="starter">Starter ($19/mo)</option>
-                    <option value="pro">Pro ($49/mo)</option>
-                    <option value="business">Business ($99/mo)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex gap-3 mt-6">
-                <button
-                  onClick={() => {
-                    setShowGrantModal(false);
-                    setSelectedUser(null);
-                  }}
-                  disabled={processing}
-                  className="flex-1 px-4 py-2 border border-zinc-300 dark:border-zinc-600 rounded-lg text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-all"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleGrantTrial}
-                  disabled={processing}
-                  className="flex-1 px-4 py-2 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all disabled:opacity-50"
-                >
-                  {processing ? 'Granting...' : 'Grant Trial'}
-                </button>
-              </div>
+          {visible.length === 0 ? (
+            <EmptyState title="No users in this view" />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px]">
+                <thead>
+                  <tr>
+                    <th className={thClass}>User</th>
+                    <th className={thClass}>Plan</th>
+                    <th className={thClass}>Trial</th>
+                    <th className={thClass}>Granted by</th>
+                    <th className={thClass}>
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((u) => (
+                    <tr key={u.id} className={trClass}>
+                      <td className={tdClass}>
+                        <div className="font-medium text-slate-900 dark:text-white">{u.name || '—'}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">{u.email}</div>
+                      </td>
+                      <td className={tdClass}>{tierLabel(u.subscriptionTier)}</td>
+                      <td className={tdClass}>{trialCell(u)}</td>
+                      <td className={tdClass}>
+                        {u.usedCouponCode ? (
+                          <span>
+                            Coupon <code className="font-mono text-xs">{u.usedCouponCode}</code>
+                          </span>
+                        ) : (
+                          u.trialGranter?.name || u.trialGranter?.email || <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className={cx(tdClass, 'text-right')}>{actionCell(u)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </div>
-        </div>
+          )}
+        </Panel>
       )}
-    </div>
+
+      {grantFor && (
+        <Modal
+          title="Grant trial"
+          description={grantFor.name ? `${grantFor.name} · ${grantFor.email}` : grantFor.email}
+          onClose={closeGrant}
+          busy={processing}
+          footer={
+            <>
+              <button onClick={closeGrant} disabled={processing} className={buttonClass('secondary')}>
+                Cancel
+              </button>
+              <button onClick={grant} disabled={processing} className={buttonClass('primary')}>
+                {processing ? 'Granting…' : 'Grant trial'}
+              </button>
+            </>
+          }
+        >
+          <Field label="Plan" htmlFor="trial-tier">
+            <select id="trial-tier" value={tier} onChange={(e) => setTier(e.target.value as TrialTier)} className={inputClass}>
+              <option value="starter">Starter</option>
+              <option value="pro">Pro</option>
+              <option value="business">Business</option>
+            </select>
+          </Field>
+          <Field label="Length" htmlFor="trial-duration">
+            <select
+              id="trial-duration"
+              value={duration}
+              onChange={(e) => setDuration(e.target.value as '1week' | '1month')}
+              className={inputClass}
+            >
+              <option value="1week">1 week</option>
+              <option value="1month">1 month</option>
+            </select>
+          </Field>
+        </Modal>
+      )}
+    </>
   );
 }

@@ -1,19 +1,19 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { 
-  Save, 
-  AlertCircle, 
-  CheckCircle, 
-  CreditCard, 
-  Building2,
-  Globe,
-  User,
-  Mail,
-  Phone
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  PageHeader,
+  Panel,
+  Loading,
+  Notice,
+  Field,
+  buttonClass,
+  inputClass,
+  textareaClass,
+  cx,
+} from '@/components/admin/ui';
+import { useAdminFeedback } from '@/components/admin/feedback';
+import { adminFetch, errorMessage } from '@/lib/admin-client';
 
 interface PaymentSettings {
   id?: string;
@@ -31,410 +31,217 @@ interface PaymentSettings {
   isActive: boolean;
 }
 
-export default function AdminSettingsPage() {
-  const router = useRouter();
+const EMPTY: PaymentSettings = {
+  bankName: '',
+  accountHolderName: '',
+  iban: '',
+  swiftBic: '',
+  accountNumber: '',
+  routingNumber: '',
+  country: '',
+  currency: 'USD',
+  paypalEmail: '',
+  upiId: '',
+  additionalInfo: '',
+  isActive: true,
+};
+
+/** API may return nulls for optional columns; inputs need strings. */
+function normalize(s: Partial<Record<keyof PaymentSettings, unknown>>): PaymentSettings {
+  const out = { ...EMPTY };
+  for (const key of Object.keys(EMPTY) as Array<keyof PaymentSettings>) {
+    const v = s[key];
+    if (key === 'isActive') out.isActive = v === undefined ? true : Boolean(v);
+    else if (v !== null && v !== undefined) (out[key] as string) = String(v);
+  }
+  if (typeof s.id === 'string') out.id = s.id;
+  return out;
+}
+
+export default function AdminPaymentDetailsPage() {
+  const { toast } = useAdminFeedback();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [settings, setSettings] = useState<PaymentSettings>({
-    bankName: '',
-    accountHolderName: '',
-    iban: '',
-    swiftBic: '',
-    accountNumber: '',
-    routingNumber: '',
-    country: '',
-    currency: 'USD',
-    paypalEmail: '',
-    upiId: '',
-    additionalInfo: '',
-    isActive: true,
-  });
+  const [saved, setSaved] = useState<PaymentSettings>(EMPTY);
+  const [settings, setSettings] = useState<PaymentSettings>(EMPTY);
 
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    const userStr = localStorage.getItem('user');
-
-    if (!token || !userStr) {
-      router.push('/login');
-      return;
-    }
-
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
-      const user = JSON.parse(userStr);
-      if (user.role !== 'admin') {
-        router.push('/dashboard');
-        return;
-      }
+      const res = await adminFetch('/api/admin/payment-settings');
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not load payment details.'));
+      const data = await res.json();
+      const next = data.settings ? normalize(data.settings) : EMPTY;
+      setSaved(next);
+      setSettings(next);
     } catch (e) {
-      router.push('/login');
-      return;
-    }
-
-    fetchSettings(token);
-  }, [router]);
-
-  const fetchSettings = async (token: string) => {
-    try {
-      const res = await fetch('/api/admin/payment-settings', {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data.settings) {
-          setSettings(data.settings);
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching settings:', error);
+      setLoadError(e instanceof Error ? e.message : 'Could not load payment details.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleSave = async () => {
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const set = <K extends keyof PaymentSettings>(key: K, value: PaymentSettings[K]) =>
+    setSettings((s) => ({ ...s, [key]: value }));
+
+  const dirty = useMemo(() => JSON.stringify(settings) !== JSON.stringify(saved), [settings, saved]);
+  const missing = !settings.bankName.trim() || !settings.accountHolderName.trim() || !settings.country.trim();
+
+  const save = async () => {
     setSaving(true);
-    setMessage(null);
-
-    const token = localStorage.getItem('token');
-
     try {
-      const res = await fetch('/api/admin/payment-settings', {
+      const res = await adminFetch('/api/admin/payment-settings', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings),
       });
-
-      const data = await res.json();
-
-      if (res.ok) {
-        setMessage({ type: 'success', text: 'Payment settings saved successfully!' });
-        if (data.settings) {
-          setSettings(data.settings);
-        }
-      } else {
-        setMessage({ type: 'error', text: data.error || 'Failed to save settings' });
-      }
-    } catch (error) {
-      setMessage({ type: 'error', text: 'Failed to save settings. Please try again.' });
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not save payment details.'));
+      const data = await res.json().catch(() => ({}));
+      const next = data.settings ? normalize(data.settings) : settings;
+      setSaved(next);
+      setSettings(next);
+      toast('Payment details saved');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not save payment details.', 'error');
     } finally {
       setSaving(false);
     }
   };
 
+  const text = (
+    key: Exclude<keyof PaymentSettings, 'isActive' | 'id'>,
+    label: string,
+    opts: { placeholder?: string; hint?: string; required?: boolean; mono?: boolean; upper?: boolean; type?: string } = {}
+  ) => (
+    <Field label={label} htmlFor={`ps-${key}`} hint={opts.hint} required={opts.required}>
+      <input
+        id={`ps-${key}`}
+        type={opts.type ?? 'text'}
+        value={settings[key]}
+        onChange={(e) => set(key, opts.upper ? e.target.value.toUpperCase() : e.target.value)}
+        placeholder={opts.placeholder}
+        className={cx(inputClass, opts.mono && 'font-mono')}
+        autoComplete="off"
+      />
+    </Field>
+  );
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e] flex items-center justify-center">
-        <div className="text-center">
-          <div className="loader mx-auto mb-4"></div>
-          <p className="text-[#74739E] dark:text-[#9493b8]">Loading settings...</p>
-        </div>
-      </div>
+      <>
+        <PageHeader title="Payment details" />
+        <Loading label="Loading payment details…" />
+      </>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#1a1a2e]">
-      {/* Navigation */}
-      <nav className="border-b border-[#74739E]/20 bg-white dark:bg-[#252540] shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="text-2xl font-bold text-[#2B2B6F] dark:text-white">
-              HookedIn
-            </Link>
-            <span className="text-[#74739E] dark:text-[#9493b8]">|</span>
-            <h2 className="text-lg text-[#74739E] dark:text-[#9493b8]">Payment Settings</h2>
-          </div>
-          <Link 
-            href="/admin" 
-            className="text-sm text-[#74739E] dark:text-[#9493b8] hover:text-[#22AEAF] transition-colors"
-          >
-            Back to Admin
-          </Link>
+    <div className="max-w-3xl">
+      <PageHeader
+        title="Payment details"
+        description="Shown to customers on the payment upload page so they can pay manually."
+      />
+
+      {loadError && (
+        <div className="mb-4">
+          <Notice tone="error">
+            {loadError}{' '}
+            <button onClick={load} className="font-medium underline underline-offset-2">
+              Try again
+            </button>
+          </Notice>
         </div>
-      </nav>
+      )}
 
-      <main className="max-w-4xl mx-auto px-6 py-12">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-[#2B2B6F] dark:text-white mb-2">
-            Payment Account Settings
-          </h1>
-          <p className="text-[#74739E] dark:text-[#9493b8]">
-            Configure your bank account details for manual payment processing. These details will be shown to users when they upgrade.
-          </p>
+      {!settings.isActive && (
+        <div className="mb-4">
+          <Notice tone="warning">Payment details are hidden from customers. They cannot pay manually until you show them again.</Notice>
         </div>
+      )}
 
-        {/* Message */}
-        {message && (
-          <div className={`mb-6 p-4 rounded-lg flex items-start gap-3 ${
-            message.type === 'success' 
-              ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800' 
-              : 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800'
-          }`}>
-            {message.type === 'success' ? (
-              <CheckCircle className="text-green-500 flex-shrink-0 mt-0.5" size={20} />
-            ) : (
-              <AlertCircle className="text-red-500 flex-shrink-0 mt-0.5" size={20} />
-            )}
-            <span className={message.type === 'success' ? 'text-green-800 dark:text-green-300' : 'text-red-800 dark:text-red-300'}>
-              {message.text}
-            </span>
-          </div>
-        )}
-
-        {/* Bank Account Details */}
-        <div className="bg-white dark:bg-[#252540] rounded-xl shadow-lg p-8 mb-6">
-          <div className="flex items-center gap-3 mb-6">
-            <Building2 className="text-[#22AEAF]" size={24} />
-            <h2 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
-              Bank Account Information
-            </h2>
-          </div>
-
-          <div className="grid md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                Bank Name *
-              </label>
-              <input
-                type="text"
-                value={settings.bankName}
-                onChange={(e) => setSettings({ ...settings, bankName: e.target.value })}
-                placeholder="e.g., Chase Bank"
-                className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                Account Holder Name *
-              </label>
-              <input
-                type="text"
-                value={settings.accountHolderName}
-                onChange={(e) => setSettings({ ...settings, accountHolderName: e.target.value })}
-                placeholder="Full name as on account"
-                className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                IBAN (International)
-              </label>
-              <input
-                type="text"
-                value={settings.iban}
-                onChange={(e) => setSettings({ ...settings, iban: e.target.value.toUpperCase() })}
-                placeholder="GB29 NWBK 6016 1331 9268 19"
-                className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] font-mono"
-              />
-              <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
-                For international transfers (Europe, Middle East, etc.)
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                SWIFT/BIC Code
-              </label>
-              <input
-                type="text"
-                value={settings.swiftBic}
-                onChange={(e) => setSettings({ ...settings, swiftBic: e.target.value.toUpperCase() })}
-                placeholder="CHASUS33"
-                className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] font-mono"
-              />
-              <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
-                Required for international wire transfers
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                Account Number (US/Domestic)
-              </label>
-              <input
-                type="text"
-                value={settings.accountNumber}
-                onChange={(e) => setSettings({ ...settings, accountNumber: e.target.value })}
-                placeholder="1234567890"
-                className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                Routing Number (US)
-              </label>
-              <input
-                type="text"
-                value={settings.routingNumber}
-                onChange={(e) => setSettings({ ...settings, routingNumber: e.target.value })}
-                placeholder="021000021"
-                className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                Country *
-              </label>
-              <input
-                type="text"
-                value={settings.country}
-                onChange={(e) => setSettings({ ...settings, country: e.target.value })}
-                placeholder="United States"
-                className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                Currency *
-              </label>
+      <div className="space-y-4">
+        <Panel title="Bank account">
+          <div className="grid sm:grid-cols-2 gap-4">
+            {text('bankName', 'Bank name', { required: true, placeholder: 'e.g. Chase Bank' })}
+            {text('accountHolderName', 'Account holder', { required: true, placeholder: 'Name on the account' })}
+            {text('iban', 'IBAN', { mono: true, upper: true, placeholder: 'GB29 NWBK 6016 1331 9268 19', hint: 'For international transfers' })}
+            {text('swiftBic', 'SWIFT / BIC', { mono: true, upper: true, placeholder: 'CHASUS33' })}
+            {text('accountNumber', 'Account number', { mono: true, placeholder: '1234567890' })}
+            {text('routingNumber', 'Routing number', { mono: true, placeholder: '021000021', hint: 'US accounts only' })}
+            {text('country', 'Country', { required: true, placeholder: 'United States' })}
+            <Field label="Currency" htmlFor="ps-currency" required>
               <select
+                id="ps-currency"
                 value={settings.currency}
-                onChange={(e) => setSettings({ ...settings, currency: e.target.value })}
-                className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
+                onChange={(e) => set('currency', e.target.value)}
+                className={inputClass}
               >
-                <option value="USD">USD - US Dollar</option>
-                <option value="EUR">EUR - Euro</option>
-                <option value="GBP">GBP - British Pound</option>
-                <option value="INR">INR - Indian Rupee</option>
-                <option value="AUD">AUD - Australian Dollar</option>
-                <option value="CAD">CAD - Canadian Dollar</option>
+                <option value="USD">USD – US Dollar</option>
+                <option value="EUR">EUR – Euro</option>
+                <option value="GBP">GBP – British Pound</option>
+                <option value="INR">INR – Indian Rupee</option>
+                <option value="AUD">AUD – Australian Dollar</option>
+                <option value="CAD">CAD – Canadian Dollar</option>
               </select>
-            </div>
+            </Field>
           </div>
-        </div>
+        </Panel>
 
-        {/* Alternative Payment Methods */}
-        <div className="bg-white dark:bg-[#252540] rounded-xl shadow-lg p-8 mb-6">
-          <div className="flex items-center gap-3 mb-6">
-            <CreditCard className="text-[#22AEAF]" size={24} />
-            <h2 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
-              Alternative Payment Methods
-            </h2>
+        <Panel title="Other methods">
+          <div className="grid sm:grid-cols-2 gap-4">
+            {text('paypalEmail', 'PayPal email', { type: 'email', placeholder: 'payments@example.com' })}
+            {text('upiId', 'UPI ID', { placeholder: 'name@bank', hint: 'India only' })}
           </div>
+        </Panel>
 
-          <div className="grid md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                PayPal Email
-              </label>
-              <input
-                type="email"
-                value={settings.paypalEmail}
-                onChange={(e) => setSettings({ ...settings, paypalEmail: e.target.value })}
-                placeholder="payments@example.com"
-                className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-                UPI ID (India)
-              </label>
-              <input
-                type="text"
-                value={settings.upiId}
-                onChange={(e) => setSettings({ ...settings, upiId: e.target.value })}
-                placeholder="username@paytm"
-                className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF]"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Additional Information */}
-        <div className="bg-white dark:bg-[#252540] rounded-xl shadow-lg p-8 mb-6">
-          <div className="flex items-center gap-3 mb-6">
-            <Globe className="text-[#22AEAF]" size={24} />
-            <h2 className="text-xl font-bold text-[#2B2B6F] dark:text-white">
-              Additional Information
-            </h2>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-[#2B2B6F] dark:text-white mb-2">
-              Payment Instructions
-            </label>
+        <Panel title="Instructions">
+          <Field label="Payment instructions" htmlFor="ps-additionalInfo" hint="Reference format, processing time, anything customers should know.">
             <textarea
+              id="ps-additionalInfo"
               value={settings.additionalInfo}
-              onChange={(e) => setSettings({ ...settings, additionalInfo: e.target.value })}
-              placeholder="Add any special instructions for users making payments (e.g., reference number format, processing time, etc.)"
+              onChange={(e) => set('additionalInfo', e.target.value)}
               rows={4}
-              className="w-full px-4 py-3 border border-[#74739E]/30 rounded-lg bg-white dark:bg-[#1a1a2e] text-[#2B2B6F] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#22AEAF] resize-none"
+              className={textareaClass}
             />
-            <p className="text-xs text-[#74739E] dark:text-[#9493b8] mt-1">
-              This will be shown to users on the payment upload page
-            </p>
-          </div>
-
-          <div className="mt-6 flex items-center gap-3">
+          </Field>
+          <label htmlFor="ps-isActive" className="mt-4 flex items-start gap-3 cursor-pointer">
             <input
               type="checkbox"
-              id="isActive"
+              id="ps-isActive"
               checked={settings.isActive}
-              onChange={(e) => setSettings({ ...settings, isActive: e.target.checked })}
-              className="w-5 h-5 text-[#22AEAF] border-[#74739E]/30 rounded focus:ring-[#22AEAF]"
+              onChange={(e) => set('isActive', e.target.checked)}
+              className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#0a66c2] focus:ring-[#0a66c2]"
             />
-            <label htmlFor="isActive" className="text-sm text-[#2B2B6F] dark:text-white">
-              Show payment details to users (uncheck to temporarily hide)
-            </label>
-          </div>
-        </div>
+            <span className="text-sm">
+              <span className="font-medium text-slate-900 dark:text-white">Show payment details to customers</span>
+              <span className="block text-slate-500 dark:text-slate-400">Turn off to hide them temporarily.</span>
+            </span>
+          </label>
+        </Panel>
+      </div>
 
-        {/* Info Box */}
-        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-6">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" size={20} />
-            <div className="text-sm text-blue-800 dark:text-blue-300">
-              <p className="font-medium mb-1">Important Notes:</p>
-              <ul className="list-disc list-inside space-y-1">
-                <li>These details will be displayed to users when they choose to upgrade</li>
-                <li>Ensure all information is accurate to avoid payment issues</li>
-                <li>You can update these details anytime</li>
-                <li>This is a temporary solution until Stripe integration is complete</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        {/* Actions */}
-        <div className="flex gap-4">
-          <button
-            onClick={handleSave}
-            disabled={saving || !settings.bankName || !settings.accountHolderName || !settings.country}
-            className="flex-1 px-6 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {saving ? (
-              <>
-                <div className="loader" style={{ width: '20px', height: '20px', borderWidth: '2px' }}></div>
-                <span>Saving...</span>
-              </>
-            ) : (
-              <>
-                <Save size={20} />
-                <span>Save Payment Settings</span>
-              </>
-            )}
+      {/* Save bar */}
+      <div className="sticky bottom-0 mt-6 -mx-4 sm:mx-0 px-4 sm:px-0 py-4 bg-slate-50/95 dark:bg-[#0b0f17]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 sm:border-0 flex items-center justify-end gap-3">
+        {missing ? (
+          <span className="text-sm text-slate-500 dark:text-slate-400 mr-auto">Bank name, account holder and country are required.</span>
+        ) : dirty ? (
+          <span className="text-sm text-amber-700 dark:text-amber-400 mr-auto">Unsaved changes</span>
+        ) : null}
+        {dirty && (
+          <button onClick={() => setSettings(saved)} disabled={saving} className={buttonClass('secondary')}>
+            Discard
           </button>
-
-          <Link
-            href="/admin"
-            className="px-6 py-3 border border-[#74739E]/30 rounded-lg text-[#2B2B6F] dark:text-white hover:bg-[#F8F9FA] dark:hover:bg-[#1a1a2e] transition-all font-medium"
-          >
-            Cancel
-          </Link>
-        </div>
-      </main>
+        )}
+        <button onClick={save} disabled={saving || missing || !dirty} className={buttonClass('primary')}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
     </div>
   );
 }

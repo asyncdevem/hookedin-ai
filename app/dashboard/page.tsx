@@ -8,25 +8,24 @@ import DraftPostModal from '@/components/DraftPostModal';
 import ScheduleModal from '@/components/ScheduleModal';
 import DeletePostModal from '@/components/DeletePostModal';
 import OGAssetModal from '@/components/OGAssetModal';
-import { 
-  Sparkles, 
-  Type, 
-  Zap, 
-  Trash2, 
-  Copy, 
-  Check, 
-  Share2, 
-  Plus, 
-  Layers, 
-  ShieldCheck, 
+import LinkedInProfileSwitcher from '@/components/LinkedInProfileSwitcher';
+import { Modal, buttonClass, cx } from '@/components/admin/ui';
+import {
+  Type,
+  Trash2,
+  Copy,
+  Check,
+  Send,
+  Plus,
   Search,
   CheckCircle2,
+  AlertCircle,
   Calendar,
-  Edit3,
-  ImagePlus
+  Pencil,
+  ImagePlus,
+  PenSquare,
+  ExternalLink,
 } from 'lucide-react';
-
-import LinkedInProfileSwitcher from '@/components/LinkedInProfileSwitcher';
 
 interface Post {
   id: string;
@@ -46,60 +45,62 @@ interface Post {
   errorMessage?: string;
 }
 
+type Tab = 'all' | 'draft' | 'scheduled' | 'published';
+
+const TIER_LABELS: Record<string, string> = {
+  free: 'Free',
+  byok: 'BYOK',
+  starter: 'Starter',
+  pro: 'Pro',
+  business: 'Business',
+};
+
+const isDraft = (p: Post) => p.source !== 'scheduled';
+const isPublished = (p: Post) => p.source === 'scheduled' && p.status === 'posted';
+const isUpcoming = (p: Post) => p.source === 'scheduled' && p.status !== 'posted';
+
+type ConfirmState =
+  | { kind: 'publish'; post: Post }
+  | { kind: 'delete-draft'; post: Post }
+  | { kind: 'delete-scheduled'; post: Post };
+
 function DashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [postToDelete, setPostToDelete] = useState<string | null>(null);
-  const [isPaidUser, setIsPaidUser] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [subscriptionTier, setSubscriptionTier] = useState('free');
   const [creditsRemaining, setCreditsRemaining] = useState<number>(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [publishingId, setPublishingId] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [deletingScheduledId, setDeletingScheduledId] = useState<string | null>(null);
-  const [filterTab, setFilterTab] = useState<'all' | 'draft' | 'scheduled' | 'posted'>('all');
-  
-  // Delete modal state for scheduled posts
-  const [showScheduledDeleteModal, setShowScheduledDeleteModal] = useState(false);
-  const [postToDeleteScheduled, setPostToDeleteScheduled] = useState<Post | null>(null);
-  
-  // Draft modal
-  const [isDraftModalOpen, setIsDraftModalOpen] = useState(false);
-  const [editingDraft, setEditingDraft] = useState<{ title?: string; content?: string } | null>(null);
+  const [tab, setTab] = useState<Tab>('all');
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
-  // Schedule modal for editing scheduled posts
+  // Posted posts get the dedicated modal (delete from LinkedIn, HookedIn or both)
+  const [postedToDelete, setPostedToDelete] = useState<Post | null>(null);
+
+  const [isDraftModalOpen, setIsDraftModalOpen] = useState(false);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [editingScheduledPost, setEditingScheduledPost] = useState<{ id: string; content: string; scheduledFor: Date } | null>(null);
-
-  // OG Asset modal
-  const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
   const [assetPost, setAssetPost] = useState<{ id: string; content: string; type: 'draft' | 'scheduled' } | null>(null);
-
   const [linkedInAccountId, setLinkedInAccountId] = useState<string | null>(null);
-  const [linkedInAccount, setLinkedInAccount] = useState<{
-    connected: boolean;
-    name?: string;
-    email?: string;
-    avatar?: string;
-  } | null>(null);
 
-  const fetchUserProfile = async (token?: string) => {
-    const authToken = token || localStorage.getItem('token');
-    if (!authToken) return;
+  const showToast = (text: string, tone: 'success' | 'error' = 'success') => {
+    setToast({ text, tone });
+    setTimeout(() => setToast(null), tone === 'error' ? 5000 : 3000);
+  };
 
+  const fetchUserProfile = async (token: string) => {
     try {
-      const res = await fetch('/api/user/profile', {
-        headers: { 'Authorization': `Bearer ${authToken}` },
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        // Store in localStorage
-        localStorage.setItem('user', JSON.stringify({
+      const res = await fetch('/api/user/profile', { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const data = await res.json();
+      localStorage.setItem(
+        'user',
+        JSON.stringify({
           id: data.id,
           email: data.email,
           name: data.name,
@@ -114,725 +115,546 @@ function DashboardContent() {
           hasLinkedInAuth: data.hasLinkedInAuth,
           emailVerified: data.emailVerified,
           onboardingCompleted: data.onboardingCompleted,
-        }));
-
-        // Update state
-        setIsPaidUser(data.isPaid);
-        setSubscriptionTier(data.subscriptionTier || 'free');
-        setCreditsRemaining(data.creditsRemaining || 0);
-        setLinkedInAccount({
-          connected: data.hasLinkedInAuth,
-          name: data.name,
-          email: data.email,
-          avatar: data.avatar,
-        });
-      }
-    } catch (error) {
-      console.error('Failed to fetch user profile:', error);
+        })
+      );
+      setSubscriptionTier(data.subscriptionTier || 'free');
+      setCreditsRemaining(data.creditsRemaining || 0);
+    } catch {
+      // Cached values from localStorage remain on screen
     }
   };
 
-  useEffect(() => {
-    const urlToken = searchParams.get('token');
-    
-    if (urlToken) {
-      // OAuth callback - only token is provided
-      localStorage.setItem('token', urlToken);
-      // Fetch user profile and posts
-      fetchUserProfile(urlToken);
-      fetchPosts(urlToken);
-      // Clean URL to remove token parameter
-      router.replace('/dashboard');
-      return;
-    }
-
-    const token = localStorage.getItem('token');
-    const userStr = localStorage.getItem('user');
-    if (!token) {
-      router.push('/login');
-      return;
-    }
-
-    if (userStr) {
-      try {
-        const user = JSON.parse(userStr);
-        setIsPaidUser(user.isPaid || user.subscriptionTier !== 'free');
-        setSubscriptionTier(user.subscriptionTier || 'free');
-        setCreditsRemaining(user.creditsRemaining ?? 0);
-      } catch (e) {
-        console.error('Error parsing user data:', e);
-      }
-    }
-
-    fetchPosts(token);
-    fetchLinkedInAccount(token);
-  }, [router, searchParams]);
-
-  // Refetch posts when LinkedIn account changes
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      console.log('[Dashboard useEffect] LinkedInAccountId changed to:', linkedInAccountId);
-      fetchPosts(token);
-    }
-  }, [linkedInAccountId]); // Re-fetch whenever account changes
-
-  const fetchPosts = async (token: string) => {
-    setLoading(true); // Show loading state when fetching
+  const fetchPosts = async (token: string, accountId: string | null) => {
+    setLoading(true);
+    setLoadError(false);
     try {
-      // Build URL based on selected account:
-      // - null (All Profiles): accountId=all → shows only NULL linkedin_account_id posts
-      // - specific ID: accountId={id} → shows only that account's posts
-      // - undefined/not set: no param → shows all posts (this shouldn't happen anymore)
-      const url = linkedInAccountId 
-        ? `/api/posts?accountId=${linkedInAccountId}`
-        : '/api/posts?accountId=all'; // null means "All Profiles" → legacy NULL posts
-        
-      console.log('[Dashboard] Fetching posts with accountId:', linkedInAccountId || 'all (NULL posts)');
-        
-      const res = await fetch(url, {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
+      // `all` returns every post; a specific id returns that account's posts plus legacy unassigned ones.
+      const url = accountId ? `/api/posts?accountId=${encodeURIComponent(accountId)}` : '/api/posts?accountId=all';
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error();
       const data = await res.json();
-      console.log('[Dashboard] Received posts:', data.length, 'posts');
       setPosts(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error('Failed to fetch posts:', error);
-      setPosts([]); // Clear posts on error
+    } catch {
+      setPosts([]);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchLinkedInAccount = async (token: string) => {
-    try {
-      const res = await fetch('/api/user/profile', {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setLinkedInAccount({
-          connected: !!data.hasLinkedInAuth || !!data.linkedinId,
-          name: data.name,
-          email: data.email,
-          avatar: data.avatar,
-        });
-        if (typeof data.creditsRemaining === 'number') {
-          setCreditsRemaining(data.creditsRemaining);
-        }
-      }
-    } catch {
-      console.error('Failed to fetch LinkedIn account info');
-    }
+  const refresh = () => {
+    const token = localStorage.getItem('token');
+    if (token) fetchPosts(token, linkedInAccountId);
   };
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+  useEffect(() => {
+    const urlToken = searchParams.get('token');
+    if (urlToken) {
+      // OAuth callback: store the token and clean it out of the URL.
+      localStorage.setItem('token', urlToken);
+      fetchUserProfile(urlToken);
+      router.replace('/dashboard');
+      return;
+    }
+
+    const token = localStorage.getItem('token');
+    if (!token) {
+      router.push('/login');
+      return;
+    }
+
+    const userStr = localStorage.getItem('user');
+    if (userStr) {
+      try {
+        const user = JSON.parse(userStr);
+        setSubscriptionTier(user.subscriptionTier || 'free');
+        setCreditsRemaining(user.creditsRemaining ?? 0);
+      } catch {
+        // Ignore malformed cache
+      }
+    }
+    fetchUserProfile(token);
+  }, [router, searchParams]);
+
+  // Load posts on mount and whenever the selected LinkedIn profile changes.
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (token) fetchPosts(token, linkedInAccountId);
+  }, [linkedInAccountId]);
 
   const handleCopy = async (id: string, text: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    showToast('Copied to clipboard!');
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const handleDelete = (postId: string) => {
-    setPostToDelete(postId);
-    setShowDeleteModal(true);
-  };
-
-  const confirmDelete = async () => {
-    if (!postToDelete) return;
-    const token = localStorage.getItem('token');
     try {
-      const res = await fetch(`/api/posts/${postToDelete}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-      if (res.ok) {
-        setPosts(posts.filter((p) => p.id !== postToDelete));
-        showToast('Post deleted successfully');
-      }
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
     } catch {
-      showToast('Failed to delete post');
-    } finally {
-      setShowDeleteModal(false);
-      setPostToDelete(null);
+      showToast('Could not copy to clipboard', 'error');
     }
   };
 
-  const handleDeleteScheduledPost = async (post: Post) => {
-    // If post is posted, show the delete modal with options
-    if (post.status === 'posted') {
-      setPostToDeleteScheduled(post);
-      setShowScheduledDeleteModal(true);
-      return;
-    }
-
-    // For pending/failed posts, use simple confirmation
-    const confirmMessage = 'Are you sure you want to delete this scheduled post?';
-    
-    if (!confirm(confirmMessage)) {
-      return;
-    }
-
-    setDeletingScheduledId(post.id);
+  const deleteDraft = async (post: Post) => {
     const token = localStorage.getItem('token');
-    
+    setBusyId(post.id);
     try {
-      const res = await fetch(`/api/schedule/${post.id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        setPosts(posts.filter((p) => p.id !== post.id));
-        showToast('Scheduled post deleted successfully');
-      } else {
-        const data = await res.json();
-        showToast(data.error || 'Failed to delete scheduled post');
-      }
+      const res = await fetch(`/api/posts/${post.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error();
+      setPosts((list) => list.filter((p) => p.id !== post.id));
+      showToast('Draft deleted');
     } catch {
-      showToast('Failed to delete scheduled post');
+      showToast('Could not delete the draft', 'error');
     } finally {
-      setDeletingScheduledId(null);
+      setBusyId(null);
+    }
+  };
+
+  const deleteScheduled = async (post: Post) => {
+    const token = localStorage.getItem('token');
+    setBusyId(post.id);
+    try {
+      const res = await fetch(`/api/schedule/${post.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Could not delete the scheduled post');
+      }
+      setPosts((list) => list.filter((p) => p.id !== post.id));
+      showToast('Scheduled post deleted');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not delete the scheduled post', 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleDeletePostedPost = async (deleteFrom: 'hookedin' | 'linkedin' | 'both') => {
-    if (!postToDeleteScheduled) return;
-
+    const post = postedToDelete;
+    if (!post) return;
     const token = localStorage.getItem('token');
-    setDeletingScheduledId(postToDeleteScheduled.id);
-
+    setBusyId(post.id);
     try {
-      // Delete from LinkedIn
-      if (deleteFrom === 'linkedin' || deleteFrom === 'both') {
-        if (postToDeleteScheduled.linkedinPostId) {
-          const linkedinRes = await fetch('/api/linkedin/delete', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              linkedinPostId: postToDeleteScheduled.linkedinPostId,
-            }),
-          });
-
-          const linkedinData = await linkedinRes.json();
-          
-          if (!linkedinRes.ok && !linkedinData.warning) {
-            showToast(linkedinData.error || 'Failed to delete from LinkedIn');
-            setDeletingScheduledId(null);
-            return;
-          }
-
-          if (linkedinData.warning) {
-            showToast('⚠️ Post already deleted from LinkedIn');
-          }
-        }
-      }
-
-      // Delete from HookedIn database
-      if (deleteFrom === 'hookedin' || deleteFrom === 'both') {
-        const res = await fetch(`/api/schedule/${postToDeleteScheduled.id}`, {
-          method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${token}` },
+      if ((deleteFrom === 'linkedin' || deleteFrom === 'both') && post.linkedinPostId) {
+        const res = await fetch('/api/linkedin/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ linkedinPostId: post.linkedinPostId }),
         });
-
-        if (res.ok) {
-          setPosts(posts.filter((p) => p.id !== postToDeleteScheduled.id));
-        } else {
-          const data = await res.json();
-          showToast(data.error || 'Failed to delete from HookedIn');
-          setDeletingScheduledId(null);
-          return;
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok && !data.warning) throw new Error(data.error || 'Could not delete from LinkedIn');
+      }
+      if (deleteFrom === 'hookedin' || deleteFrom === 'both') {
+        const res = await fetch(`/api/schedule/${post.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Could not remove the post from HookedIn');
         }
+        setPosts((list) => list.filter((p) => p.id !== post.id));
       }
-
-      // Success message
-      if (deleteFrom === 'both') {
-        showToast('✅ Post deleted from both LinkedIn and HookedIn');
-      } else if (deleteFrom === 'linkedin') {
-        showToast('✅ Post deleted from LinkedIn');
-      } else {
-        showToast('✅ Record removed from HookedIn');
-      }
-
-      setShowScheduledDeleteModal(false);
-      setPostToDeleteScheduled(null);
-    } catch (error) {
-      console.error('Delete error:', error);
-      showToast('Failed to delete post');
+      showToast(
+        deleteFrom === 'both'
+          ? 'Deleted from LinkedIn and HookedIn'
+          : deleteFrom === 'linkedin'
+          ? 'Deleted from LinkedIn'
+          : 'Removed from HookedIn'
+      );
+      setPostedToDelete(null);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not delete the post', 'error');
     } finally {
-      setDeletingScheduledId(null);
+      setBusyId(null);
     }
   };
 
-  const handlePostToLinkedIn = async (post: Post) => {
-    setPublishingId(post.id);
+  const publishNow = async (post: Post) => {
+    setBusyId(post.id);
     const token = localStorage.getItem('token');
     try {
-      // Check if post has attached media (OG asset or other media)
-      let mediaPayload = null;
-      if (post.hasMedia) {
-        mediaPayload = {
-          type: 'image',
-          url: post.mediaUrl || '',
-        };
-      }
-
       const res = await fetch('/api/linkedin/post', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           content: post.formattedContent,
           visibility: 'PUBLIC',
-          media: mediaPayload,
+          media: post.hasMedia ? { type: 'image', url: post.mediaUrl || '' } : null,
         }),
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || 'Failed to post to LinkedIn. Check connection in Settings.');
-      } else {
-        showToast('🎉 Successfully posted to your personal LinkedIn profile!');
-      }
-    } catch {
-      showToast('Network error while publishing');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not publish. Check your LinkedIn connection in Settings.');
+      showToast('Published to LinkedIn');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not publish', 'error');
     } finally {
-      setPublishingId(null);
+      setBusyId(null);
     }
   };
 
-  const filteredPosts = posts.filter((p) => {
-    const term = searchQuery.toLowerCase();
-    const matchesSearch = (
-      (p.title && p.title.toLowerCase().includes(term)) ||
-      p.formattedContent.toLowerCase().includes(term)
-    );
-    
-    // Apply tab filter
-    if (filterTab === 'draft') {
-      return matchesSearch && p.source === 'draft';
-    } else if (filterTab === 'scheduled') {
-      return matchesSearch && p.source === 'scheduled';
-    } else if (filterTab === 'posted') {
-      return matchesSearch && p.source === 'scheduled' && p.status === 'posted';
-    }
-    
-    // 'all' tab - show everything
-    return matchesSearch;
+  const runConfirm = async () => {
+    if (!confirmState) return;
+    const { kind, post } = confirmState;
+    setConfirmState(null);
+    if (kind === 'publish') await publishNow(post);
+    if (kind === 'delete-draft') await deleteDraft(post);
+    if (kind === 'delete-scheduled') await deleteScheduled(post);
+  };
+
+  const counts = {
+    all: posts.length,
+    draft: posts.filter(isDraft).length,
+    scheduled: posts.filter(isUpcoming).length,
+    published: posts.filter(isPublished).length,
+  };
+
+  const term = searchQuery.trim().toLowerCase();
+  const visiblePosts = posts.filter((p) => {
+    if (tab === 'draft' && !isDraft(p)) return false;
+    if (tab === 'scheduled' && !isUpcoming(p)) return false;
+    if (tab === 'published' && !isPublished(p)) return false;
+    if (!term) return true;
+    return (p.title ?? '').toLowerCase().includes(term) || p.formattedContent.toLowerCase().includes(term);
   });
+
+  const isByok = subscriptionTier === 'byok';
+  const tierLabel = TIER_LABELS[subscriptionTier] ?? subscriptionTier;
+  const lowCredits = !isByok && creditsRemaining < 10;
+
+  const statusBadge = (p: Post) => {
+    if (isDraft(p)) return <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Draft</span>;
+    if (p.status === 'posted') return <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">Published</span>;
+    if (p.status === 'failed') return <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300">Failed</span>;
+    return <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">Scheduled</span>;
+  };
+
+  const dateLine = (p: Post) => {
+    const fmt = (d: string) => new Date(d).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    if (p.source === 'scheduled' && p.scheduledFor) {
+      return p.status === 'posted' ? `Published ${fmt(p.scheduledFor)}` : `Scheduled for ${fmt(p.scheduledFor)}`;
+    }
+    return `Created ${new Date(p.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  };
+
+  const iconButton = 'p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors';
+
+  const TABS: Array<{ value: Tab; label: string }> = [
+    { value: 'all', label: 'All' },
+    { value: 'draft', label: 'Drafts' },
+    { value: 'scheduled', label: 'Scheduled' },
+    { value: 'published', label: 'Published' },
+  ];
 
   return (
     <DashboardLayout>
-      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-6">
-        <div className="max-w-7xl mx-auto space-y-6">
-          {/* Toast Message */}
-          {toastMessage && (
-            <div className="fixed bottom-6 right-6 z-50 p-4 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-xl border border-slate-700 flex items-center gap-2 animate-in slide-in-from-bottom-2 duration-150">
-              <CheckCircle2 className="w-4 h-4 text-[#0a66c2]" />
-              <span>{toastMessage}</span>
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+        <div className="max-w-6xl mx-auto">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Dashboard</h1>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Your drafts, scheduled posts and what you have published.</p>
             </div>
-          )}
-
-          {/* Top Header */}
-          <div className="pb-4 border-b border-slate-200 dark:border-slate-800">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Creator Dashboard
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Manage your saved posts, check generation credits, and publish to LinkedIn.
-            </p>
+            <div className="flex gap-2">
+              <button onClick={() => setIsDraftModalOpen(true)} className={buttonClass('secondary')}>
+                <Plus className="w-4 h-4" aria-hidden />
+                Blank draft
+              </button>
+              <Link href="/generate" className={buttonClass('primary')}>
+                <PenSquare className="w-4 h-4" aria-hidden />
+                Write with AI
+              </Link>
+            </div>
           </div>
 
-          {/* Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Credits */}
-            <div className="bg-white dark:bg-[#161f30] p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Available Credits</p>
-                <h3 className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">{creditsRemaining}</h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">1 credit / standard post</p>
+          {/* Stats */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+            <div className="bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+              <div className="text-sm text-slate-500 dark:text-slate-400">Credits</div>
+              <div className={cx('mt-1 text-2xl font-semibold tabular-nums', lowCredits ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white')}>
+                {isByok ? 'Unlimited' : creditsRemaining}
               </div>
-              <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-500 flex items-center justify-center">
-                <Zap className="w-5 h-5 fill-amber-500" />
-              </div>
-            </div>
-
-            {/* Plan Tier */}
-            <div className="bg-white dark:bg-[#161f30] p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Current Plan</p>
-                <h3 className="text-2xl font-extrabold capitalize text-slate-900 dark:text-white mt-1">
-                  {subscriptionTier}
-                </h3>
-                {!isPaidUser ? (
-                  <Link href="/upgrade" className="text-[11px] text-[#0a66c2] font-bold hover:underline">
-                    Upgrade to Pro →
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {tierLabel} plan ·{' '}
+                {subscriptionTier === 'free' || lowCredits ? (
+                  <Link href="/upgrade" className="text-[#0a66c2] font-medium hover:underline">
+                    Upgrade
                   </Link>
                 ) : (
-                  <span className="text-[11px] text-emerald-600 font-semibold">Active Plan</span>
+                  <Link href="/subscription" className="hover:text-slate-900 dark:hover:text-white hover:underline">
+                    Manage
+                  </Link>
                 )}
               </div>
-              <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#0a66c2] flex items-center justify-center">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
             </div>
-
-            {/* LinkedIn Connection */}
-            {/* LinkedIn Profile Switcher */}
-            <LinkedInProfileSwitcher 
-              onAccountChange={(accountId) => setLinkedInAccountId(accountId)}
-              currentAccountId={linkedInAccountId}
-            />
-
-            {/* Saved Drafts */}
-            <div className="bg-white dark:bg-[#161f30] p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Saved Drafts</p>
-                <h3 className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">{posts.length}</h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">Posts in archive</p>
-              </div>
-              <div className="w-10 h-10 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 flex items-center justify-center">
-                <Layers className="w-5 h-5" />
-              </div>
-            </div>
+            {(
+              [
+                { label: 'Drafts', value: counts.draft, tab: 'draft' as Tab },
+                { label: 'Scheduled', value: counts.scheduled, tab: 'scheduled' as Tab },
+                { label: 'Published', value: counts.published, tab: 'published' as Tab },
+              ]
+            ).map((s) => (
+              <button
+                key={s.label}
+                onClick={() => setTab(s.tab)}
+                className={cx(
+                  'text-left bg-white dark:bg-[#161f30] border rounded-xl p-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2]',
+                  tab === s.tab ? 'border-[#0a66c2]' : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                )}
+              >
+                <div className="text-sm text-slate-500 dark:text-slate-400">{s.label}</div>
+                <div className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">{loading ? '–' : s.value}</div>
+              </button>
+            ))}
           </div>
 
-          {/* Drafts Archive */}
-          <div className="bg-white dark:bg-[#161f30] rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-5">
-            {/* Filter Tabs */}
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800 overflow-x-auto scrollbar-hide">
-              <button
-                onClick={() => setFilterTab('all')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap flex-shrink-0 ${
-                  filterTab === 'all'
-                    ? 'bg-[#0a66c2] text-white shadow-md'
-                    : 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                All ({posts.length})
-              </button>
-              <button
-                onClick={() => setFilterTab('draft')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap flex-shrink-0 ${
-                  filterTab === 'draft'
-                    ? 'bg-purple-600 text-white shadow-md'
-                    : 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                Draft ({posts.filter(p => p.source === 'draft').length})
-              </button>
-              <button
-                onClick={() => setFilterTab('scheduled')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap flex-shrink-0 ${
-                  filterTab === 'scheduled'
-                    ? 'bg-amber-600 text-white shadow-md'
-                    : 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                Scheduled ({posts.filter(p => p.source === 'scheduled').length})
-              </button>
-              <button
-                onClick={() => setFilterTab('posted')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap flex-shrink-0 ${
-                  filterTab === 'posted'
-                    ? 'bg-emerald-600 text-white shadow-md'
-                    : 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                Posted ({posts.filter(p => p.source === 'scheduled' && p.status === 'posted').length})
-              </button>
-            </div>
-            
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <h2 className="font-bold text-base text-slate-900 dark:text-white">Post Archive</h2>
-                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                  {filteredPosts.length}
-                </span>
+          {/* Posts */}
+          <section className="bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 rounded-xl">
+            <div className="flex flex-col lg:flex-row lg:items-center gap-3 p-4 border-b border-slate-200 dark:border-slate-800">
+              <div role="tablist" aria-label="Filter posts" className="inline-flex max-w-full overflow-x-auto rounded-lg bg-slate-100 dark:bg-slate-800/70 p-1">
+                {TABS.map((t) => (
+                  <button
+                    key={t.value}
+                    role="tab"
+                    aria-selected={tab === t.value}
+                    onClick={() => setTab(t.value)}
+                    className={cx(
+                      'inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium whitespace-nowrap transition-colors',
+                      tab === t.value
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    )}
+                  >
+                    {t.label}
+                    <span className="text-xs tabular-nums text-slate-400">{counts[t.value]}</span>
+                  </button>
+                ))}
               </div>
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-                <div className="relative w-full sm:w-60">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
+              <div className="flex flex-col sm:flex-row gap-2 lg:ml-auto">
+                <LinkedInProfileSwitcher onAccountChange={setLinkedInAccountId} currentAccountId={linkedInAccountId} />
+                <div className="relative sm:w-64">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden />
                   <input
-                    type="text"
+                    type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search posts..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#0a66c2]"
+                    placeholder="Search posts"
+                    aria-label="Search posts"
+                    className="w-full h-9 pl-9 pr-3 text-sm rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0a66c2] focus:border-transparent"
                   />
                 </div>
-
-                <button
-                  onClick={() => {
-                    setEditingDraft(null);
-                    setIsDraftModalOpen(true);
-                  }}
-                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Create Draft</span>
-                </button>
               </div>
             </div>
 
             {loading ? (
-              <div className="py-16 text-center">
-                <div className="spinner spinner-lg text-[#0a66c2] mx-auto" />
+              <div className="py-16 flex justify-center" role="status" aria-label="Loading posts">
+                <span className="w-5 h-5 border-2 border-[#0a66c2] border-t-transparent rounded-full animate-spin" />
               </div>
-            ) : filteredPosts.length === 0 ? (
-              <div className="py-16 text-center text-slate-400 space-y-2">
-                <Layers className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">No posts found</p>
-                <p className="text-[11px] max-w-sm mx-auto text-slate-400">
-                  {searchQuery ? 'No posts matched your search query.' : 'You haven’t created any posts yet.'}
-                </p>
+            ) : loadError ? (
+              <div className="py-14 text-center">
+                <p className="text-sm font-medium text-slate-900 dark:text-white">Could not load your posts</p>
+                <button onClick={refresh} className="mt-3 text-sm font-medium text-[#0a66c2] hover:underline">
+                  Try again
+                </button>
+              </div>
+            ) : visiblePosts.length === 0 ? (
+              <div className="py-14 px-6 text-center">
+                {posts.length === 0 ? (
+                  <>
+                    <p className="text-sm font-medium text-slate-900 dark:text-white">No posts yet</p>
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                      Write your first post with AI, or format text you already have for free.
+                    </p>
+                    <div className="mt-4 flex justify-center gap-2">
+                      <Link href="/format" className={buttonClass('secondary')}>Format text</Link>
+                      <Link href="/generate" className={buttonClass('primary')}>Write with AI</Link>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    {term ? `No posts match “${searchQuery}”.` : 'No posts in this view.'}
+                  </p>
+                )}
               </div>
             ) : (
-              <div className="grid md:grid-cols-2 gap-4">
-                {filteredPosts.map((post) => (
-                  <div
-                    key={post.id}
-                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-[#0a66c2]/50 transition-colors flex flex-col justify-between space-y-3"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <h3 className="font-bold text-xs text-slate-900 dark:text-white truncate">
-                            {post.title || (post.source === 'scheduled' ? 'Scheduled Post' : 'Untitled Post')}
-                          </h3>
-                          {post.source === 'scheduled' && post.status && (
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold flex-shrink-0 ${
-                                post.status === 'posted'
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600'
-                                  : post.status === 'failed'
-                                  ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-600'
-                                  : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600'
-                              }`}
-                            >
-                              {post.status === 'posted' ? '✓ Posted' : post.status === 'failed' ? '✗ Failed' : 'Pending'}
-                            </span>
+              <ul className="grid md:grid-cols-2 gap-px bg-slate-200 dark:bg-slate-800 rounded-b-xl overflow-hidden">
+                {visiblePosts.map((post) => {
+                  const busy = busyId === post.id;
+                  return (
+                    <li key={`${post.source}-${post.id}`} className="bg-white dark:bg-[#161f30] p-5 flex flex-col">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {statusBadge(post)}
+                          {post.title && (
+                            <h3 className="text-sm font-medium text-slate-900 dark:text-white truncate">{post.title}</h3>
                           )}
                         </div>
-                        <span className="text-[10px] text-slate-400 flex-shrink-0">
-                          {new Date(post.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                        </span>
+                        <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">{dateLine(post)}</span>
                       </div>
-                      {post.source === 'scheduled' && post.scheduledFor && (
-                        <p className="text-[10px] text-slate-400 mb-1">
-                          Scheduled: {new Date(post.scheduledFor).toLocaleString(undefined, {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+
+                      {post.errorMessage && post.status === 'failed' && (
+                        <p className="mt-2 flex items-start gap-1.5 text-xs text-red-700 dark:text-red-400">
+                          <AlertCircle className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden />
+                          <span className="line-clamp-2">{post.errorMessage}</span>
                         </p>
                       )}
-                      {post.errorMessage && (
-                        <p className="text-[10px] text-rose-600 dark:text-rose-400 mb-1 line-clamp-1">
-                          Error: {post.errorMessage}
-                        </p>
-                      )}
-                      <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-3 whitespace-pre-wrap leading-relaxed">
+
+                      <p className="mt-3 text-sm text-slate-700 dark:text-slate-300 line-clamp-4 whitespace-pre-wrap leading-relaxed flex-1">
                         {post.formattedContent}
                       </p>
-                    </div>
 
-                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-                      <div className="flex items-center gap-1 justify-start">
-                        <button
-                          onClick={() => handleCopy(post.id, post.formattedContent)}
-                          className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 text-xs transition-colors"
-                          title="Copy Content"
-                        >
-                          {copiedId === post.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                        </button>
-                        <button
-                          onClick={() => {
-                            setAssetPost({
-                              id: post.id,
-                              content: post.formattedContent,
-                              type: post.source === 'scheduled' ? 'scheduled' : 'draft',
-                            });
-                            setIsAssetModalOpen(true);
-                          }}
-                          className="p-1.5 rounded-md hover:bg-gradient-to-br hover:from-purple-50 hover:to-pink-50 dark:hover:from-purple-950/30 dark:hover:to-pink-950/30 text-slate-500 hover:text-purple-600 text-xs transition-colors"
-                          title="Generate Visual Asset"
-                        >
-                          <ImagePlus className="w-3.5 h-3.5" />
-                        </button>
-                        <Link
-                          href={`/format?content=${encodeURIComponent(post.formattedContent)}&topic=${encodeURIComponent(post.title || '')}`}
-                          className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 text-xs transition-colors"
-                          title="Open in Formatter"
-                        >
-                          <Type className="w-3.5 h-3.5 text-[#0a66c2]" />
-                        </Link>
-                        {post.source !== 'scheduled' && (
-                          <button
-                            onClick={() => handleDelete(post.id)}
-                            className="p-1.5 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-400 hover:text-rose-600 text-xs transition-colors"
-                            title="Delete Draft"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
+                      <div className="mt-4 flex items-center justify-between gap-2">
+                        <div className="flex items-center -ml-2">
+                          <button onClick={() => handleCopy(post.id, post.formattedContent)} className={iconButton} aria-label="Copy text" title="Copy text">
+                            {copiedId === post.id ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                           </button>
-                        )}
-                      </div>
+                          {!isPublished(post) && (
+                            <>
+                              <button
+                                onClick={() =>
+                                  setAssetPost({ id: post.id, content: post.formattedContent, type: post.source === 'scheduled' ? 'scheduled' : 'draft' })
+                                }
+                                className={iconButton}
+                                aria-label="Add image"
+                                title="Add image"
+                              >
+                                <ImagePlus className="w-4 h-4" />
+                              </button>
+                              <Link
+                                href={`/format?content=${encodeURIComponent(post.formattedContent)}&topic=${encodeURIComponent(post.title || '')}`}
+                                className={iconButton}
+                                aria-label="Open in formatter"
+                                title="Open in formatter"
+                              >
+                                <Type className="w-4 h-4" />
+                              </Link>
+                            </>
+                          )}
+                          <button
+                            onClick={() =>
+                              isPublished(post)
+                                ? setPostedToDelete(post)
+                                : setConfirmState({ kind: isDraft(post) ? 'delete-draft' : 'delete-scheduled', post })
+                            }
+                            disabled={busy}
+                            className={cx(iconButton, 'hover:!text-red-600')}
+                            aria-label="Delete"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
 
-                      <div className="flex items-center gap-2 flex-wrap justify-end">
-                        {post.source !== 'scheduled' && (
-                          <>
-                            <button
-                              onClick={() => handlePostToLinkedIn(post)}
-                              disabled={publishingId === post.id}
-                              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-50"
-                            >
-                              {publishingId === post.id ? (
-                                <div className="spinner spinner-sm text-white" />
-                              ) : (
-                                <Share2 className="w-3 h-3" />
-                              )}
-                              <span>Post Now</span>
-                            </button>
-
-                            <Link
-                              href={`/schedule?content=${encodeURIComponent(post.formattedContent)}&title=${encodeURIComponent(post.title || '')}`}
-                              className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/30 text-purple-600 text-xs font-bold transition-colors"
-                            >
-                              <Calendar className="w-3 h-3" />
-                              <span>Schedule</span>
-                            </Link>
-                          </>
-                        )}
-                        {post.source === 'scheduled' && (post.status === 'pending' || post.status === 'failed') && (
-                          <>
+                        <div className="flex items-center gap-2">
+                          {isDraft(post) && (
+                            <>
+                              <Link
+                                href={`/schedule?content=${encodeURIComponent(post.formattedContent)}&title=${encodeURIComponent(post.title || '')}`}
+                                className={buttonClass('secondary', 'sm')}
+                              >
+                                <Calendar className="w-3.5 h-3.5" aria-hidden />
+                                Schedule
+                              </Link>
+                              <button onClick={() => setConfirmState({ kind: 'publish', post })} disabled={busy} className={buttonClass('primary', 'sm')}>
+                                <Send className="w-3.5 h-3.5" aria-hidden />
+                                {busy ? 'Publishing…' : 'Publish'}
+                              </button>
+                            </>
+                          )}
+                          {isUpcoming(post) && (
                             <button
                               onClick={() => {
-                                setEditingScheduledPost({
-                                  id: post.id,
-                                  content: post.formattedContent,
-                                  scheduledFor: new Date(post.scheduledFor!),
-                                });
+                                setEditingScheduledPost({ id: post.id, content: post.formattedContent, scheduledFor: new Date(post.scheduledFor!) });
                                 setIsScheduleModalOpen(true);
                               }}
-                              className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30 text-blue-600 text-xs font-bold transition-colors"
+                              className={buttonClass('secondary', 'sm')}
                             >
-                              <Edit3 className="w-3 h-3" />
-                              <span>Edit</span>
+                              <Pencil className="w-3.5 h-3.5" aria-hidden />
+                              {post.status === 'failed' ? 'Edit and retry' : 'Edit'}
                             </button>
-                            <button
-                              onClick={() => handleDeleteScheduledPost(post)}
-                              disabled={deletingScheduledId === post.id}
-                              className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 text-xs font-bold transition-colors disabled:opacity-50"
+                          )}
+                          {isPublished(post) && post.linkedinPostId && (
+                            <a
+                              href={`https://www.linkedin.com/feed/update/${post.linkedinPostId}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={buttonClass('secondary', 'sm')}
                             >
-                              {deletingScheduledId === post.id ? (
-                                <div className="w-3 h-3 border-2 border-rose-600 border-t-transparent rounded-full animate-spin" />
-                              ) : (
-                                <Trash2 className="w-3 h-3" />
-                              )}
-                              <span>Delete</span>
-                            </button>
-                          </>
-                        )}
-                        {post.source === 'scheduled' && post.status === 'posted' && (
-                          <>
-                            {post.linkedinPostId && (
-                              <a
-                                href={`https://www.linkedin.com/feed/update/${post.linkedinPostId}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-bold shadow-xs transition-colors"
-                              >
-                                <Share2 className="w-3 h-3" />
-                                <span>View on LinkedIn</span>
-                              </a>
-                            )}
-                            <button
-                              onClick={() => handleDeleteScheduledPost(post)}
-                              disabled={deletingScheduledId === post.id}
-                              className="flex items-center gap-1.5 px-3 py-1 rounded-lg border border-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 text-xs font-bold transition-colors disabled:opacity-50"
-                              title="Delete options"
-                            >
-                              {deletingScheduledId === post.id ? (
-                                <div className="w-3 h-3 border-2 border-rose-600 border-t-transparent rounded-full animate-spin" />
-                              ) : (
-                                <Trash2 className="w-3 h-3" />
-                              )}
-                              <span>Delete</span>
-                            </button>
-                          </>
-                        )}
+                              <ExternalLink className="w-3.5 h-3.5" aria-hidden />
+                              View on LinkedIn
+                            </a>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </div>
+          </section>
+          {posts.length >= 20 && (
+            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+              Showing your most recent posts. Older scheduled posts are in the{' '}
+              <Link href="/schedule" className="underline">calendar</Link>.
+            </p>
+          )}
         </div>
       </div>
 
-      {/* Delete Modal */}
-      {showDeleteModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-sm w-full space-y-4 shadow-xl">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Delete Draft?</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Are you sure you want to delete this post draft? This action cannot be undone.
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                onClick={() => setShowDeleteModal(false)}
-                className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={confirmDelete}
-                className="px-3.5 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
+      {toast && (
+        <div
+          className="fixed z-[80] bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 sm:w-96 flex items-start gap-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161f30] px-4 py-3 text-sm text-slate-900 dark:text-white shadow-lg"
+          role={toast.tone === 'error' ? 'alert' : 'status'}
+        >
+          {toast.tone === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" aria-hidden />
+          ) : (
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" aria-hidden />
+          )}
+          <span>{toast.text}</span>
         </div>
       )}
 
-      {/* Draft Modal */}
+      {confirmState && (
+        <Modal
+          title={
+            confirmState.kind === 'publish'
+              ? 'Publish to LinkedIn now?'
+              : confirmState.kind === 'delete-draft'
+              ? 'Delete this draft?'
+              : 'Delete this scheduled post?'
+          }
+          description={
+            confirmState.kind === 'publish'
+              ? 'The post goes live publicly on your main LinkedIn profile straight away.'
+              : confirmState.kind === 'delete-draft'
+              ? 'This cannot be undone.'
+              : 'It will not be published. This cannot be undone.'
+          }
+          onClose={() => setConfirmState(null)}
+          footer={
+            <>
+              <button onClick={() => setConfirmState(null)} className={buttonClass('secondary')}>
+                Cancel
+              </button>
+              <button onClick={runConfirm} className={buttonClass(confirmState.kind === 'publish' ? 'primary' : 'danger')}>
+                {confirmState.kind === 'publish' ? 'Publish now' : 'Delete'}
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-4 whitespace-pre-wrap rounded-lg bg-slate-50 dark:bg-slate-900 p-3">
+            {confirmState.post.formattedContent}
+          </p>
+        </Modal>
+      )}
+
       <DraftPostModal
         isOpen={isDraftModalOpen}
         onClose={() => setIsDraftModalOpen(false)}
         linkedInAccountId={linkedInAccountId}
-        initialTitle={editingDraft?.title}
-        initialContent={editingDraft?.content}
-        onRefresh={() => {
-          const token = localStorage.getItem('token');
-          if (token) fetchPosts(token);
-        }}
-        onSchedule={(content, media) => {
-          // Close draft modal and open schedule modal with the content
+        onRefresh={refresh}
+        onSchedule={(content) => {
           setIsDraftModalOpen(false);
-          setEditingScheduledPost({
-            id: '', // Will be used as undefined for ScheduleModal
-            content: content,
-            scheduledFor: new Date(),
-          });
+          setEditingScheduledPost({ id: '', content, scheduledFor: new Date() });
           setIsScheduleModalOpen(true);
         }}
       />
 
-      {/* Schedule Modal for editing scheduled posts */}
       <ScheduleModal
         isOpen={isScheduleModalOpen}
         onClose={() => {
@@ -841,8 +663,7 @@ function DashboardContent() {
         }}
         linkedInAccountId={linkedInAccountId}
         onSuccess={() => {
-          const token = localStorage.getItem('token');
-          if (token) fetchPosts(token);
+          refresh();
           setEditingScheduledPost(null);
         }}
         initialDate={editingScheduledPost?.scheduledFor}
@@ -850,51 +671,39 @@ function DashboardContent() {
         editingPostId={editingScheduledPost?.id || undefined}
       />
 
-      {/* Delete Post Modal */}
-      {showScheduledDeleteModal && postToDeleteScheduled && (
+      {postedToDelete && (
         <DeletePostModal
-          isOpen={showScheduledDeleteModal}
-          onClose={() => {
-            setShowScheduledDeleteModal(false);
-            setPostToDeleteScheduled(null);
-          }}
+          isOpen
+          onClose={() => setPostedToDelete(null)}
           onDelete={handleDeletePostedPost}
-          postContent={postToDeleteScheduled.formattedContent}
-          linkedinPostId={postToDeleteScheduled.linkedinPostId}
+          postContent={postedToDelete.formattedContent}
+          linkedinPostId={postedToDelete.linkedinPostId}
         />
       )}
 
-      {/* OG Asset Modal */}
-      {isAssetModalOpen && assetPost && (
+      {assetPost && (
         <OGAssetModal
-          isOpen={isAssetModalOpen}
-          onClose={() => {
-            setIsAssetModalOpen(false);
-            setAssetPost(null);
-          }}
+          isOpen
+          onClose={() => setAssetPost(null)}
           postId={assetPost.id}
           postContent={assetPost.content}
           postType={assetPost.type}
-          onAssetAttached={() => {
-            const token = localStorage.getItem('token');
-            if (token) {
-              fetchPosts(token);
-            }
-          }}
+          onAssetAttached={refresh}
         />
       )}
-
     </DashboardLayout>
   );
 }
 
 export default function Dashboard() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="spinner spinner-lg text-[#0a66c2]" />
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center">
+          <span className="w-5 h-5 border-2 border-[#0a66c2] border-t-transparent rounded-full animate-spin" />
+        </div>
+      }
+    >
       <DashboardContent />
     </Suspense>
   );

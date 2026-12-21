@@ -47,6 +47,9 @@ export async function GET(req: NextRequest) {
               },
             },
           },
+          orderBy: {
+            used_at: 'desc',
+          },
         },
       },
       orderBy: {
@@ -54,7 +57,32 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ coupons });
+    // Transform to camelCase for frontend
+    const transformedCoupons = coupons.map(coupon => ({
+      id: coupon.id,
+      code: coupon.code,
+      description: coupon.description,
+      tier: coupon.tier,
+      durationMonths: coupon.duration_months,
+      maxUses: coupon.max_uses,
+      usedCount: coupon.used_count,
+      isActive: coupon.is_active,
+      expiresAt: coupon.expires_at,
+      createdAt: coupon.created_at,
+      creator: coupon.users ? {
+        name: coupon.users.name,
+        email: coupon.users.email,
+      } : { name: null, email: 'Unknown' },
+      usages: (coupon.coupon_usages || []).map(usage => ({
+        user: {
+          email: usage.users?.email || 'Unknown',
+          name: usage.users?.name || null,
+        },
+        usedAt: usage.used_at,
+      })),
+    }));
+
+    return NextResponse.json({ coupons: transformedCoupons });
   } catch (error) {
     console.error('Error fetching coupons:', error);
     return NextResponse.json(

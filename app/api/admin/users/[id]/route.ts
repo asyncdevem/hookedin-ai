@@ -109,9 +109,22 @@ export async function PATCH(
     const body = await req.json();
     const data = updateUserSchema.parse(body);
 
+    // Prevent admins from locking themselves out of the panel.
+    if (id === adminId && (data.isActive === false || data.role === 'user')) {
+      return NextResponse.json(
+        { error: 'You cannot deactivate or demote your own account' },
+        { status: 400 }
+      );
+    }
+
+    // Transform camelCase to snake_case for database
+    const dbData: { is_active?: boolean; role?: string } = {};
+    if (data.isActive !== undefined) dbData.is_active = data.isActive;
+    if (data.role !== undefined) dbData.role = data.role;
+
     const user = await prisma.users.update({
       where: { id },
-      data,
+      data: dbData,
       select: {
         id: true,
         email: true,
@@ -122,7 +135,13 @@ export async function PATCH(
 
     await logActivity(adminId, 'admin_update_user', { targetUserId: id, changes: data }, req);
 
-    return NextResponse.json(user);
+    // Return camelCase for frontend
+    return NextResponse.json({
+      id: user.id,
+      email: user.email,
+      isActive: user.is_active,
+      role: user.role,
+    });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });

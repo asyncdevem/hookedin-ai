@@ -1,229 +1,317 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Search, Trash2 } from 'lucide-react';
+import {
+  PageHeader,
+  Panel,
+  Badge,
+  Tabs,
+  Loading,
+  EmptyState,
+  Notice,
+  buttonClass,
+  inputClass,
+  thClass,
+  tdClass,
+  trClass,
+  cx,
+} from '@/components/admin/ui';
+import { useAdminFeedback } from '@/components/admin/feedback';
+import { adminFetch, errorMessage, formatDate, formatRelative, tierLabel } from '@/lib/admin-client';
 
 interface User {
   id: string;
   email: string;
-  name?: string;
-  niche?: string;
-  defaultTone?: string;
+  name?: string | null;
+  niche?: string | null;
   role: string;
   isActive: boolean;
-  lastLoginAt?: string;
+  lastLoginAt?: string | null;
   createdAt: string;
-  _count: {
-    posts: number;
-    apiKeys: number;
-  };
+  subscriptionTier: string;
+  subscriptionStatus: string;
+  creditsRemaining: number;
+  creditsTotal: number;
+  _count: { posts: number; apiKeys: number };
+}
+
+type Filter = 'all' | 'active' | 'inactive' | 'admins';
+
+function currentAdminId(): string | null {
+  try {
+    return JSON.parse(localStorage.getItem('user') || '{}').id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export default function AdminUsersPage() {
-  const router = useRouter();
+  const { toast, confirm } = useAdminFeedback();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [loadError, setLoadError] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [selfId, setSelfId] = useState<string | null>(null);
 
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    const user = localStorage.getItem('user');
-    
-    if (!token || !user) {
-      router.push('/login');
-      return;
-    }
-
-    const userData = JSON.parse(user);
-    if (userData.role !== 'admin') {
-      router.push('/dashboard');
-      return;
-    }
-
-    fetchUsers(token);
-  }, [router]);
-
-  const fetchUsers = async (token: string) => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
-      const res = await fetch('/api/admin/users', {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-      const data = await res.json();
-      setUsers(data);
-    } catch {
-      console.error('Failed to fetch users');
+      const res = await adminFetch('/api/admin/users');
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not load users.'));
+      setUsers(await res.json());
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Could not load users.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const toggleUserStatus = async (userId: string, currentStatus: boolean) => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
+  useEffect(() => {
+    setSelfId(currentAdminId());
+    load();
+  }, [load]);
 
+  const counts = useMemo(
+    () => ({
+      all: users.length,
+      active: users.filter((u) => u.isActive).length,
+      inactive: users.filter((u) => !u.isActive).length,
+      admins: users.filter((u) => u.role === 'admin').length,
+    }),
+    [users]
+  );
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return users.filter((u) => {
+      if (filter === 'active' && !u.isActive) return false;
+      if (filter === 'inactive' && u.isActive) return false;
+      if (filter === 'admins' && u.role !== 'admin') return false;
+      if (!q) return true;
+      return (
+        u.email.toLowerCase().includes(q) ||
+        (u.name ?? '').toLowerCase().includes(q) ||
+        (u.niche ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [users, filter, query]);
+
+  const toggleStatus = async (user: User) => {
+    const next = !user.isActive;
+    if (!next) {
+      const ok = await confirm({
+        title: `Deactivate ${user.name || user.email}?`,
+        description: 'They will be signed out of the app and cannot sign in until you reactivate them.',
+        confirmLabel: 'Deactivate',
+      });
+      if (!ok) return;
+    }
+    setBusyId(user.id);
+    // Optimistic update, rolled back on failure.
+    setUsers((list) => list.map((u) => (u.id === user.id ? { ...u, isActive: next } : u)));
     try {
-      await fetch(`/api/admin/users/${userId}`, {
+      const res = await adminFetch(`/api/admin/users/${user.id}`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ isActive: !currentStatus }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: next }),
       });
-
-      setUsers(users.map(u => 
-        u.id === userId ? { ...u, isActive: !currentStatus } : u
-      ));
-    } catch {
-      console.error('Failed to update user');
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not update user.'));
+      toast(next ? 'User reactivated' : 'User deactivated');
+    } catch (e) {
+      setUsers((list) => list.map((u) => (u.id === user.id ? { ...u, isActive: user.isActive } : u)));
+      toast(e instanceof Error ? e.message : 'Could not update user.', 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const deleteUser = async (userId: string) => {
-    if (!confirm('Are you sure you want to delete this user?')) return;
-
-    const token = localStorage.getItem('token');
-    if (!token) return;
-
+  const remove = async (user: User) => {
+    const ok = await confirm({
+      title: `Delete ${user.name || user.email}?`,
+      description: `This permanently deletes the account, its ${user._count.posts} posts and all related data. This cannot be undone.`,
+      confirmLabel: 'Delete user',
+    });
+    if (!ok) return;
+    setBusyId(user.id);
     try {
-      await fetch(`/api/admin/users/${userId}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      setUsers(users.filter(u => u.id !== userId));
-    } catch {
-      console.error('Failed to delete user');
+      const res = await adminFetch(`/api/admin/users/${user.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not delete user.'));
+      setUsers((list) => list.filter((u) => u.id !== user.id));
+      toast('User deleted');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not delete user.', 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const filteredUsers = users.filter(u => {
-    if (filter === 'active') return u.isActive;
-    if (filter === 'inactive') return !u.isActive;
-    return true;
-  });
+  const statusBadge = (u: User) =>
+    u.isActive ? <Badge tone="green">Active</Badge> : <Badge tone="red">Deactivated</Badge>;
 
-  if (loading) {
+  const planCell = (u: User) => (
+    <div className="flex items-center gap-1.5">
+      <span className="text-slate-900 dark:text-white">{tierLabel(u.subscriptionTier)}</span>
+      {u.subscriptionStatus === 'trial' && <Badge tone="amber">Trial</Badge>}
+    </div>
+  );
+
+  const actions = (u: User) => {
+    const isSelf = u.id === selfId;
+    if (isSelf) return <span className="text-xs text-slate-400">You</span>;
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-zinc-600 dark:text-zinc-400">Loading...</div>
+      <div className="flex items-center justify-end gap-1">
+        <button
+          onClick={() => toggleStatus(u)}
+          disabled={busyId === u.id}
+          className={buttonClass('ghost', 'sm')}
+        >
+          {u.isActive ? 'Deactivate' : 'Reactivate'}
+        </button>
+        {u.role !== 'admin' && (
+          <button
+            onClick={() => remove(u)}
+            disabled={busyId === u.id}
+            className={cx(buttonClass('ghost', 'sm'), 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30')}
+            aria-label={`Delete ${u.email}`}
+            title="Delete user"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
       </div>
     );
-  }
+  };
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-900">
-      <nav className="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-800">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          <h1 className="text-2xl font-bold">User Management</h1>
-          <Link href="/admin" className="text-sm hover:text-zinc-600 dark:hover:text-zinc-400">
-            Back to Dashboard
-          </Link>
-        </div>
-      </nav>
+    <>
+      <PageHeader title="Users" description="Accounts, plans and access." />
 
-      <main className="max-w-7xl mx-auto px-6 py-12">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-3xl font-bold">All Users ({filteredUsers.length})</h2>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setFilter('all')}
-              className={`px-4 py-2 text-sm rounded-lg ${
-                filter === 'all'
-                  ? 'bg-black text-white dark:bg-white dark:text-black'
-                  : 'bg-zinc-200 dark:bg-zinc-700'
-              }`}
-            >
-              All
-            </button>
-            <button
-              onClick={() => setFilter('active')}
-              className={`px-4 py-2 text-sm rounded-lg ${
-                filter === 'active'
-                  ? 'bg-black text-white dark:bg-white dark:text-black'
-                  : 'bg-zinc-200 dark:bg-zinc-700'
-              }`}
-            >
-              Active
-            </button>
-            <button
-              onClick={() => setFilter('inactive')}
-              className={`px-4 py-2 text-sm rounded-lg ${
-                filter === 'inactive'
-                  ? 'bg-black text-white dark:bg-white dark:text-black'
-                  : 'bg-zinc-200 dark:bg-zinc-700'
-              }`}
-            >
-              Inactive
-            </button>
+      {loading ? (
+        <Loading label="Loading users…" />
+      ) : loadError ? (
+        <Notice tone="error">
+          {loadError}{' '}
+          <button onClick={load} className="font-medium underline underline-offset-2">
+            Try again
+          </button>
+        </Notice>
+      ) : (
+        <Panel padded={false}>
+          <div className="flex flex-col md:flex-row md:items-center gap-3 p-4 border-b border-slate-200 dark:border-slate-800">
+            <Tabs
+              label="Filter users"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: 'All', count: counts.all },
+                { value: 'active', label: 'Active', count: counts.active },
+                { value: 'inactive', label: 'Deactivated', count: counts.inactive },
+                { value: 'admins', label: 'Admins', count: counts.admins },
+              ]}
+            />
+            <div className="relative md:ml-auto md:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search name, email or niche"
+                aria-label="Search users"
+                className={cx(inputClass, 'pl-9')}
+              />
+            </div>
           </div>
-        </div>
 
-        <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-700">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-zinc-500 uppercase">User</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-zinc-500 uppercase">Niche</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-zinc-500 uppercase">Posts</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-zinc-500 uppercase">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-zinc-500 uppercase">Last Login</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-zinc-500 uppercase">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-700">
-              {filteredUsers.map((user) => (
-                <tr key={user.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-900">
-                  <td className="px-6 py-4">
-                    <div className="font-medium">{user.name || 'No name'}</div>
-                    <div className="text-sm text-zinc-500">{user.email}</div>
-                    {user.role === 'admin' && (
-                      <span className="inline-block mt-1 px-2 py-0.5 text-xs bg-purple-100 dark:bg-purple-900 text-purple-800 dark:text-purple-200 rounded">
-                        Admin
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 text-sm">{user.niche || '-'}</td>
-                  <td className="px-6 py-4 text-sm">{user._count.posts}</td>
-                  <td className="px-6 py-4">
-                    <span className={`inline-block px-2 py-1 text-xs rounded ${
-                      user.isActive
-                        ? 'bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200'
-                        : 'bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200'
-                    }`}>
-                      {user.isActive ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-zinc-500">
-                    {user.lastLoginAt
-                      ? new Date(user.lastLoginAt).toLocaleDateString()
-                      : 'Never'}
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => toggleUserStatus(user.id, user.isActive)}
-                        className="text-xs px-3 py-1 border border-zinc-300 dark:border-zinc-600 rounded hover:bg-zinc-50 dark:hover:bg-zinc-700"
-                      >
-                        {user.isActive ? 'Deactivate' : 'Activate'}
-                      </button>
-                      {user.role !== 'admin' && (
-                        <button
-                          onClick={() => deleteUser(user.id)}
-                          className="text-xs px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700"
-                        >
-                          Delete
-                        </button>
-                      )}
+          {visible.length === 0 ? (
+            <EmptyState
+              title="No users match"
+              description={query ? `Nothing found for “${query}”.` : 'No users in this view.'}
+            />
+          ) : (
+            <>
+              {/* Desktop table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr>
+                      <th className={thClass}>User</th>
+                      <th className={thClass}>Plan</th>
+                      <th className={cx(thClass, 'text-right')}>Credits</th>
+                      <th className={cx(thClass, 'text-right')}>Posts</th>
+                      <th className={thClass}>Last sign-in</th>
+                      <th className={thClass}>Status</th>
+                      <th className={thClass}>
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((u) => (
+                      <tr key={u.id} className={trClass}>
+                        <td className={tdClass}>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-slate-900 dark:text-white">{u.name || '—'}</span>
+                            {u.role === 'admin' && <Badge tone="blue">Admin</Badge>}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">{u.email}</div>
+                        </td>
+                        <td className={tdClass}>{planCell(u)}</td>
+                        <td className={cx(tdClass, 'text-right tabular-nums')}>
+                          {u.subscriptionTier === 'byok' ? (
+                            <span className="text-slate-500">Own key</span>
+                          ) : (
+                            <>
+                              <span className="text-slate-900 dark:text-white">{u.creditsRemaining}</span>
+                              <span className="text-slate-400"> / {u.creditsTotal}</span>
+                            </>
+                          )}
+                        </td>
+                        <td className={cx(tdClass, 'text-right tabular-nums')}>{u._count.posts}</td>
+                        <td className={tdClass} title={u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : undefined}>
+                          {formatRelative(u.lastLoginAt)}
+                        </td>
+                        <td className={tdClass}>{statusBadge(u)}</td>
+                        <td className={cx(tdClass, 'text-right')}>{actions(u)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile list */}
+              <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {visible.map((u) => (
+                  <li key={u.id} className="px-4 py-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-sm text-slate-900 dark:text-white truncate">
+                            {u.name || u.email}
+                          </span>
+                          {u.role === 'admin' && <Badge tone="blue">Admin</Badge>}
+                        </div>
+                        {u.name && <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{u.email}</div>}
+                      </div>
+                      {statusBadge(u)}
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </main>
-    </div>
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                      <span>{tierLabel(u.subscriptionTier)}{u.subscriptionStatus === 'trial' ? ' (trial)' : ''}</span>
+                      {u.subscriptionTier !== 'byok' && <span className="tabular-nums">{u.creditsRemaining} credits</span>}
+                      <span className="tabular-nums">{u._count.posts} posts</span>
+                      <span>Joined {formatDate(u.createdAt)}</span>
+                    </div>
+                    <div className="mt-2">{actions(u)}</div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Panel>
+      )}
+    </>
   );
 }

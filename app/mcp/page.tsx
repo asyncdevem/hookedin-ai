@@ -374,7 +374,7 @@ export default function MCPPage() {
 
   return (
     <DashboardLayout>
-      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8">
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8">
         <div className="max-w-6xl mx-auto space-y-10">
           {/* Header Banner */}
           <div className="text-center max-w-3xl mx-auto space-y-4">

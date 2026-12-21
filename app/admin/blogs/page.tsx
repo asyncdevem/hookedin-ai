@@ -1,9 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Pencil, Trash2, Plus, Eye, EyeOff } from 'lucide-react';
+import { Plus, Pencil, Trash2, ExternalLink } from 'lucide-react';
+import {
+  PageHeader,
+  Panel,
+  Badge,
+  Tabs,
+  Loading,
+  EmptyState,
+  Notice,
+  buttonClass,
+  cx,
+} from '@/components/admin/ui';
+import { useAdminFeedback } from '@/components/admin/feedback';
+import { adminFetch, errorMessage, formatDate } from '@/lib/admin-client';
 
 interface Blog {
   id: string;
@@ -12,227 +24,185 @@ interface Blog {
   excerpt: string;
   published: boolean;
   createdAt: string;
-  author: {
-    name?: string;
-    email: string;
-  };
+  author: { name?: string | null; email: string };
 }
 
+type Filter = 'all' | 'published' | 'draft';
+
 export default function AdminBlogsPage() {
-  const router = useRouter();
+  const { toast, confirm } = useAdminFeedback();
   const [blogs, setBlogs] = useState<Blog[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    const user = localStorage.getItem('user');
-    
-    if (!token || !user) {
-      router.push('/login');
-      return;
-    }
-
-    const userData = JSON.parse(user);
-    if (userData.role !== 'admin') {
-      router.push('/dashboard');
-      return;
-    }
-
-    fetchBlogs(token);
-  }, [router]);
-
-  const fetchBlogs = async (token: string) => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
-      const res = await fetch('/api/admin/blogs', {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (!res.ok) {
-        setError('Failed to load blogs');
-        setLoading(false);
-        return;
-      }
-
-      const data = await res.json();
-      setBlogs(data);
-    } catch {
-      setError('Failed to load blogs');
+      const res = await adminFetch('/api/admin/blogs');
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not load posts.'));
+      setBlogs(await res.json());
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Could not load posts.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const togglePublish = async (blogId: string, currentStatus: boolean) => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
+  useEffect(() => {
+    load();
+  }, [load]);
 
+  const togglePublish = async (blog: Blog) => {
+    setBusyId(blog.id);
     try {
-      const res = await fetch(`/api/admin/blogs/${blogId}`, {
+      const res = await adminFetch(`/api/admin/blogs/${blog.id}`, {
         method: 'PATCH',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ published: !currentStatus }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ published: !blog.published }),
       });
-
-      if (res.ok) {
-        fetchBlogs(token);
-      }
-    } catch {
-      alert('Failed to update blog status');
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not update post.'));
+      setBlogs((list) => list.map((b) => (b.id === blog.id ? { ...b, published: !blog.published } : b)));
+      toast(blog.published ? 'Moved to drafts' : 'Published');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not update post.', 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const deleteBlog = async (blogId: string) => {
-    if (!confirm('Are you sure you want to delete this blog?')) return;
-
-    const token = localStorage.getItem('token');
-    if (!token) return;
-
+  const remove = async (blog: Blog) => {
+    const ok = await confirm({
+      title: `Delete “${blog.title}”?`,
+      description: blog.published ? 'The post is live. Its URL will stop working.' : 'This cannot be undone.',
+      confirmLabel: 'Delete post',
+    });
+    if (!ok) return;
+    setBusyId(blog.id);
     try {
-      const res = await fetch(`/api/admin/blogs/${blogId}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-
-      if (res.ok) {
-        fetchBlogs(token);
-      }
-    } catch {
-      alert('Failed to delete blog');
+      const res = await adminFetch(`/api/admin/blogs/${blog.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not delete post.'));
+      setBlogs((list) => list.filter((b) => b.id !== blog.id));
+      toast('Post deleted');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not delete post.', 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#1a1a2e]">
-        <div className="text-[#74739E] dark:text-[#9493b8]">Loading...</div>
-      </div>
-    );
-  }
+  const published = blogs.filter((b) => b.published).length;
+  const visible = blogs.filter((b) =>
+    filter === 'published' ? b.published : filter === 'draft' ? !b.published : true
+  );
+
+  const newButton = (
+    <Link href="/admin/blogs/create" className={buttonClass('primary')}>
+      <Plus className="w-4 h-4" aria-hidden />
+      New post
+    </Link>
+  );
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#1a1a2e]">
-      <nav className="border-b border-[#74739E]/20 bg-white dark:bg-[#252540]">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          <h1 className="text-2xl font-bold text-[#2B2B6F] dark:text-white">Blog Management</h1>
-          <div className="flex gap-4">
-            <Link href="/admin" className="text-sm text-[#74739E] hover:text-[#22AEAF] transition-colors">
-              Dashboard
-            </Link>
-            <Link href="/admin/users" className="text-sm text-[#74739E] hover:text-[#22AEAF] transition-colors">
-              Users
-            </Link>
-            <Link href="/dashboard" className="text-sm text-[#74739E] hover:text-[#22AEAF] transition-colors">
-              User View
-            </Link>
-          </div>
-        </div>
-      </nav>
+    <>
+      <PageHeader title="Blog" description="Articles published at /blog." actions={blogs.length > 0 ? newButton : undefined} />
 
-      <main className="max-w-7xl mx-auto px-6 py-12">
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h2 className="text-3xl font-bold text-[#2B2B6F] dark:text-white">Blogs</h2>
-            <p className="text-[#74739E] dark:text-[#9493b8] mt-2">
-              Manage blog posts and content
-            </p>
+      {loading ? (
+        <Loading label="Loading posts…" />
+      ) : loadError ? (
+        <Notice tone="error">
+          {loadError}{' '}
+          <button onClick={load} className="font-medium underline underline-offset-2">
+            Try again
+          </button>
+        </Notice>
+      ) : blogs.length === 0 ? (
+        <Panel padded={false}>
+          <EmptyState title="No posts yet" description="Write your first article for the public blog." action={newButton} />
+        </Panel>
+      ) : (
+        <Panel padded={false}>
+          <div className="p-4 border-b border-slate-200 dark:border-slate-800">
+            <Tabs
+              label="Filter posts"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: 'All', count: blogs.length },
+                { value: 'published', label: 'Published', count: published },
+                { value: 'draft', label: 'Drafts', count: blogs.length - published },
+              ]}
+            />
           </div>
-          <Link
-            href="/admin/blogs/create"
-            className="flex items-center gap-2 px-6 py-3 bg-[#22AEAF] text-white rounded-lg hover:bg-[#1d9899] transition-all shadow-md hover:shadow-lg"
-          >
-            <Plus className="w-5 h-5" />
-            Create Blog
-          </Link>
-        </div>
-
-        {error && (
-          <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-600 dark:text-red-400">
-            {error}
-          </div>
-        )}
-
-        {blogs.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-[#74739E] dark:text-[#9493b8] mb-4">No blogs yet</p>
-            <Link
-              href="/admin/blogs/create"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-[#2B2B6F] text-white rounded-lg hover:bg-[#1f1f52] transition-all"
-            >
-              <Plus className="w-5 h-5" />
-              Create Your First Blog
-            </Link>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {blogs.map((blog) => (
-              <div
-                key={blog.id}
-                className="bg-[#F8F9FA] dark:bg-[#252540] rounded-lg p-6 border border-[#74739E]/20 hover:border-[#22AEAF]/50 transition-all"
-              >
-                <div className="flex justify-between items-start gap-4">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-2">
-                      <h3 className="text-xl font-semibold text-[#2B2B6F] dark:text-white">
-                        {blog.title}
-                      </h3>
-                      <span
-                        className={`px-3 py-1 text-xs font-medium rounded-full ${
-                          blog.published
-                            ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                            : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
-                        }`}
+          {visible.length === 0 ? (
+            <EmptyState title="No posts in this view" />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {visible.map((blog) => (
+                <li key={blog.id} className="flex flex-col sm:flex-row sm:items-center gap-3 px-5 py-4">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/admin/blogs/edit/${blog.id}`}
+                        className="font-medium text-slate-900 dark:text-white hover:text-[#0a66c2] truncate"
                       >
-                        {blog.published ? 'Published' : 'Draft'}
-                      </span>
+                        {blog.title}
+                      </Link>
+                      {blog.published ? <Badge tone="green">Published</Badge> : <Badge>Draft</Badge>}
                     </div>
-                    <p className="text-[#74739E] dark:text-[#9493b8] mb-3">
-                      {blog.excerpt}
+                    {blog.excerpt && (
+                      <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400 line-clamp-1">{blog.excerpt}</p>
+                    )}
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      /blog/{blog.slug} · {blog.author.name || blog.author.email} · {formatDate(blog.createdAt)}
                     </p>
-                    <div className="flex items-center gap-4 text-sm text-[#74739E] dark:text-[#9493b8]">
-                      <span>/{blog.slug}</span>
-                      <span>•</span>
-                      <span>By {blog.author.name || blog.author.email}</span>
-                      <span>•</span>
-                      <span>{new Date(blog.createdAt).toLocaleDateString()}</span>
-                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
-                      onClick={() => togglePublish(blog.id, blog.published)}
-                      className="p-2 text-[#74739E] hover:text-[#22AEAF] hover:bg-white dark:hover:bg-[#1a1a2e] rounded-lg transition-all"
-                      title={blog.published ? 'Unpublish' : 'Publish'}
+                      onClick={() => togglePublish(blog)}
+                      disabled={busyId === blog.id}
+                      className={buttonClass('ghost', 'sm')}
                     >
-                      {blog.published ? (
-                        <EyeOff className="w-5 h-5" />
-                      ) : (
-                        <Eye className="w-5 h-5" />
-                      )}
+                      {blog.published ? 'Unpublish' : 'Publish'}
                     </button>
+                    {blog.published && (
+                      <a
+                        href={`/blog/${blog.slug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={buttonClass('ghost', 'sm')}
+                        aria-label={`View ${blog.title}`}
+                        title="View live post"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </a>
+                    )}
                     <Link
                       href={`/admin/blogs/edit/${blog.id}`}
-                      className="p-2 text-[#74739E] hover:text-[#22AEAF] hover:bg-white dark:hover:bg-[#1a1a2e] rounded-lg transition-all"
+                      className={buttonClass('ghost', 'sm')}
+                      aria-label={`Edit ${blog.title}`}
                       title="Edit"
                     >
-                      <Pencil className="w-5 h-5" />
+                      <Pencil className="w-4 h-4" />
                     </Link>
                     <button
-                      onClick={() => deleteBlog(blog.id)}
-                      className="p-2 text-[#74739E] hover:text-red-600 hover:bg-white dark:hover:bg-[#1a1a2e] rounded-lg transition-all"
+                      onClick={() => remove(blog)}
+                      disabled={busyId === blog.id}
+                      className={cx(buttonClass('ghost', 'sm'), 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30')}
+                      aria-label={`Delete ${blog.title}`}
                       title="Delete"
                     >
-                      <Trash2 className="w-5 h-5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </main>
-    </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      )}
+    </>
   );
 }

@@ -1,6 +1,8 @@
 import { prisma } from './prisma';
 import { PRICING_PLANS, type PricingPlan } from '@/config/pricing';
 
+export const UNLIMITED_CREDITS_SENTINEL = 999999;
+
 /**
  * Get current pricing (from database if available, otherwise from config)
  */
@@ -16,17 +18,25 @@ export async function getCurrentPricing(): Promise<PricingPlan[]> {
       return PRICING_PLANS;
     }
 
-    // Merge database pricing with config structure
+    // Merge database overrides into the fields the UI reads. Billing periods
+    // use flat per-month pricing (no period discounts), so they derive from
+    // the monthly price. BYOK "unlimited" credits are stored as 999999.
     return PRICING_PLANS.map(plan => {
       const dbPrice = dbPricing.find(p => p.tier === plan.id);
-      if (dbPrice) {
-        return {
-          ...plan,
-          price: dbPrice.price,
-          credits: dbPrice.credits,
-        };
-      }
-      return plan;
+      if (!dbPrice) return plan;
+      const monthlyPrice = plan.id === 'free' ? 0 : dbPrice.price;
+      const monthlyCredits: PricingPlan['monthlyCredits'] =
+        plan.monthlyCredits === 'unlimited' || dbPrice.credits >= UNLIMITED_CREDITS_SENTINEL
+          ? 'unlimited'
+          : dbPrice.credits;
+      return {
+        ...plan,
+        monthlyPrice,
+        quarterlyPrice: monthlyPrice * 3,
+        biannualPrice: monthlyPrice * 6,
+        annualPrice: monthlyPrice * 12,
+        monthlyCredits,
+      };
     });
   } catch (error) {
     console.error('Error fetching dynamic pricing:', error);

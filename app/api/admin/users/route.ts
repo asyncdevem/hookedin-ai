@@ -23,6 +23,11 @@ export async function GET(req: NextRequest) {
       is_active: true,
       last_login_at: true,
       created_at: true,
+      subscription_tier: true,
+      subscription_status: true,
+      credits_remaining: true,
+      credits_total: true,
+      credits_reset_date: true,
       _count: {
         select: {
           posts: true,
@@ -33,6 +38,28 @@ export async function GET(req: NextRequest) {
     orderBy: { created_at: 'desc' },
   });
 
-  return NextResponse.json(users);
+  // Transform to camelCase for frontend
+  const transformedUsers = users.map(user => ({
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    niche: user.niche,
+    defaultTone: user.default_tone,
+    role: user.role,
+    isActive: user.is_active,
+    lastLoginAt: user.last_login_at,
+    createdAt: user.created_at,
+    subscriptionTier: user.subscription_tier,
+    subscriptionStatus: user.subscription_status,
+    creditsRemaining: user.credits_remaining ?? 0,
+    creditsTotal: user.credits_total ?? 0,
+    creditsResetDate: user.credits_reset_date,
+    _count: {
+      posts: user._count.posts,
+      apiKeys: user._count.api_keys,
+    },
+  }));
+
+  return NextResponse.json(transformedUsers);
 }
 

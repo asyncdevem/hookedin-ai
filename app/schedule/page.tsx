@@ -66,7 +66,7 @@ function SchedulePageContent() {
 
   return (
     <DashboardLayout>
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-[#0b0f17] dark:to-[#161f30] p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8">
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8">
         <div className="max-w-7xl mx-auto">
           {/* Page Header */}
           <div className="mb-8">
@@ -110,7 +110,7 @@ export default function SchedulePage() {
   return (
     <Suspense fallback={
       <DashboardLayout>
-        <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-[#0b0f17] dark:to-[#161f30] p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8">
+        <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8">
           <div className="max-w-7xl mx-auto">
             <div className="mb-8">
               <h1 className="text-3xl font-bold text-[#2A2950] dark:text-white mb-2">

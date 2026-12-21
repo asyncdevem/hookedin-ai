@@ -56,7 +56,25 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ users });
+    // Transform to camelCase for frontend
+    const transformedUsers = users.map(user => ({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      subscriptionTier: user.subscription_tier,
+      subscriptionStatus: user.subscription_status,
+      trialEndsAt: user.trial_ends_at,
+      trialGrantedAt: user.trial_granted_at,
+      trialGrantedBy: user.trial_granted_by,
+      usedCouponCode: user.used_coupon_code,
+      createdAt: user.created_at,
+      trialGranter: user.users ? {
+        name: user.users.name,
+        email: user.users.email,
+      } : null,
+    }));
+
+    return NextResponse.json({ users: transformedUsers });
   } catch (error) {
     console.error('Error fetching trial users:', error);
     return NextResponse.json(
