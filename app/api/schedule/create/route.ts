@@ -3,73 +3,12 @@ import { Client } from '@upstash/qstash';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { canAccessFeature } from '@/lib/subscription';
+import { convertLocalToUTC } from '@/lib/timezone';
 import crypto from 'crypto';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
 
-
-// Timezone offset map (hours from UTC) - Same as MCP
-const TIMEZONE_OFFSETS: Record<string, number> = {
-  'UTC': 0,
-  'America/New_York': -5,
-  'America/Chicago': -6,
-  'America/Denver': -7,
-  'America/Los_Angeles': -8,
-  'America/Toronto': -5,
-  'America/Vancouver': -8,
-  'Europe/London': 0,
-  'Europe/Paris': 1,
-  'Europe/Berlin': 1,
-  'Europe/Madrid': 1,
-  'Europe/Rome': 1,
-  'Europe/Amsterdam': 1,
-  'Europe/Stockholm': 1,
-  'Europe/Warsaw': 1,
-  'Europe/Moscow': 3,
-  'Asia/Dubai': 4,
-  'Asia/Karachi': 5,
-  'Asia/Kolkata': 5.5,
-  'Asia/Dhaka': 6,
-  'Asia/Bangkok': 7,
-  'Asia/Singapore': 8,
-  'Asia/Jakarta': 7,
-  'Asia/Shanghai': 8,
-  'Asia/Hong_Kong': 8,
-  'Asia/Tokyo': 9,
-  'Asia/Seoul': 9,
-  'Asia/Manila': 8,
-  'Australia/Sydney': 10,
-  'Australia/Melbourne': 10,
-  'Australia/Brisbane': 10,
-  'Australia/Perth': 8,
-  'Pacific/Auckland': 12,
-};
-
-/**
- * Convert local time to UTC
- * FIXED: Proper timezone offset handling
- */
-function convertLocalToUTC(dateTimeStr: string, timezone: string): Date {
-  const offset = TIMEZONE_OFFSETS[timezone] || 0;
-  
-  // Parse: "2026-08-30T14:40:00"
-  const parts = dateTimeStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
-  if (!parts) {
-    throw new Error('Invalid datetime format');
-  }
-  
-  const [, year, month, day, hour, minute, second] = parts.map(Number);
-  
-  // TIMEZONE LOGIC:
-  // If user is in UTC+5 (Asia/Karachi) and wants 14:40 local time:
-  // UTC time = 14:40 - 5 = 09:40 UTC
-  // If user is in UTC-5 (America/New_York) and wants 14:40 local time:
-  // UTC time = 14:40 + 5 = 19:40 UTC
-  //
-  // Formula: UTC_hour = local_hour - timezone_offset
-  return new Date(Date.UTC(year, month - 1, day, hour - offset, minute, second));
-}
 
 function getUserIdFromRequest(req: NextRequest): string | null {
   const authHeader = req.headers.get('authorization');
@@ -162,7 +101,7 @@ export async function POST(req: NextRequest) {
       scheduledDate = convertLocalToUTC(scheduledFor, userTimezone);
     } catch (error) {
       return NextResponse.json(
-        { error: 'Invalid datetime format. Use ISO format: YYYY-MM-DDTHH:MM:SS' },
+        { error: 'Invalid datetime or timezone. Use local ISO format: YYYY-MM-DDTHH:MM[:SS]' },
         { status: 400 }
       );
     }
