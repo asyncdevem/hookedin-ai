@@ -394,9 +394,15 @@ export default function CalendarView({ onScheduleClick, onPostClick, onEditPost,
               <span className="w-5 h-5 border-2 border-[#0a66c2] border-t-transparent rounded-full animate-spin" />
             </div>
           ) : listPosts.length === 0 ? (
-            <p className="px-6 py-14 text-center text-sm text-slate-500 dark:text-slate-400">
-              {listFilter === 'upcoming' ? 'Nothing scheduled yet.' : listFilter === 'posted' ? 'Nothing published yet.' : 'No failed posts.'}
-            </p>
+            <div className="px-6 py-12 text-center flex flex-col items-center">
+              <div className="mb-4 rounded-2xl bg-white p-2 border border-slate-100 dark:border-slate-700/60">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/assets/illustrations/img_empty_calendar.jpg" alt="" className="w-44 h-32 object-contain mx-auto rounded-xl" />
+              </div>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                {listFilter === 'upcoming' ? 'Nothing scheduled yet.' : listFilter === 'posted' ? 'Nothing published yet.' : 'No failed posts.'}
+              </p>
+            </div>
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {listPosts.map((p) => renderPostRow(p, true))}

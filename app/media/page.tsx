@@ -231,7 +231,11 @@ export default function MediaLibraryPage() {
               ))}
             </div>
           ) : visible.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30] px-6 py-14 text-center">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30] px-6 py-12 text-center flex flex-col items-center">
+              <div className="mb-4 rounded-2xl bg-white p-2 border border-slate-100 dark:border-slate-700/60">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/assets/illustrations/img_empty_media.jpg" alt="" className="w-44 h-32 object-contain mx-auto rounded-xl" />
+              </div>
               <p className="text-sm font-medium text-slate-900 dark:text-white">{q ? 'No files match' : 'No files yet'}</p>
               {!q && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Upload images or PDFs to reuse them across posts.</p>}
             </div>

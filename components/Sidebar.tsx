@@ -53,9 +53,12 @@ interface StoredUser {
 export function BrandMark({ showName = true }: { showName?: boolean }) {
   return (
     <span className="flex items-center gap-2">
-      <span className="w-8 h-8 rounded-lg bg-[#0a66c2] text-white text-sm font-bold flex items-center justify-center shrink-0">
-        HI
-      </span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/assets/logo.png"
+        alt="HookedIn logo"
+        className="w-8 h-8 rounded-lg object-cover shrink-0"
+      />
       {showName && (
         <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
           Hooked<span className="text-[#0a66c2]">In</span>

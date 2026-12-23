@@ -17,6 +17,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "HookedIn - Write Better LinkedIn Posts",
   description: "Generate, format, and prepare LinkedIn-native posts with AI",
+  icons: {
+    icon: "/assets/logo.png",
+    apple: "/assets/logo.png",
+  },
 };
 
 export default function RootLayout({
