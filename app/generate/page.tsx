@@ -461,7 +461,11 @@ export default function GeneratePage() {
                   </div>
                 </div>
               ) : (
-                <div className="px-6 py-16 text-center">
+                <div className="px-6 py-12 text-center flex flex-col items-center">
+                  <div className="mb-4 rounded-2xl bg-white p-2 border border-slate-100 dark:border-slate-700/60">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/assets/illustrations/img_ai_studio.jpg" alt="" className="w-44 h-32 object-contain mx-auto rounded-xl" />
+                  </div>
                   <p className="text-sm font-medium text-slate-900 dark:text-white">Your post will appear here</p>
                   <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                     Need a starting point?{' '}

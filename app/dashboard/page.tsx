@@ -513,9 +513,13 @@ function DashboardContent() {
                 </button>
               </div>
             ) : visiblePosts.length === 0 ? (
-              <div className="py-14 px-6 text-center">
+              <div className="py-12 px-6 text-center flex flex-col items-center">
                 {posts.length === 0 ? (
                   <>
+                    <div className="mb-4 rounded-2xl bg-white p-2 border border-slate-100 dark:border-slate-700/60">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/assets/illustrations/img_empty_posts.jpg" alt="" className="w-44 h-32 object-contain mx-auto rounded-xl" />
+                    </div>
                     <p className="text-sm font-medium text-slate-900 dark:text-white">No posts yet</p>
                     <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                       Write your first post with AI, or format text you already have for free.

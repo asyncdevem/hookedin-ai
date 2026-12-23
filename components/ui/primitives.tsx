@@ -182,15 +182,23 @@ export function EmptyState({
   title,
   description,
   action,
+  illustration,
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
+  illustration?: string;
 }) {
   return (
-    <div className="px-6 py-14 text-center">
+    <div className="px-6 py-12 text-center flex flex-col items-center">
+      {illustration && (
+        <div className="mb-4 rounded-2xl bg-white p-2 shadow-sm border border-slate-100 dark:border-slate-700/60">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={illustration} alt="" className="w-40 h-30 object-contain mx-auto rounded-xl" />
+        </div>
+      )}
       <p className="text-sm font-medium text-slate-900 dark:text-white">{title}</p>
-      {description && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>}
+      {description && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 max-w-sm">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

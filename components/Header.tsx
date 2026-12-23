@@ -49,7 +49,7 @@ export default function Header() {
 
   const logo = (
     <Link href="/" className="flex items-center gap-2.5 group" aria-label="HookedIn home">
-      <Image src="/assets/logo.svg" alt="" width={40} height={40} className="w-10 h-10 object-contain group-hover:scale-105 transition-transform" priority />
+      <Image src="/assets/logo.png" alt="HookedIn logo" width={40} height={40} className="w-10 h-10 rounded-xl object-cover group-hover:scale-105 transition-transform" priority />
       <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
         Hooked<span className="text-[#0a66c2]">In</span>
       </span>

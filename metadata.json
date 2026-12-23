@@ -1,0 +1,6 @@
+{
+  "name": "HookedIn",
+  "description": "AI-powered LinkedIn content studio with Unicode formatting, drafts, ideas, calendar scheduling, and post graphics",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

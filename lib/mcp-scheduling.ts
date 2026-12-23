@@ -5,69 +5,8 @@
 
 import { prisma } from '@/lib/prisma';
 import { secureMCPOperation, sanitizeInput, MCPSecurityError } from '@/lib/mcp-security';
+import { convertLocalToUTC } from '@/lib/timezone';
 import crypto from 'crypto';
-
-// Timezone offset map (hours from UTC)
-const TIMEZONE_OFFSETS: Record<string, number> = {
-  'UTC': 0,
-  'America/New_York': -5,    // EST
-  'America/Chicago': -6,     // CST  
-  'America/Denver': -7,      // MST
-  'America/Los_Angeles': -8, // PST
-  'America/Toronto': -5,
-  'America/Vancouver': -8,
-  'Europe/London': 0,        // GMT
-  'Europe/Paris': 1,         // CET
-  'Europe/Berlin': 1,
-  'Europe/Madrid': 1,
-  'Europe/Rome': 1,
-  'Europe/Amsterdam': 1,
-  'Europe/Stockholm': 1,
-  'Europe/Warsaw': 1,
-  'Europe/Moscow': 3,
-  'Asia/Dubai': 4,           // GST
-  'Asia/Karachi': 5,         // PKT
-  'Asia/Kolkata': 5.5,       // IST
-  'Asia/Dhaka': 6,
-  'Asia/Bangkok': 7,
-  'Asia/Singapore': 8,
-  'Asia/Jakarta': 7,
-  'Asia/Shanghai': 8,
-  'Asia/Hong_Kong': 8,
-  'Asia/Tokyo': 9,
-  'Asia/Seoul': 9,
-  'Asia/Manila': 8,
-  'Australia/Sydney': 10,    // AEST
-  'Australia/Melbourne': 10,
-  'Australia/Brisbane': 10,
-  'Australia/Perth': 8,
-  'Pacific/Auckland': 12,
-};
-
-/**
- * Convert local time to UTC
- * FIXED: Proper timezone offset handling
- */
-function convertLocalToUTC(dateTimeStr: string, timezone: string): Date {
-  const offset = TIMEZONE_OFFSETS[timezone] || 0;
-  
-  // Parse: "2026-08-30T14:40:00"
-  const parts = dateTimeStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
-  if (!parts) {
-    throw new Error('Invalid datetime format');
-  }
-  
-  const [, year, month, day, hour, minute, second] = parts.map(Number);
-  
-  // TIMEZONE LOGIC:
-  // If user is in UTC+5 (Asia/Karachi) and wants 14:40 local time:
-  // UTC time = 14:40 - 5 = 09:40 UTC
-  // If user is in UTC-5 (America/New_York) and wants 14:40 local time:
-  // UTC time = 14:40 + 5 = 19:40 UTC
-  //
-  // Formula: UTC_hour = local_hour - timezone_offset
-  return new Date(Date.UTC(year, month - 1, day, hour - offset, minute, second));
-}
 
 /**
  * Tool 15: get_content_calendar

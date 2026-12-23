@@ -36,7 +36,7 @@ export default function Footer() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-8">
           <div className="col-span-2">
             <Link href="/" className="inline-flex items-center gap-2" aria-label="HookedIn home">
-              <Image src="/assets/logo.svg" alt="" width={32} height={32} className="w-8 h-8 object-contain" />
+              <Image src="/assets/logo.png" alt="HookedIn logo" width={32} height={32} className="w-8 h-8 rounded-lg object-cover" />
               <span className="text-base font-bold text-slate-900 dark:text-white">
                 Hooked<span className="text-[#0a66c2]">In</span>
               </span>
