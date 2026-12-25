@@ -508,16 +508,39 @@ function FormatPageContent() {
 
                 <div className={`mx-auto transition-all ${isMobilePreview ? 'max-w-xs' : 'w-full'}`}>
                   <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5 bg-white dark:bg-[#111827] shadow-xs space-y-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-sm">
-                        {userProfile?.name?.charAt(0) || 'U'}
-                      </div>
-                      <div>
-                        <div className="font-bold text-xs text-slate-900 dark:text-white">
-                          {userProfile?.name || 'Your Profile'}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {userProfile?.avatar ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={userProfile.avatar}
+                            alt=""
+                            className="w-10 h-10 rounded-full object-cover shrink-0"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                            {userProfile?.name?.charAt(0).toUpperCase() || 'U'}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-bold text-xs text-slate-900 dark:text-white truncate">
+                            {userProfile?.name || 'Your Profile'}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">Now · Public</div>
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">Now · Public</div>
                       </div>
+                      <svg
+                        viewBox="0 0 24 24"
+                        aria-label="LinkedIn"
+                        role="img"
+                        className="w-6 h-6 shrink-0"
+                      >
+                        <rect width="24" height="24" rx="3" fill="#0A66C2" />
+                        <path
+                          fill="#fff"
+                          d="M7.2 9.4H4.8V19h2.4V9.4ZM6 5A1.5 1.5 0 1 0 6 8a1.5 1.5 0 0 0 0-3ZM19.2 13.4c0-2.9-1.5-4.3-3.6-4.3-1.7 0-2.4.9-2.8 1.5V9.4H10.4V19h2.4v-4.7c0-1.2.2-2.4 1.8-2.4 1.5 0 1.5 1.4 1.5 2.5V19h2.4l.7-5.6Z"
+                        />
+                      </svg>
                     </div>
 
                     {content.trim() ? (
