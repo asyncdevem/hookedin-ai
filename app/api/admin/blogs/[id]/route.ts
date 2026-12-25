@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyAdmin, logActivity } from '@/lib/admin-auth';
+import { updateBlog, updateBlogSchema } from '@/lib/blogs';
+import { validateBlogImage } from '@/lib/safe-blog-image';
+import { readLimitedFormData, RequestBodyTooLargeError } from '@/lib/request-body';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
@@ -10,15 +13,6 @@ export const dynamic = 'force-dynamic';
 // SECURITY: Schema with UUID validation
 const paramsSchema = z.object({
   id: z.string().uuid('Invalid blog ID format'),
-});
-
-const updateBlogSchema = z.object({
-  title: z.string().optional(),
-  slug: z.string().optional(),
-  excerpt: z.string().optional(),
-  content: z.string().optional(),
-  published: z.string().transform(val => val === 'true').optional(),
-  removeImage: z.string().optional(),
 });
 
 export async function GET(
@@ -77,6 +71,9 @@ export async function PATCH(
   if (!adminId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  if (req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'multipart/form-data') {
+    return NextResponse.json({ error: 'Content-Type must be multipart/form-data' }, { status: 415 });
+  }
 
   try {
     const { id } = await params;
@@ -90,50 +87,52 @@ export async function PATCH(
       }, { status: 400 });
     }
     
-    const formData = await req.formData();
+    const formData = await readLimitedFormData(req, 6 * 1024 * 1024);
     
     const data = updateBlogSchema.parse({
-      title: formData.get('title'),
-      slug: formData.get('slug'),
-      excerpt: formData.get('excerpt'),
-      content: formData.get('content'),
-      published: formData.get('published'),
-      removeImage: formData.get('removeImage'),
+      title: formData.get('title') || undefined,
+      slug: formData.get('slug') || undefined,
+      excerpt: formData.get('excerpt') || undefined,
+      content: formData.get('content') || undefined,
+      published: formData.get('published') === null
+        ? undefined
+        : formData.get('published') === 'true',
     });
 
-    const coverImageFile = formData.get('coverImage') as File | null;
-    const updateData: Record<string, unknown> = {
-      title: data.title,
-      slug: data.slug,
-      excerpt: data.excerpt,
-      content: data.content,
-      published: data.published,
-    };
-
-    // Handle image upload
-    if (coverImageFile) {
-      const bytes = await coverImageFile.arrayBuffer();
-      updateData.cover_image = Buffer.from(bytes);
-      updateData.image_type = coverImageFile.type;
-    } else if (data.removeImage === 'true') {
-      updateData.cover_image = null;
-      updateData.image_type = null;
+    const coverImageEntry = formData.get('coverImage');
+    if (coverImageEntry !== null && !(coverImageEntry instanceof File)) {
+      return NextResponse.json({ error: 'Cover image must be a file.' }, { status: 400 });
     }
+    const coverImageFile = coverImageEntry;
+    let image: { bytes: Uint8Array<ArrayBuffer>; imageType: string } | null | undefined;
 
-    // Remove undefined values
-    Object.keys(updateData).forEach(key => 
-      updateData[key] === undefined && delete updateData[key]
-    );
-
-    const blog = await prisma.blogs.update({
-      where: { id },
-      data: updateData,
-    });
+    if (coverImageFile) {
+      if (coverImageFile.size > 5 * 1024 * 1024) {
+        return NextResponse.json({ error: 'Cover image must be 5 MB or smaller.' }, { status: 400 });
+      }
+      const bytes = new Uint8Array(await coverImageFile.arrayBuffer());
+      let imageType: string;
+      try {
+        imageType = await validateBlogImage(bytes);
+      } catch {
+        return NextResponse.json({ error: 'Cover image must be a valid JPEG, PNG, GIF, or WebP file.' }, { status: 400 });
+      }
+      image = { bytes, imageType };
+    } else if (formData.get('removeImage') === 'true') {
+      image = null;
+    }
+    const blog = await updateBlog(id, data, image);
 
     await logActivity(adminId, 'update_blog', { blogId: id }, req);
 
     return NextResponse.json(blog);
   } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: 'Request body must be 6 MB or smaller.' }, { status: 413 });
+    }
+    if (error instanceof TypeError) {
+      return NextResponse.json({ error: 'Invalid multipart request.' }, { status: 400 });
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });
     }

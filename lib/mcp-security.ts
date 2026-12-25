@@ -4,6 +4,7 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { checkUserRateLimit } from '@/lib/rate-limit';
 
 /**
  * Security error class for MCP operations
@@ -86,17 +87,12 @@ export function sanitizeInput(input: string, maxLength: number = 10000): string 
   return input.replace(/\0/g, '');
 }
 
-/**
- * Rate limiting check (placeholder for future implementation)
- */
 export async function checkRateLimit(
   userId: string,
   operation: string,
   limit: number = 100
 ): Promise<boolean> {
-  // TODO: Implement Redis-based rate limiting
-  // For now, return true (no limit)
-  return true;
+  return checkUserRateLimit(userId, operation, limit);
 }
 
 /**

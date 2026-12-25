@@ -96,6 +96,66 @@ model blogs {
   @@index([slug])
 }
 
+model mcp_oauth_clients {
+  id                         String   @id
+  client_id                  String   @unique
+  client_secret_hash         String?
+  client_name                String
+  redirect_uris              String[]
+  grant_types                String[] @default(["authorization_code", "refresh_token"])
+  response_types             String[] @default(["code"])
+  scopes                     String[] @default(["posts:read", "posts:write", "linkedin:publish", "schedule:write"])
+  token_endpoint_auth_method String   @default("none")
+  created_at                 DateTime @default(now())
+  updated_at                 DateTime @updatedAt
+}
+
+model mcp_oauth_codes {
+  id             String   @id
+  code_hash      String   @unique
+  code_type      String   @default("authorization_code")
+  client_id      String
+  user_id        String
+  redirect_uri   String
+  scopes         String[]
+  code_challenge String
+  expires_at     DateTime
+  created_at     DateTime @default(now())
+  users          users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([client_id])
+  @@index([expires_at])
+}
+
+model mcp_oauth_grants {
+  id                          String    @id
+  client_id                   String
+  user_id                     String
+  scopes                      String[]
+  access_token_hash           String
+  refresh_token_hash          String    @unique
+  previous_refresh_token_hash String?   @unique
+  access_expires_at           DateTime
+  refresh_expires_at          DateTime
+  revoked_at                  DateTime?
+  created_at                  DateTime  @default(now())
+  updated_at                  DateTime  @updatedAt
+  users                       users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([client_id])
+  @@index([user_id])
+  @@index([revoked_at])
+}
+
+model mcp_rate_limits {
+  key          String
+  window_start DateTime @db.Timestamptz(3)
+  count        Int
+
+  @@id([key, window_start])
+  @@index([window_start])
+}
+
 model coupon_usages {
   id        String   @id
   coupon_id String
@@ -136,7 +196,7 @@ model coupons {
 }
 
 model linkedin_accounts {
-  id              String             @id @default(cuid())
+  id              String            @id @default(cuid())
   user_id         String
   linkedin_id     String
   name            String
@@ -144,13 +204,13 @@ model linkedin_accounts {
   avatar          String?
   access_token    String
   refresh_token   String?
-  token_expiry    DateTime?          @db.Timestamp(6)
-  is_primary      Boolean            @default(false)
-  is_active       Boolean            @default(true)
-  account_type    String             @default("personal")
-  created_at      DateTime           @default(now()) @db.Timestamp(6)
-  updated_at      DateTime           @default(now()) @updatedAt @db.Timestamp(6)
-  users           users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  token_expiry    DateTime?         @db.Timestamp(6)
+  is_primary      Boolean           @default(false)
+  is_active       Boolean           @default(true)
+  account_type    String            @default("personal")
+  created_at      DateTime          @default(now()) @db.Timestamp(6)
+  updated_at      DateTime          @default(now()) @updatedAt @db.Timestamp(6)
+  users           users             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   posts           posts[]
   scheduled_posts scheduled_posts[]
 
@@ -233,7 +293,7 @@ model payment_settings {
 
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model posts {
-  id                  String              @id
+  id                  String             @id
   user_id             String
   linkedin_account_id String?
   title               String?
@@ -241,16 +301,16 @@ model posts {
   formatted_content   String
   post_type           String?
   tone                String?
-  created_at          DateTime            @default(now())
+  created_at          DateTime           @default(now())
   updated_at          DateTime
-  has_media           Boolean             @default(false)
+  has_media           Boolean            @default(false)
   media_description   String?
   media_thumbnail     String?
   media_title         String?
   media_type          String?
   media_url           String?
-  users               users               @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  linkedin_accounts   linkedin_accounts?  @relation(fields: [linkedin_account_id], references: [id], onDelete: SetNull)
+  users               users              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  linkedin_accounts   linkedin_accounts? @relation(fields: [linkedin_account_id], references: [id], onDelete: SetNull)
   og_assets           og_assets[]
 
   @@index([user_id, created_at(sort: Desc)], map: "idx_posts_user_created")
@@ -279,29 +339,29 @@ model pricing_config {
 }
 
 model scheduled_posts {
-  id                  String              @id
+  id                  String             @id
   user_id             String
   linkedin_account_id String?
   post_content        String
   scheduled_for       DateTime
-  status              String              @default("pending")
+  status              String             @default("pending")
   linkedin_post_id    String?
   error_message       String?
-  created_at          DateTime            @default(now())
+  created_at          DateTime           @default(now())
   updated_at          DateTime
   organization_id     String?
   organization_name   String?
-  post_as_page        Boolean             @default(false)
-  has_media           Boolean             @default(false)
+  post_as_page        Boolean            @default(false)
+  has_media           Boolean            @default(false)
   media_description   String?
   media_thumbnail     String?
   media_title         String?
   media_type          String?
   media_url           String?
-  qstash_message_id   String?             @unique
+  qstash_message_id   String?            @unique
   qstash_schedule_id  String?
-  users               users               @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  linkedin_accounts   linkedin_accounts?  @relation(fields: [linkedin_account_id], references: [id], onDelete: SetNull)
+  users               users              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  linkedin_accounts   linkedin_accounts? @relation(fields: [linkedin_account_id], references: [id], onDelete: SetNull)
   og_assets           og_assets[]
 
   @@index([qstash_message_id])
@@ -377,6 +437,8 @@ model users {
   linkedin_accounts                                linkedin_accounts[]
   linkedin_organizations                           linkedin_organizations[]
   mcp_api_keys                                     mcp_api_keys[]
+  mcp_oauth_codes                                  mcp_oauth_codes[]
+  mcp_oauth_grants                                 mcp_oauth_grants[]
   media_library                                    media_library[]
   payment_proofs_payment_proofs_reviewed_byTousers payment_proofs[]         @relation("payment_proofs_reviewed_byTousers")
   payment_proofs_payment_proofs_user_idTousers     payment_proofs[]         @relation("payment_proofs_user_idTousers")
@@ -428,7 +490,7 @@ model linkedin_account_limits {
 }
 
 model og_assets {
-  id                String             @id
+  id                String           @id
   post_id           String?
   scheduled_post_id String?
   user_id           String
@@ -436,15 +498,15 @@ model og_assets {
   template_type     String
   image_url         String
   file_size         Int
-  width             Int                @default(1200)
-  height            Int                @default(1200)
-  status            String             @default("ready")
-  attached          Boolean            @default(false)
-  created_at        DateTime           @default(now()) @db.Timestamp(6)
-  updated_at        DateTime           @default(now()) @updatedAt @db.Timestamp(6)
-  users             users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  posts             posts?             @relation(fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  scheduled_posts   scheduled_posts?   @relation(fields: [scheduled_post_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  width             Int              @default(1200)
+  height            Int              @default(1200)
+  status            String           @default("ready")
+  attached          Boolean          @default(false)
+  created_at        DateTime         @default(now()) @db.Timestamp(6)
+  updated_at        DateTime         @default(now()) @updatedAt @db.Timestamp(6)
+  users             users            @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  posts             posts?           @relation(fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  scheduled_posts   scheduled_posts? @relation(fields: [scheduled_post_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([user_id], map: "idx_og_assets_user_id")
   @@index([post_id], map: "idx_og_assets_post_id")
