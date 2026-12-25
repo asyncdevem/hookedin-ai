@@ -9,6 +9,8 @@ import { getPostAnalytics, getBestPosts, getContentInsights } from '@/lib/mcp-an
 import { getContentCalendar, createContentPlan, schedulePost, updateScheduledPost } from '@/lib/mcp-scheduling';
 import { generateFromIdea, generatePostVariations, refinePost } from '@/lib/mcp-generation';
 import { updateDraft, listLinkedInAccounts } from '@/lib/mcp-drafts';
+import { createBlog, updateBlog } from '@/lib/blogs';
+import { auditLog, checkRateLimit } from '@/lib/mcp-security';
 
 export interface MCPTool {
   name: string;
@@ -19,6 +21,88 @@ export interface MCPTool {
     required?: string[];
   };
 }
+
+const BLOG_MCP_TOOLS: MCPTool[] = [
+  {
+    name: 'list_blog_posts',
+    description: 'Admin only. List blog posts.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_blog_post',
+    description: 'Admin only. Get a blog post by id or slug.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        slug: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'create_blog_post',
+    description: 'Admin only. Create a blog draft or published post.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        slug: { type: 'string' },
+        excerpt: { type: 'string' },
+        content: { type: 'string', description: 'Markdown content.' },
+        published: { type: 'boolean', default: false },
+      },
+      required: ['title', 'excerpt', 'content'],
+    },
+  },
+  {
+    name: 'update_blog_post',
+    description: 'Admin only. Partially update a blog post by id.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        title: { type: 'string' },
+        slug: { type: 'string' },
+        excerpt: { type: 'string' },
+        content: { type: 'string' },
+        published: { type: 'boolean' },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'publish_blog_post',
+    description: 'Admin only. Publish a blog post.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'unpublish_blog_post',
+    description: 'Admin only. Unpublish a blog post.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'set_blog_cover_image',
+    description: 'Admin only. Set a blog cover image from an HTTP(S) URL or base64 data URL.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        url: { type: 'string' },
+        data: { type: 'string', description: 'Base64 or data:image/...;base64,... image.' },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'delete_blog_post',
+    description: 'Admin only. Permanently delete a blog post.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, confirm: { type: 'boolean' } },
+      required: ['id', 'confirm'],
+    },
+  },
+];
 
 export const HOOKEDIN_MCP_TOOLS: MCPTool[] = [
   {
@@ -448,12 +532,44 @@ export const HOOKEDIN_MCP_TOOLS: MCPTool[] = [
   },
 ];
 
+export async function isAdminUser(userId?: string): Promise<boolean> {
+  if (!userId) return false;
+  const user = await prisma.users.findUnique({
+    where: { id: userId },
+    select: { role: true, is_active: true },
+  });
+  return !!user && user.role === 'admin' && user.is_active;
+}
+
+export function getMCPToolsForUser(isAdmin: boolean): MCPTool[] {
+  return isAdmin ? [...HOOKEDIN_MCP_TOOLS, ...BLOG_MCP_TOOLS] : HOOKEDIN_MCP_TOOLS;
+}
+
 export async function handleMCPToolCall(
   toolName: string,
   args: any,
   userId?: string
 ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
   try {
+    const blogToolNames = new Set([
+      'list_blog_posts', 'get_blog_post', 'create_blog_post', 'update_blog_post',
+      'publish_blog_post', 'unpublish_blog_post', 'set_blog_cover_image', 'delete_blog_post',
+    ]);
+    if (blogToolNames.has(toolName)) {
+      if (!(await isAdminUser(userId))) {
+        return {
+          content: [{ type: 'text', text: 'Error: Admin access required.' }],
+          isError: true,
+        };
+      }
+      if (!(await checkRateLimit(userId!, `mcp_${toolName}`, 30))) {
+        return {
+          content: [{ type: 'text', text: 'Error: MCP rate limit exceeded.' }],
+          isError: true,
+        };
+      }
+    }
+
     switch (toolName) {
       case 'generate_linkedin_post': {
         const { topic, postType = 'educational', tone = 'professional', length = 'medium' } = args;
@@ -878,6 +994,108 @@ export async function handleMCPToolCall(
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };
+      }
+
+      case 'list_blog_posts': {
+        const blogs = await prisma.blogs.findMany({
+          orderBy: { created_at: 'desc' },
+          select: { id: true, title: true, slug: true, published: true, created_at: true, updated_at: true },
+        });
+        await auditLog(userId!, 'blog_list');
+        return { content: [{ type: 'text', text: JSON.stringify(blogs, null, 2) }] };
+      }
+
+      case 'get_blog_post': {
+        if (!args.id && !args.slug) {
+          return { content: [{ type: 'text', text: 'Error: id or slug is required.' }], isError: true };
+        }
+        const blog = await prisma.blogs.findFirst({
+          where: args.id ? { id: args.id } : { slug: args.slug },
+        });
+        await auditLog(userId!, 'blog_get', { id: blog?.id, slug: blog?.slug });
+        return blog
+          ? { content: [{ type: 'text', text: JSON.stringify(blog, null, 2) }] }
+          : { content: [{ type: 'text', text: 'Blog post not found.' }], isError: true };
+      }
+
+      case 'create_blog_post': {
+        const blog = await createBlog(userId!, args);
+        await auditLog(userId!, 'blog_create', { blogId: blog.id, slug: blog.slug });
+        return { content: [{ type: 'text', text: JSON.stringify(blog, null, 2) }] };
+      }
+
+      case 'update_blog_post': {
+        if (!args.id) {
+          return { content: [{ type: 'text', text: 'Error: id is required.' }], isError: true };
+        }
+        const { id, ...updates } = args;
+        const blog = await updateBlog(id, updates);
+        await auditLog(userId!, 'blog_update', { blogId: id });
+        return { content: [{ type: 'text', text: JSON.stringify(blog, null, 2) }] };
+      }
+
+      case 'publish_blog_post':
+      case 'unpublish_blog_post': {
+        if (!args.id) {
+          return { content: [{ type: 'text', text: 'Error: id is required.' }], isError: true };
+        }
+        const published = toolName === 'publish_blog_post';
+        const blog = await prisma.blogs.update({
+          where: { id: args.id },
+          data: { published, updated_at: new Date() },
+        });
+        await auditLog(userId!, published ? 'blog_publish' : 'blog_unpublish', { blogId: blog.id });
+        return { content: [{ type: 'text', text: JSON.stringify(blog, null, 2) }] };
+      }
+
+      case 'set_blog_cover_image': {
+        if (!args.id) {
+          return { content: [{ type: 'text', text: 'Error: id is required.' }], isError: true };
+        }
+        let bytes: Uint8Array<ArrayBuffer> | null = null;
+        let imageType: string | null = null;
+        if (args.data) {
+          const dataMatch = /^data:(image\/(?:jpeg|png|gif|webp));base64,(.+)$/i.exec(args.data);
+          if (!dataMatch) {
+            return { content: [{ type: 'text', text: 'Error: data must be a JPEG, PNG, GIF, or WebP base64 data URL.' }], isError: true };
+          }
+          imageType = dataMatch[1];
+          bytes = new Uint8Array(Buffer.from(dataMatch[2], 'base64'));
+        } else if (args.url) {
+          const url = new URL(args.url);
+          if (!['http:', 'https:'].includes(url.protocol)) {
+            return { content: [{ type: 'text', text: 'Error: URL must use HTTP or HTTPS.' }], isError: true };
+          }
+          const response = await fetch(url);
+          if (!response.ok) {
+            return { content: [{ type: 'text', text: `Error: Could not download image (${response.status}).` }], isError: true };
+          }
+          imageType = response.headers.get('content-type')?.split(';')[0] || null;
+          if (!imageType || !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(imageType)) {
+            return { content: [{ type: 'text', text: 'Error: URL did not return a supported image.' }], isError: true };
+          }
+          bytes = new Uint8Array(await response.arrayBuffer());
+        } else {
+          return { content: [{ type: 'text', text: 'Error: url or data is required.' }], isError: true };
+        }
+        if (!bytes || bytes.byteLength === 0 || bytes.byteLength > 5 * 1024 * 1024) {
+          return { content: [{ type: 'text', text: 'Error: Image must be between 1 byte and 5 MB.' }], isError: true };
+        }
+        const blog = await prisma.blogs.update({
+          where: { id: args.id },
+          data: { cover_image: bytes, image_type: imageType, updated_at: new Date() },
+        });
+        await auditLog(userId!, 'blog_set_cover_image', { blogId: blog.id });
+        return { content: [{ type: 'text', text: JSON.stringify({ id: blog.id, image_type: imageType, success: true }) }] };
+      }
+
+      case 'delete_blog_post': {
+        if (!args.id || args.confirm !== true) {
+          return { content: [{ type: 'text', text: 'Error: confirm must be true and id is required.' }], isError: true };
+        }
+        await prisma.blogs.delete({ where: { id: args.id } });
+        await auditLog(userId!, 'blog_delete', { blogId: args.id });
+        return { content: [{ type: 'text', text: JSON.stringify({ success: true, id: args.id }) }] };
       }
 
       default:

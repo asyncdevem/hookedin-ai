@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyAdmin, logActivity } from '@/lib/admin-auth';
+import { updateBlog, updateBlogSchema } from '@/lib/blogs';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
@@ -10,15 +11,6 @@ export const dynamic = 'force-dynamic';
 // SECURITY: Schema with UUID validation
 const paramsSchema = z.object({
   id: z.string().uuid('Invalid blog ID format'),
-});
-
-const updateBlogSchema = z.object({
-  title: z.string().optional(),
-  slug: z.string().optional(),
-  excerpt: z.string().optional(),
-  content: z.string().optional(),
-  published: z.string().transform(val => val === 'true').optional(),
-  removeImage: z.string().optional(),
 });
 
 export async function GET(
@@ -93,42 +85,31 @@ export async function PATCH(
     const formData = await req.formData();
     
     const data = updateBlogSchema.parse({
-      title: formData.get('title'),
-      slug: formData.get('slug'),
-      excerpt: formData.get('excerpt'),
-      content: formData.get('content'),
-      published: formData.get('published'),
-      removeImage: formData.get('removeImage'),
+      title: formData.get('title') || undefined,
+      slug: formData.get('slug') || undefined,
+      excerpt: formData.get('excerpt') || undefined,
+      content: formData.get('content') || undefined,
+      published: formData.get('published') === null
+        ? undefined
+        : formData.get('published') === 'true',
     });
 
     const coverImageFile = formData.get('coverImage') as File | null;
-    const updateData: Record<string, unknown> = {
-      title: data.title,
-      slug: data.slug,
-      excerpt: data.excerpt,
-      content: data.content,
-      published: data.published,
-    };
+    const blog = await updateBlog(id, data);
 
     // Handle image upload
     if (coverImageFile) {
       const bytes = await coverImageFile.arrayBuffer();
-      updateData.cover_image = Buffer.from(bytes);
-      updateData.image_type = coverImageFile.type;
-    } else if (data.removeImage === 'true') {
-      updateData.cover_image = null;
-      updateData.image_type = null;
+      await prisma.blogs.update({
+        where: { id },
+        data: { cover_image: Buffer.from(bytes), image_type: coverImageFile.type },
+      });
+    } else if (formData.get('removeImage') === 'true') {
+      await prisma.blogs.update({
+        where: { id },
+        data: { cover_image: null, image_type: null },
+      });
     }
-
-    // Remove undefined values
-    Object.keys(updateData).forEach(key => 
-      updateData[key] === undefined && delete updateData[key]
-    );
-
-    const blog = await prisma.blogs.update({
-      where: { id },
-      data: updateData,
-    });
 
     await logActivity(adminId, 'update_blog', { blogId: id }, req);
 

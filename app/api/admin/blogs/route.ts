@@ -2,18 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyAdmin, logActivity } from '@/lib/admin-auth';
+import { createBlog, createBlogSchema, ensureUniqueSlug, slugify } from '@/lib/blogs';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
 
-
-const createBlogSchema = z.object({
-  title: z.string().min(1),
-  slug: z.string().min(1),
-  excerpt: z.string().min(1),
-  content: z.string().min(1),
-  published: z.string().transform(val => val === 'true'),
-});
 
 export async function POST(req: NextRequest) {
   const adminId = await verifyAdmin(req);
@@ -26,10 +19,10 @@ export async function POST(req: NextRequest) {
     
     const data = createBlogSchema.parse({
       title: formData.get('title'),
-      slug: formData.get('slug'),
+      slug: formData.get('slug') || undefined,
       excerpt: formData.get('excerpt'),
       content: formData.get('content'),
-      published: formData.get('published'),
+      published: formData.get('published') === 'true',
     });
 
     const coverImageFile = formData.get('coverImage') as File | null;
@@ -41,16 +34,13 @@ export async function POST(req: NextRequest) {
       imageType = coverImageFile.type;
     }
 
-    const blog = await prisma.blogs.create({
-      data: {
-        id: crypto.randomUUID(),
-        ...data,
-        cover_image: coverImageBuffer,
-        image_type: imageType,
-        author_id: adminId,
-        updated_at: new Date(),
-      },
-    });
+    const blog = await createBlog(adminId, data);
+    if (coverImageBuffer) {
+      await prisma.blogs.update({
+        where: { id: blog.id },
+        data: { cover_image: coverImageBuffer, image_type: imageType },
+      });
+    }
 
     await logActivity(adminId, 'create_blog', { blogId: blog.id }, req);
 
