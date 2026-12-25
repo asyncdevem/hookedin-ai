@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "vercel-build": "if [ \"$VERCEL_ENV\" = \"production\" ] && [ \"$RESOLVE_POST_ANALYTICS_MIGRATION\" = \"1\" ]; then npx prisma migrate resolve --applied 20260830_add_post_analytics; fi && if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi && next build",
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate"
@@ -23,7 +24,6 @@
     "date-fns-tz": "^3.2.0",
     "dotenv": "^17.2.3",
     "file-type": "^22.0.2",
-    "isomorphic-dompurify": "^3.19.0",
     "js-cookie": "^3.0.8",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^0.562.0",
@@ -37,12 +37,15 @@
     "react-dom": "19.2.3",
     "react-markdown": "^10.1.0",
     "resend": "^6.12.3",
+    "sanitize-html": "^2.19.0",
     "satori": "^0.33.4",
+    "shiki": "^4.8.2",
     "uuid": "^14.0.0",
     "zod": "^4.3.5"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@tailwindcss/typography": "^0.5.20",
     "@types/bcryptjs": "^2.4.6",
     "@types/js-cookie": "^3.0.6",
     "@types/jsonwebtoken": "^9.0.10",
@@ -50,6 +53,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/sanitize-html": "^2.16.2",
     "@types/uuid": "^10.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.1.3",

@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 
 const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email(),
   password: z.string(),
 });
 
@@ -26,8 +26,8 @@ export async function POST(req: NextRequest) {
     const { email, password } = loginSchema.parse(body);
 
     // SECURITY: Use explicit select to avoid loading sensitive fields
-    const user = await prisma.users.findUnique({ 
-      where: { email },
+    const user = await prisma.users.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
       select: {
         id: true,
         email: true,
@@ -55,8 +55,7 @@ export async function POST(req: NextRequest) {
     const passwordToCheck = user?.password || dummyHash;
     const valid = await verifyPassword(password, passwordToCheck);
     
-    // Now check all conditions together to prevent timing differences
-    if (!user || !valid || !user.is_active || !user.email_verified) {
+    if (!user || !user.is_active || (user.password && !valid)) {
       // Generic error message - don't reveal which condition failed
       return NextResponse.json(
         { error: 'Invalid credentials' },
@@ -68,6 +67,16 @@ export async function POST(req: NextRequest) {
     if (!user.password) {
       return NextResponse.json(
         { error: 'This account uses social login. Please sign in with GitHub or LinkedIn.' },
+        { status: 401 }
+      );
+    }
+
+    if (!user.email_verified) {
+      return NextResponse.json(
+        {
+          error: 'Verify your email first. Use the link we sent you, or get a new one.',
+          requiresVerification: true,
+        },
         { status: 401 }
       );
     }

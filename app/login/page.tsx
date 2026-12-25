@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import AuthShell, { OAuthButtons, Divider, safeReturnTo } from '@/components/AuthShell';
 import { Notice, Field, buttonClass, inputClass, cx } from '@/components/ui/primitives';
@@ -42,7 +42,6 @@ async function cacheProfile(token: string) {
 }
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const returnTo = safeReturnTo(searchParams.get('returnTo'));
   const [email, setEmail] = useState('');
@@ -83,8 +82,8 @@ function LoginForm() {
     localStorage.setItem('token', token);
     cacheProfile(token)
       .catch(() => {})
-      .finally(() => router.replace(returnTo));
-  }, [searchParams, router, returnTo]);
+      .finally(() => window.location.replace(returnTo));
+  }, [searchParams, returnTo]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,7 +107,7 @@ function LoginForm() {
       }
       localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
-      router.push(searchParams.get('returnTo') ? returnTo : data.redirectTo || '/dashboard');
+      window.location.assign(searchParams.get('returnTo') ? returnTo : data.redirectTo || '/dashboard');
     } catch {
       setError('Could not reach the server. Check your connection and try again.');
     } finally {

@@ -7,12 +7,14 @@ import Link from 'next/link';
 import { Menu } from 'lucide-react';
 import Sidebar, { BrandMark } from './Sidebar';
 import { SidebarProvider, useSidebar } from '@/contexts/SidebarContext';
+import Header from '@/components/Header';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
+  publicWhenSignedOut?: boolean;
 }
 
-function DashboardLayoutContent({ children }: DashboardLayoutProps) {
+function DashboardLayoutContent({ children, publicWhenSignedOut = false }: DashboardLayoutProps) {
   const { isCollapsed, isMobileOpen, setIsMobileOpen } = useSidebar();
   const router = useRouter();
   const pathname = usePathname();
@@ -25,10 +27,19 @@ function DashboardLayoutContent({ children }: DashboardLayoutProps) {
   const token = storedToken ?? (storedToken === undefined ? undefined : urlToken);
 
   useEffect(() => {
-    if (token === null) router.push(`/login?returnTo=${encodeURIComponent(pathname)}`);
-  }, [token, router, pathname]);
+    if (token === null && !publicWhenSignedOut) router.push(`/login?returnTo=${encodeURIComponent(pathname)}`);
+  }, [token, router, pathname, publicWhenSignedOut]);
 
   if (!token) {
+    if (publicWhenSignedOut) {
+      return (
+        <div className="min-h-screen bg-white dark:bg-[#0b0f17]">
+          <Header />
+          <main className="min-h-screen w-full pt-20 md:pt-24">{children}</main>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen bg-white dark:bg-[#0b0f17] flex items-center justify-center">
         <div className="text-center">
@@ -68,10 +79,10 @@ function DashboardLayoutContent({ children }: DashboardLayoutProps) {
   );
 }
 
-export default function DashboardLayout({ children }: DashboardLayoutProps) {
+export default function DashboardLayout({ children, publicWhenSignedOut }: DashboardLayoutProps) {
   return (
     <SidebarProvider>
-      <DashboardLayoutContent>{children}</DashboardLayoutContent>
+      <DashboardLayoutContent publicWhenSignedOut={publicWhenSignedOut}>{children}</DashboardLayoutContent>
     </SidebarProvider>
   );
 }

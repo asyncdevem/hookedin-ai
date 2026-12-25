@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 
 :root {
   --background: #ffffff;
@@ -144,4 +145,128 @@ a[disabled] {
   font-size: 14px;
   line-height: 1.45;
   word-break: break-word;
+}
+
+/* ---------- Blog article body ---------- */
+.blog-prose {
+  --tw-prose-links: #0a66c2;
+  --tw-prose-invert-links: #60a5fa;
+  font-size: 1.0625rem;
+  line-height: 1.8;
+}
+.blog-prose :where(h2, h3, h4) {
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+.blog-prose :where(h2) {
+  margin-top: 2.75em;
+}
+.blog-prose :where(a) {
+  font-weight: 500;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+.blog-prose :where(a):hover {
+  text-decoration-color: currentColor;
+}
+.blog-prose :where(h2, h3, h4) a {
+  text-decoration: none;
+}
+/* Inline code: subtle pill instead of backticks */
+.blog-prose :where(code):not(:where(pre code))::before,
+.blog-prose :where(code):not(:where(pre code))::after {
+  content: none;
+}
+.blog-prose :where(code):not(:where(pre code)) {
+  font-size: 0.875em;
+  font-weight: 500;
+  padding: 0.15em 0.4em;
+  border-radius: 0.375rem;
+  border: 1px solid #e4e4e7;
+  background: #f4f4f5;
+}
+@media (prefers-color-scheme: dark) {
+  .blog-prose :where(code):not(:where(pre code)) {
+    border-color: #27272a;
+    background: #18181b;
+  }
+}
+/* Plain blockquote: crisp accent border with a light tint */
+.blog-prose :where(blockquote) {
+  font-style: normal;
+  font-weight: 400;
+  border-left: 2px solid #0a66c2;
+  background: rgba(10, 102, 194, 0.05);
+  border-radius: 0 0.5rem 0.5rem 0;
+  padding: 0.75rem 1.25rem;
+  color: #3f3f46;
+}
+.blog-prose :where(blockquote p:first-of-type)::before,
+.blog-prose :where(blockquote p:last-of-type)::after {
+  content: none;
+}
+@media (prefers-color-scheme: dark) {
+  .blog-prose :where(blockquote) {
+    border-left-color: #3b82f6;
+    background: rgba(59, 130, 246, 0.08);
+    color: #d4d4d8;
+  }
+}
+.blog-callout > :where(p, ul, ol) {
+  margin: 0.5em 0 0;
+}
+.blog-callout > :first-child {
+  margin-top: 0;
+}
+.blog-callout :where(a) {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.blog-prose :where(li.blog-task) {
+  list-style: none;
+  margin-left: -1.5em;
+  display: flex;
+  gap: 0.6em;
+  align-items: baseline;
+}
+.blog-prose :where(li.blog-task input) {
+  margin: 0;
+  accent-color: #0a66c2;
+}
+.blog-prose :where(table) {
+  font-size: 0.9375em;
+}
+.blog-prose :where(thead th) {
+  padding: 0.75em 1em;
+}
+.blog-prose :where(tbody td) {
+  padding: 0.75em 1em;
+}
+
+/* Shiki: light colors inline, dark palette via --shiki-dark variables */
+.blog-code pre,
+.blog-code-plain {
+  margin: 0;
+  overflow-x: auto;
+  padding: 1rem 1.25rem;
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  tab-size: 2;
+  background: transparent !important;
+}
+.blog-code-plain {
+  color: #24292e;
+}
+@media (prefers-color-scheme: dark) {
+  .blog-code .shiki,
+  .blog-code .shiki span {
+    color: var(--shiki-dark) !important;
+  }
+  .blog-code-plain {
+    color: #e1e4e8;
+  }
 }
