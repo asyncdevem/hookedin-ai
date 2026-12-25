@@ -119,15 +119,19 @@ UPDATE "pricing_config"
 SET "is_active" = false, "updated_at" = NOW()
 WHERE LOWER("tier") NOT IN ('free', 'pro', 'business');
 
-INSERT INTO "pricing_config" ("id", "tier", "price", "credits", "monthly_price", "annual_price", "monthly_credits", "is_active", "created_at", "updated_at")
+-- quarterly_price/biannual_price are NOT NULL on databases created with an older
+-- `db push`, so they must be supplied (flat per-month: 3x and 6x monthly).
+INSERT INTO "pricing_config" ("id", "tier", "price", "credits", "monthly_price", "quarterly_price", "biannual_price", "annual_price", "monthly_credits", "is_active", "created_at", "updated_at")
 VALUES
-  ('plan_free', 'free', 0, 15, 0, 0, 15, true, NOW(), NOW()),
-  ('plan_pro', 'pro', 10, 150, 10, 100, 150, true, NOW(), NOW()),
-  ('plan_business', 'business', 20, 500, 20, 200, 500, true, NOW(), NOW())
+  ('plan_free', 'free', 0, 15, 0, 0, 0, 0, 15, true, NOW(), NOW()),
+  ('plan_pro', 'pro', 10, 150, 10, 30, 60, 100, 150, true, NOW(), NOW()),
+  ('plan_business', 'business', 20, 500, 20, 60, 120, 200, 500, true, NOW(), NOW())
 ON CONFLICT ("tier") DO UPDATE SET
   "price" = EXCLUDED."price",
   "credits" = EXCLUDED."credits",
   "monthly_price" = EXCLUDED."monthly_price",
+  "quarterly_price" = EXCLUDED."quarterly_price",
+  "biannual_price" = EXCLUDED."biannual_price",
   "annual_price" = EXCLUDED."annual_price",
   "monthly_credits" = EXCLUDED."monthly_credits",
   "is_active" = true,
