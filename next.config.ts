@@ -1,5 +1,9 @@
 import type { NextConfig } from "next";
 
+const publicAppOrigin = process.env.NEXT_PUBLIC_APP_URL
+  ? new URL(process.env.NEXT_PUBLIC_APP_URL).origin
+  : null;
+
 const nextConfig: NextConfig = {
   // Allow ngrok tunnels and other dev origins
   allowedDevOrigins: [
@@ -56,7 +60,7 @@ const nextConfig: NextConfig = {
                   "connect-src 'self' https://*.linkedin.com https://api.resend.com https://qstash.upstash.io https://vitals.vercel-insights.com ws://localhost:* wss://localhost:*",
                   "frame-ancestors 'self'",
                   "base-uri 'self'",
-                  "form-action 'self'",
+                  `form-action 'self'${publicAppOrigin ? ` ${publicAppOrigin}` : ''}`,
                   "object-src 'none'",
                 ].join('; ')
               : [
@@ -69,7 +73,7 @@ const nextConfig: NextConfig = {
                   "connect-src 'self' https://*.linkedin.com https://api.resend.com https://qstash.upstash.io https://www.google.com https://www.googletagmanager.com https://vitals.vercel-insights.com",
                   "frame-ancestors 'self'",
                   "base-uri 'self'",
-                  "form-action 'self'",
+                  `form-action 'self'${publicAppOrigin ? ` ${publicAppOrigin}` : ''}`,
                   "object-src 'none'",
                   "media-src 'self' blob: https://hookedin-media.s3.amazonaws.com",
                   "worker-src 'self' blob:",
