@@ -9,6 +9,7 @@ import {
   hashSecret,
   isRegisteredRedirectUri,
   MCP_SCOPE_INFO,
+  resolveRedirectUri,
   MCP_SCOPES,
   REQUIRED_MCP_SCOPE,
   verifyConsentTicket,
@@ -182,7 +183,7 @@ export async function GET(req: NextRequest) {
 
   const search = req.nextUrl.searchParams;
   const clientId = search.get('client_id');
-  const redirectUri = search.get('redirect_uri');
+  const rawRedirectUri = search.get('redirect_uri');
   const codeChallenge = search.get('code_challenge');
   const challengeMethod = search.get('code_challenge_method');
   const responseType = search.get('response_type');
@@ -199,19 +200,21 @@ export async function GET(req: NextRequest) {
     !codeChallenge ||
     !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge) ||
     !clientId ||
-    !redirectUri ||
+    !rawRedirectUri ||
     !state ||
-    state.length > 512
+    // Clients such as Gemini send opaque state values over 1,000 characters.
+    state.length > 4096
   ) {
     return NextResponse.json({ error: 'invalid_request' }, { status: 400 });
   }
 
   const client = await prisma.mcp_oauth_clients.findUnique({ where: { client_id: clientId } });
+  const redirectUri = client ? resolveRedirectUri(client.redirect_uris, rawRedirectUri) : null;
   if (
     !client ||
     !client.grant_types.includes('authorization_code') ||
     !client.response_types.includes('code') ||
-    !isRegisteredRedirectUri(client.redirect_uris, redirectUri)
+    !redirectUri
   ) {
     return NextResponse.json({ error: 'invalid_client' }, { status: 400 });
   }

@@ -113,6 +113,33 @@ export function isRegisteredRedirectUri(registered: string[], redirectUri: strin
   });
 }
 
+/**
+ * Returns the redirect URI to use for this request, or null if it isn't registered.
+ *
+ * Next.js normalizes the first `127.x.x.x` or `[::1]` in a request URL to `localhost`
+ * (REGEX_LOCALHOST_HOSTNAME in next/dist/server/web/next-url.js), including inside the
+ * redirect_uri query value. So `http://127.0.0.1:33418/` arrives as `http://localhost:33418/`.
+ * When the client registered no localhost URI but did register a loopback IP URI with the
+ * same path, restore that IP so we send the browser where the client is actually listening.
+ */
+export function resolveRedirectUri(registered: string[], redirectUri: string): string | null {
+  if (isRegisteredRedirectUri(registered, redirectUri)) return redirectUri;
+  let requested: URL;
+  try {
+    requested = new URL(redirectUri);
+  } catch {
+    return null;
+  }
+  if (requested.protocol !== 'http:' || requested.hostname !== 'localhost') return null;
+  for (const host of ['127.0.0.1', '[::1]']) {
+    const restored = new URL(requested.toString());
+    restored.hostname = host;
+    const candidate = restored.toString();
+    if (isRegisteredRedirectUri(registered, candidate)) return candidate;
+  }
+  return null;
+}
+
 export function hashSecret(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
