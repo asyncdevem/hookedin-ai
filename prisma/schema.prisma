@@ -113,6 +113,7 @@ model mcp_oauth_clients {
 model mcp_oauth_codes {
   id             String   @id
   code_hash      String   @unique
+  code_type      String   @default("authorization_code")
   client_id      String
   user_id        String
   redirect_uri   String
@@ -127,22 +128,32 @@ model mcp_oauth_codes {
 }
 
 model mcp_oauth_grants {
-  id                 String    @id
-  client_id          String
-  user_id            String
-  scopes             String[]
-  access_token_hash  String
-  refresh_token_hash String    @unique
-  access_expires_at  DateTime
-  refresh_expires_at DateTime
-  revoked_at         DateTime?
-  created_at         DateTime  @default(now())
-  updated_at         DateTime  @updatedAt
-  users              users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  id                          String    @id
+  client_id                   String
+  user_id                     String
+  scopes                      String[]
+  access_token_hash           String
+  refresh_token_hash          String    @unique
+  previous_refresh_token_hash String?   @unique
+  access_expires_at           DateTime
+  refresh_expires_at          DateTime
+  revoked_at                  DateTime?
+  created_at                  DateTime  @default(now())
+  updated_at                  DateTime  @updatedAt
+  users                       users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([client_id])
   @@index([user_id])
   @@index([revoked_at])
+}
+
+model mcp_rate_limits {
+  key          String
+  window_start DateTime @db.Timestamptz(3)
+  count        Int
+
+  @@id([key, window_start])
+  @@index([window_start])
 }
 
 model coupon_usages {

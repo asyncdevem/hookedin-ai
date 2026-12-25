@@ -11,6 +11,9 @@ import { generateFromIdea, generatePostVariations, refinePost } from '@/lib/mcp-
 import { updateDraft, listLinkedInAccounts } from '@/lib/mcp-drafts';
 import { createBlog, updateBlog } from '@/lib/blogs';
 import { auditLog, checkRateLimit } from '@/lib/mcp-security';
+import { readBlogCoverImage } from '@/lib/safe-blog-image';
+import { logActivity } from '@/lib/admin-auth';
+import { getRequiredMCPScope } from '@/lib/mcp-oauth';
 
 export interface MCPTool {
   name: string;
@@ -82,7 +85,7 @@ const BLOG_MCP_TOOLS: MCPTool[] = [
   },
   {
     name: 'set_blog_cover_image',
-    description: 'Admin only. Set a blog cover image from an HTTP(S) URL or base64 data URL.',
+    description: 'Admin only. Set a blog cover image from a public HTTPS URL or validated base64 image.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -541,6 +544,13 @@ export async function isAdminUser(userId?: string): Promise<boolean> {
   return !!user && user.role === 'admin' && user.is_active;
 }
 
+async function logBlogChange(userId: string, action: string, metadata: Record<string, unknown>): Promise<void> {
+  await Promise.all([
+    logActivity(userId, action, metadata),
+    auditLog(userId, action, metadata),
+  ]);
+}
+
 export function getMCPToolsForUser(isAdmin: boolean): MCPTool[] {
   return isAdmin ? [...HOOKEDIN_MCP_TOOLS, ...BLOG_MCP_TOOLS] : HOOKEDIN_MCP_TOOLS;
 }
@@ -548,9 +558,18 @@ export function getMCPToolsForUser(isAdmin: boolean): MCPTool[] {
 export async function handleMCPToolCall(
   toolName: string,
   args: any,
-  userId?: string
+  userId?: string,
+  scopes?: string[]
 ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
   try {
+    const requiredScope = getRequiredMCPScope(toolName);
+    if (scopes && requiredScope && !scopes.includes(requiredScope)) {
+      return {
+        content: [{ type: 'text', text: `Error: Insufficient scope: ${requiredScope}` }],
+        isError: true,
+      };
+    }
+
     const blogToolNames = new Set([
       'list_blog_posts', 'get_blog_post', 'create_blog_post', 'update_blog_post',
       'publish_blog_post', 'unpublish_blog_post', 'set_blog_cover_image', 'delete_blog_post',
@@ -562,7 +581,7 @@ export async function handleMCPToolCall(
           isError: true,
         };
       }
-      if (!(await checkRateLimit(userId!, `mcp_${toolName}`, 30))) {
+      if (!(await checkRateLimit(userId!, 'mcp_blog', 30))) {
         return {
           content: [{ type: 'text', text: 'Error: MCP rate limit exceeded.' }],
           isError: true,
@@ -1011,6 +1030,18 @@ export async function handleMCPToolCall(
         }
         const blog = await prisma.blogs.findFirst({
           where: args.id ? { id: args.id } : { slug: args.slug },
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            excerpt: true,
+            content: true,
+            image_type: true,
+            published: true,
+            created_at: true,
+            updated_at: true,
+            author_id: true,
+          },
         });
         await auditLog(userId!, 'blog_get', { id: blog?.id, slug: blog?.slug });
         return blog
@@ -1020,7 +1051,7 @@ export async function handleMCPToolCall(
 
       case 'create_blog_post': {
         const blog = await createBlog(userId!, args);
-        await auditLog(userId!, 'blog_create', { blogId: blog.id, slug: blog.slug });
+        await logBlogChange(userId!, 'create_blog', { blogId: blog.id, slug: blog.slug });
         return { content: [{ type: 'text', text: JSON.stringify(blog, null, 2) }] };
       }
 
@@ -1030,7 +1061,7 @@ export async function handleMCPToolCall(
         }
         const { id, ...updates } = args;
         const blog = await updateBlog(id, updates);
-        await auditLog(userId!, 'blog_update', { blogId: id });
+        await logBlogChange(userId!, 'update_blog', { blogId: id });
         return { content: [{ type: 'text', text: JSON.stringify(blog, null, 2) }] };
       }
 
@@ -1044,7 +1075,7 @@ export async function handleMCPToolCall(
           where: { id: args.id },
           data: { published, updated_at: new Date() },
         });
-        await auditLog(userId!, published ? 'blog_publish' : 'blog_unpublish', { blogId: blog.id });
+        await logBlogChange(userId!, published ? 'publish_blog' : 'unpublish_blog', { blogId: blog.id });
         return { content: [{ type: 'text', text: JSON.stringify(blog, null, 2) }] };
       }
 
@@ -1052,40 +1083,21 @@ export async function handleMCPToolCall(
         if (!args.id) {
           return { content: [{ type: 'text', text: 'Error: id is required.' }], isError: true };
         }
-        let bytes: Uint8Array<ArrayBuffer> | null = null;
-        let imageType: string | null = null;
-        if (args.data) {
-          const dataMatch = /^data:(image\/(?:jpeg|png|gif|webp));base64,(.+)$/i.exec(args.data);
-          if (!dataMatch) {
-            return { content: [{ type: 'text', text: 'Error: data must be a JPEG, PNG, GIF, or WebP base64 data URL.' }], isError: true };
-          }
-          imageType = dataMatch[1];
-          bytes = new Uint8Array(Buffer.from(dataMatch[2], 'base64'));
-        } else if (args.url) {
-          const url = new URL(args.url);
-          if (!['http:', 'https:'].includes(url.protocol)) {
-            return { content: [{ type: 'text', text: 'Error: URL must use HTTP or HTTPS.' }], isError: true };
-          }
-          const response = await fetch(url);
-          if (!response.ok) {
-            return { content: [{ type: 'text', text: `Error: Could not download image (${response.status}).` }], isError: true };
-          }
-          imageType = response.headers.get('content-type')?.split(';')[0] || null;
-          if (!imageType || !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(imageType)) {
-            return { content: [{ type: 'text', text: 'Error: URL did not return a supported image.' }], isError: true };
-          }
-          bytes = new Uint8Array(await response.arrayBuffer());
-        } else {
-          return { content: [{ type: 'text', text: 'Error: url or data is required.' }], isError: true };
+        if (
+          (args.data !== undefined && typeof args.data !== 'string') ||
+          (args.url !== undefined && typeof args.url !== 'string')
+        ) {
+          return { content: [{ type: 'text', text: 'Error: url and data must be strings.' }], isError: true };
         }
-        if (!bytes || bytes.byteLength === 0 || bytes.byteLength > 5 * 1024 * 1024) {
-          return { content: [{ type: 'text', text: 'Error: Image must be between 1 byte and 5 MB.' }], isError: true };
+        if (Boolean(args.data) === Boolean(args.url)) {
+          return { content: [{ type: 'text', text: 'Error: provide exactly one of url or data.' }], isError: true };
         }
+        const { bytes, imageType } = await readBlogCoverImage({ data: args.data, url: args.url });
         const blog = await prisma.blogs.update({
           where: { id: args.id },
           data: { cover_image: bytes, image_type: imageType, updated_at: new Date() },
         });
-        await auditLog(userId!, 'blog_set_cover_image', { blogId: blog.id });
+        await logBlogChange(userId!, 'set_blog_cover_image', { blogId: blog.id });
         return { content: [{ type: 'text', text: JSON.stringify({ id: blog.id, image_type: imageType, success: true }) }] };
       }
 
@@ -1094,7 +1106,7 @@ export async function handleMCPToolCall(
           return { content: [{ type: 'text', text: 'Error: confirm must be true and id is required.' }], isError: true };
         }
         await prisma.blogs.delete({ where: { id: args.id } });
-        await auditLog(userId!, 'blog_delete', { blogId: args.id });
+        await logBlogChange(userId!, 'delete_blog', { blogId: args.id });
         return { content: [{ type: 'text', text: JSON.stringify({ success: true, id: args.id }) }] };
       }
 
@@ -1104,9 +1116,10 @@ export async function handleMCPToolCall(
           isError: true,
         };
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
+    console.error(`MCP tool ${toolName} failed:`, error);
     return {
-      content: [{ type: 'text', text: `Tool execution failed: ${error?.message || String(error)}` }],
+      content: [{ type: 'text', text: 'Tool execution failed. Check the arguments and try again.' }],
       isError: true,
     };
   }

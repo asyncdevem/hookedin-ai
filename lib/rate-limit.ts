@@ -1,5 +1,7 @@
-import { RateLimiterMemory, RateLimiterRedis, RateLimiterRes } from 'rate-limiter-flexible';
+import crypto from 'node:crypto';
+import { isIP } from 'node:net';
 import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
 
 // Rate limit configurations
 export const RATE_LIMITS = {
@@ -15,71 +17,84 @@ export const RATE_LIMITS = {
   generate: { points: 10, duration: 60 },     // 10 AI generations per minute
   schedule: { points: 20, duration: 60 },     // 20 schedule operations per minute
   upload: { points: 20, duration: 60 },       // 20 uploads per minute
+  oauth: { points: 30, duration: 60 },
+  oauthRegister: { points: 10, duration: 3600 },
+  mcp: { points: 60, duration: 60 },
   
   // General API - generous limit
   api: { points: 100, duration: 60 },         // 100 requests per minute
 };
 
-// In-memory rate limiters (use Redis in production for distributed systems)
-const rateLimiters: Record<string, RateLimiterMemory> = {};
-
-function getRateLimiter(name: string, points: number, duration: number): RateLimiterMemory {
-  const key = `${name}_${points}_${duration}`;
-  if (!rateLimiters[key]) {
-    rateLimiters[key] = new RateLimiterMemory({
-      keyPrefix: `hookedin_${name}`,
-      points,
-      duration,
-    });
-  }
-  return rateLimiters[key];
-}
-
 // Get client IP from request
 function getClientIP(request: NextRequest): string {
-  // Check for forwarded IP (behind proxy)
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
-    return forwarded.split(',')[0].trim();
+    const candidate = forwarded.split(',').at(-1)?.trim() || '';
+    if (isIP(candidate)) return candidate;
   }
-  
-  // Check for real IP
   const realIP = request.headers.get('x-real-ip');
-  if (realIP) {
-    return realIP;
+  if (realIP && isIP(realIP.trim())) {
+    return realIP.trim();
   }
-  
-  // Fallback to a default (in production, use proper IP detection)
   return 'unknown';
 }
 
 // Rate limit check result
-interface RateLimitResult {
+export interface RateLimitResult {
   allowed: boolean;
-  limiterRes?: RateLimiterRes;
   retryAfter?: number;
 }
 
-// Check rate limit
+let lastRateLimitCleanup = 0;
+
+export async function checkDistributedRateLimit(
+  key: string,
+  points: number,
+  duration: number
+): Promise<RateLimitResult> {
+  const now = Date.now();
+  const durationMs = duration * 1000;
+  const windowStart = new Date(Math.floor(now / durationMs) * durationMs);
+  const hashedKey = crypto.createHash('sha256').update(key).digest('hex');
+  const rows = await prisma.$queryRaw<Array<{ count: number }>>`
+    INSERT INTO "mcp_rate_limits" ("key", "window_start", "count")
+    VALUES (${hashedKey}, ${windowStart}, 1)
+    ON CONFLICT ("key", "window_start")
+    DO UPDATE SET "count" = "mcp_rate_limits"."count" + 1
+    RETURNING "count"
+  `;
+  const count = Number(rows[0]?.count);
+
+  if (now - lastRateLimitCleanup > 60 * 60 * 1000) {
+    await prisma.$executeRaw`
+      DELETE FROM "mcp_rate_limits"
+      WHERE "window_start" < ${new Date(now - 24 * 60 * 60 * 1000)}
+    `;
+    lastRateLimitCleanup = now;
+  }
+
+  if (count <= points) return { allowed: true };
+  return {
+    allowed: false,
+    retryAfter: Math.max(1, Math.ceil((windowStart.getTime() + durationMs - now) / 1000)),
+  };
+}
+
 export async function checkRateLimit(
   request: NextRequest,
   limitName: keyof typeof RATE_LIMITS
 ): Promise<RateLimitResult> {
   const config = RATE_LIMITS[limitName];
-  const limiter = getRateLimiter(limitName, config.points, config.duration);
-  const clientIP = getClientIP(request);
-  const key = `${clientIP}_${limitName}`;
-  
-  try {
-    const limiterRes = await limiter.consume(key);
-    return { allowed: true, limiterRes };
-  } catch (rejRes) {
-    if (rejRes instanceof RateLimiterRes) {
-      const retryAfter = Math.ceil(rejRes.msBeforeNext / 1000);
-      return { allowed: false, limiterRes: rejRes, retryAfter };
-    }
-    throw rejRes;
-  }
+  return checkDistributedRateLimit(`ip:${getClientIP(request)}:${limitName}`, config.points, config.duration);
+}
+
+export async function checkUserRateLimit(
+  userId: string,
+  operation: string,
+  points: number = 100,
+  duration: number = 60
+): Promise<boolean> {
+  return (await checkDistributedRateLimit(`user:${userId}:${operation}`, points, duration)).allowed;
 }
 
 // Create rate limit response

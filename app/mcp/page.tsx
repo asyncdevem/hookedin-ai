@@ -18,6 +18,14 @@ interface McpApiKey {
   updatedAt?: string;
 }
 
+interface OAuthGrant {
+  id: string;
+  clientName: string;
+  scopes: string[];
+  createdAt: string;
+  expiresAt: string;
+}
+
 type Client = 'claude' | 'cursor' | 'windsurf' | 'antigravity';
 
 const CLIENT_FILES: Record<Client, { label: string; file: string }> = {
@@ -78,7 +86,9 @@ export default function MCPPage() {
   const [copied, setCopied] = useState<string | null>(null);
   const [origin, setOrigin] = useState('');
   const [keys, setKeys] = useState<McpApiKey[]>([]);
+  const [oauthGrants, setOAuthGrants] = useState<OAuthGrant[]>([]);
   const [loadingKeys, setLoadingKeys] = useState(true);
+  const [loadingOAuthGrants, setLoadingOAuthGrants] = useState(true);
   const [newKeyName, setNewKeyName] = useState('');
   const [creatingKey, setCreatingKey] = useState(false);
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
@@ -100,10 +110,25 @@ export default function MCPPage() {
     }
   }, []);
 
+  const fetchOAuthGrants = useCallback(async () => {
+    setLoadingOAuthGrants(true);
+    try {
+      const res = await fetch('/api/user/mcp-oauth-grants', { headers: authHeader() });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      setOAuthGrants(data.grants || []);
+    } catch {
+      setError('Could not load connected OAuth apps.');
+    } finally {
+      setLoadingOAuthGrants(false);
+    }
+  }, []);
+
   useEffect(() => {
     setOrigin(window.location.origin);
     fetchKeys();
-  }, [fetchKeys]);
+    fetchOAuthGrants();
+  }, [fetchKeys, fetchOAuthGrants]);
 
   const copy = async (id: string, text: string) => {
     try {
@@ -161,6 +186,28 @@ export default function MCPPage() {
     }
   };
 
+  const revokeOAuthGrant = async (grant: OAuthGrant) => {
+    const ok = await confirm({
+      title: `Disconnect ${grant.clientName}?`,
+      description: 'This app will immediately lose access to your HookedIn MCP account.',
+      confirmLabel: 'Disconnect app',
+    });
+    if (!ok) return;
+    try {
+      const res = await fetch('/api/user/mcp-oauth-grants', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', ...authHeader() },
+        body: JSON.stringify({ id: grant.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not disconnect the app.');
+      toast('App disconnected');
+      fetchOAuthGrants();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not disconnect the app.', 'error');
+    }
+  };
+
   const endpoint = `${origin}/api/mcp`;
   // mcp-remote bridges stdio clients to this HTTP server. The key goes in an
   // env var because some clients do not escape spaces inside args on Windows.
@@ -188,6 +235,9 @@ export default function MCPPage() {
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">MCP server</h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               Use HookedIn from Claude Desktop, Cursor, Windsurf or any client that supports the Model Context Protocol.
+            </p>
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              OAuth-capable remote clients can connect to <code className="font-mono">{origin}/api/mcp</code> with browser sign-in and scoped consent. API keys below remain available for scripts and existing integrations.
             </p>
           </div>
 
@@ -283,6 +333,41 @@ export default function MCPPage() {
                 </Link>
                 .
               </p>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30]">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Connected OAuth apps</h2>
+              <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+                Review and immediately revoke remote MCP app access.
+              </p>
+            </div>
+            <div className="p-5">
+              {loadingOAuthGrants ? (
+                <div className="h-12 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" aria-hidden />
+              ) : oauthGrants.length ? (
+                <ul className="divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-800">
+                  {oauthGrants.map((grant) => (
+                    <li key={grant.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-slate-900 dark:text-white">{grant.clientName}</p>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                          Scopes: {grant.scopes.join(', ')} · Expires {new Date(grant.expiresAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => revokeOAuthGrant(grant)}
+                        className={cx(buttonClass('ghost', 'sm'), 'shrink-0 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30')}
+                      >
+                        Disconnect
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-slate-500 dark:text-slate-400">No connected OAuth apps.</p>
+              )}
             </div>
           </section>
 

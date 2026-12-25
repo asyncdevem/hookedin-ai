@@ -45,7 +45,8 @@ export async function ensureUniqueSlug(slug: string, excludeId?: string): Promis
 
 export async function createBlog(
   adminId: string,
-  input: z.input<typeof createBlogSchema>
+  input: z.input<typeof createBlogSchema>,
+  image?: { bytes: Uint8Array<ArrayBuffer>; imageType: string }
 ) {
   const data = createBlogSchema.parse(input);
   const slug = await ensureUniqueSlug(data.slug || slugify(data.title));
@@ -57,6 +58,8 @@ export async function createBlog(
       excerpt: data.excerpt,
       content: data.content,
       published: data.published,
+      cover_image: image?.bytes ?? null,
+      image_type: image?.imageType ?? null,
       author_id: adminId,
       updated_at: new Date(),
     },
@@ -65,11 +68,19 @@ export async function createBlog(
 
 export async function updateBlog(
   id: string,
-  input: z.input<typeof updateBlogSchema>
+  input: z.input<typeof updateBlogSchema>,
+  image?: { bytes: Uint8Array<ArrayBuffer>; imageType: string } | null
 ) {
   const data = updateBlogSchema.parse(input);
   const updateData: Record<string, unknown> = { ...data };
   if (data.slug) updateData.slug = await ensureUniqueSlug(data.slug, id);
+  if (image) {
+    updateData.cover_image = image.bytes;
+    updateData.image_type = image.imageType;
+  } else if (image === null) {
+    updateData.cover_image = null;
+    updateData.image_type = null;
+  }
   updateData.updated_at = new Date();
   return prisma.blogs.update({ where: { id }, data: updateData });
 }

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getPublicAppOrigin } from '@/lib/mcp-oauth';
 
 export async function GET(req: NextRequest) {
-  const origin = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
+  const origin = getPublicAppOrigin(req);
   return NextResponse.json({
     resource: `${origin}/api/mcp`,
     authorization_servers: [origin],

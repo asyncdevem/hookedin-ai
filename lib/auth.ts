@@ -22,7 +22,15 @@ export function generateToken(userId: string): string {
 
 export function verifyToken(token: string): { userId: string } | null {
   try {
-    return jwt.verify(token, JWT_SECRET!) as { userId: string };
+    const payload = jwt.verify(token, JWT_SECRET!) as jwt.JwtPayload & { userId?: string };
+    const allowedClaims = new Set(['userId', 'iat', 'exp']);
+    if (
+      typeof payload.userId !== 'string' ||
+      Object.keys(payload).some((claim) => !allowedClaims.has(claim))
+    ) {
+      return null;
+    }
+    return { userId: payload.userId };
   } catch {
     return null;
   }

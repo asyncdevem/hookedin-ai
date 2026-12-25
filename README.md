@@ -129,7 +129,7 @@ HookedIn supports Model Context Protocol (MCP) for AI agent integration.
 }
 ```
 
-3. **Available Tools (20 Total)**:
+3. **Available Tools (20 standard tools; admins also get 8 blog tools)**:
    
    **Core Tools (5):**
    - `generate_linkedin_post` - Generate AI posts with personalization
@@ -165,11 +165,11 @@ HookedIn supports Model Context Protocol (MCP) for AI agent integration.
 
 ### Authentication
 
-Two methods supported:
-- **API Key** (recommended): `X-API-Key: hkin_xxx` header
-- **JWT Token**: `Authorization: Bearer token` header
+OAuth 2.1 with PKCE is recommended for remote MCP clients that support browser authorization. Add `https://<your-app>/api/mcp` as the server; clients discover OAuth metadata, sign in, and request consented scopes. Set `NEXT_PUBLIC_APP_URL` to the canonical HTTPS origin in production.
 
-API keys are user-specific and can be managed in Settings.
+`X-API-Key: hkin_xxx` remains supported for scripts and existing integrations. Keys are user-specific and can be managed or revoked in Settings; connected OAuth apps can be disconnected from the MCP server page. Unscoped app-login JWTs are not accepted as MCP credentials.
+
+OAuth clients must request `admin:blog` to use blog tools, and the signed-in account must have the admin role. Other tools are filtered and authorized by their granted scope.
 
 ## License
 
