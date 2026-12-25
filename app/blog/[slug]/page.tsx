@@ -1,144 +1,150 @@
+import { cache } from 'react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import Image from 'next/image';
+import { notFound } from 'next/navigation';
+import { ArrowLeft, Clock } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
-import Link from 'next/link';
-import { Calendar, User, ArrowLeft } from 'lucide-react';
+import ArticleBody from '@/components/blog/ArticleBody';
+import ReadingProgress from '@/components/blog/ReadingProgress';
+import TableOfContents from '@/components/blog/TableOfContents';
 import { prisma } from '@/lib/prisma';
-import { notFound } from 'next/navigation';
-import { marked } from 'marked';
-// sanitize-html is pure JS. isomorphic-dompurify pulled in jsdom, whose ESM-only
-// dependencies fail to load in the Vercel runtime (ERR_REQUIRE_ESM).
-import sanitizeHtml from 'sanitize-html';
+import { authorName, formatPublishDate, parseArticle } from '@/lib/blog/content';
 
 export const dynamic = 'force-dynamic';
 
-async function getBlog(slug: string) {
-  const blog = await prisma.blogs.findUnique({
+// Shared by generateMetadata and the page so the post is fetched once per request.
+const getBlog = cache(async (slug: string) =>
+  prisma.blogs.findUnique({
     where: { slug, published: true },
     select: {
-      id: true,
       title: true,
       slug: true,
       excerpt: true,
       content: true,
       image_type: true,
-      published: true,
       created_at: true,
-      updated_at: true,
-      users: {
-        select: {
-          name: true,
-          email: true,
-        },
-      },
+      users: { select: { name: true, email: true } },
     },
-  });
-  return blog;
+  })
+);
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const blog = await getBlog((await params).slug);
+  if (!blog) return { title: 'Post not found | HookedIn' };
+  const image = blog.image_type ? `/api/blogs/${blog.slug}/image` : undefined;
+  return {
+    title: `${blog.title} | HookedIn Blog`,
+    description: blog.excerpt,
+    alternates: { canonical: `/blog/${blog.slug}` },
+    openGraph: {
+      type: 'article',
+      title: blog.title,
+      description: blog.excerpt,
+      publishedTime: blog.created_at.toISOString(),
+      images: image ? [image] : undefined,
+    },
+    twitter: { card: image ? 'summary_large_image' : 'summary', title: blog.title, description: blog.excerpt },
+  };
 }
 
-export default async function BlogDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function BlogArticlePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const blog = await getBlog(slug);
+  if (!blog) notFound();
 
-  if (!blog) {
-    notFound();
-  }
-
-  // Configure marked options
-  marked.setOptions({
-    breaks: true,
-    gfm: true,
-  });
-
-  const htmlContent = await marked(blog.content);
-  
-  // SECURITY: Sanitize HTML to prevent XSS attacks
-  // Only listed tags and attributes survive; scripts, styles, iframes and all
-  // event-handler attributes are dropped. Links and images must use safe schemes.
-  const sanitizedHtml = sanitizeHtml(htmlContent, {
-    allowedTags: [
-      'p', 'br', 'strong', 'em', 'u', 'strike', 'del', 's',
-      'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-      'ul', 'ol', 'li',
-      'a', 'code', 'pre', 'blockquote',
-      'img', 'hr',
-      'table', 'thead', 'tbody', 'tr', 'th', 'td',
-      'div', 'span',
-    ],
-    allowedAttributes: {
-      '*': ['class', 'title'],
-      a: ['href', 'target', 'rel'],
-      img: ['src', 'alt', 'width', 'height'],
-    },
-    allowedSchemes: ['http', 'https', 'mailto'],
-    allowedSchemesByTag: { img: ['http', 'https', 'data'] },
-    allowProtocolRelative: false,
-    disallowedTagsMode: 'discard',
-  });
+  const { tokens, headings, readingMinutes } = parseArticle(blog.content);
+  const author = authorName(blog.users);
+  const showToc = headings.length >= 2;
 
   return (
     <>
+      <ReadingProgress targetId="article-body" />
       <Header />
-      
-      <div className="min-h-screen bg-white dark:bg-[#1a1a2e]">
-        <article className="pt-32 pb-20 px-6">
-          <div className="max-w-4xl mx-auto">
+
+      <main className="min-h-screen bg-white dark:bg-[#0b0f17]">
+        <article className="px-6 pb-24 pt-32">
+          <div className="mx-auto max-w-6xl">
             <Link
               href="/blog"
-              className="inline-flex items-center gap-2 text-[#74739E] hover:text-[#22AEAF] transition-colors mb-8"
+              className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-zinc-500 transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0a66c2] dark:text-zinc-400 dark:hover:text-white"
             >
-              <ArrowLeft className="w-5 h-5" />
-              Back to Blog
+              <ArrowLeft className="h-4 w-4" aria-hidden />
+              All posts
             </Link>
 
-            {blog.image_type && (
-              <div className="aspect-video rounded-2xl overflow-hidden mb-8">
-                <img
-                  src={`/api/blogs/${blog.slug}/image`}
-                  alt={blog.title}
-                  className="w-full h-full object-cover"
-                />
+            <header className="mt-10 max-w-3xl">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-zinc-500 dark:text-zinc-400">
+                <time dateTime={blog.created_at.toISOString()}>{formatPublishDate(blog.created_at)}</time>
+                <span aria-hidden className="h-1 w-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5" aria-hidden />
+                  {readingMinutes} min read
+                </span>
               </div>
-            )}
-
-            <header className="mb-8">
-              <h1 className="text-4xl md:text-5xl font-bold text-[#2B2B6F] dark:text-white mb-4">
+              <h1 className="mt-4 text-4xl font-semibold leading-[1.1] tracking-tight text-zinc-950 text-balance sm:text-5xl dark:text-white">
                 {blog.title}
               </h1>
-              <div className="flex items-center gap-6 text-[#74739E] dark:text-[#9493b8]">
-                <div className="flex items-center gap-2">
-                  <User className="w-5 h-5" />
-                  <span>{blog.users.name || blog.users.email.split('@')[0]}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-5 h-5" />
-                  <span>{new Date(blog.created_at).toLocaleDateString('en-US', {
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric'
-                  })}</span>
+              <p className="mt-5 text-lg leading-8 text-zinc-600 text-pretty sm:text-xl dark:text-zinc-400">{blog.excerpt}</p>
+              <div className="mt-8 flex items-center gap-3">
+                <span
+                  aria-hidden
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-sm font-semibold text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                >
+                  {author.charAt(0).toUpperCase()}
+                </span>
+                <div className="text-sm">
+                  <p className="font-medium text-zinc-900 dark:text-white">{author}</p>
+                  <p className="text-zinc-500 dark:text-zinc-400">HookedIn</p>
                 </div>
               </div>
             </header>
 
-            <div className="prose prose-lg max-w-none">
-              <div 
-                className="markdown-content text-[#2B2B6F] dark:text-white leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
-              />
-            </div>
+            {blog.image_type && (
+              <div className="mt-12 overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+                <Image
+                  src={`/api/blogs/${blog.slug}/image`}
+                  alt=""
+                  width={1600}
+                  height={900}
+                  priority
+                  sizes="(min-width: 1152px) 1152px, 100vw"
+                  className="aspect-[16/9] h-auto w-full object-cover"
+                />
+              </div>
+            )}
 
-            <footer className="mt-12 pt-8 border-t border-[#74739E]/20">
-              <Link
-                href="/blog"
-                className="inline-flex items-center gap-2 text-[#22AEAF] hover:text-[#1d9899] transition-colors font-medium"
-              >
-                <ArrowLeft className="w-5 h-5" />
-                Read more articles
-              </Link>
-            </footer>
+            <div className={`mt-14 ${showToc ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_220px] lg:gap-16' : ''}`}>
+              <div id="article-body" className="mx-auto w-full max-w-[68ch] lg:mx-0">
+                <ArticleBody tokens={tokens} />
+
+                <footer className="mt-16 flex flex-col gap-6 border-t border-zinc-200 pt-8 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    Written by <span className="font-medium text-zinc-900 dark:text-white">{author}</span> ·{' '}
+                    {formatPublishDate(blog.created_at)}
+                  </p>
+                  <Link
+                    href="/blog"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-[#0a66c2] hover:text-[#004182] dark:text-[#60a5fa] dark:hover:text-[#93c5fd]"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden />
+                    Read more articles
+                  </Link>
+                </footer>
+              </div>
+
+              {showToc && (
+                <aside className="hidden lg:block">
+                  <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-8">
+                    <TableOfContents headings={headings} />
+                  </div>
+                </aside>
+              )}
+            </div>
           </div>
         </article>
-      </div>
+      </main>
 
       <Footer />
     </>
