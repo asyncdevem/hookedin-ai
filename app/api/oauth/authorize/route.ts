@@ -179,7 +179,7 @@ export async function POST(req: NextRequest) {
   if (decision !== 'allow') {
     redirect.searchParams.set('error', 'access_denied');
     redirect.searchParams.set('state', ticket.state);
-    return NextResponse.redirect(redirect, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.redirect(redirect, { status: 303, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const code = crypto.randomBytes(32).toString('base64url');
@@ -201,5 +201,5 @@ export async function POST(req: NextRequest) {
   });
   redirect.searchParams.set('code', code);
   redirect.searchParams.set('state', ticket.state);
-  return NextResponse.redirect(redirect, { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.redirect(redirect, { status: 303, headers: { 'Cache-Control': 'no-store' } });
 }
