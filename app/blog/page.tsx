@@ -6,13 +6,66 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { prisma } from '@/lib/prisma';
 import { authorName, formatPublishDate, readingMinutes } from '@/lib/blog/content';
+import { absoluteUrl, jsonLd, organizationJsonLd, SITE_LOGO_PATH, SITE_NAME } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
+const BLOG_DESCRIPTION =
+  'Guides and practical advice on writing, formatting and publishing LinkedIn posts that people actually read.';
+
 export const metadata: Metadata = {
-  title: 'Blog | HookedIn',
-  description: 'Guides and practical advice on writing, formatting and publishing LinkedIn content.',
+  title: 'Blog: LinkedIn Writing and Formatting Guides',
+  description: BLOG_DESCRIPTION,
+  alternates: {
+    canonical: '/blog',
+    types: { 'application/rss+xml': [{ url: '/blog/feed.xml', title: `${SITE_NAME} Blog` }] },
+  },
+  openGraph: {
+    type: 'website',
+    url: '/blog',
+    siteName: SITE_NAME,
+    title: `${SITE_NAME} Blog`,
+    description: BLOG_DESCRIPTION,
+    images: [{ url: SITE_LOGO_PATH, alt: SITE_NAME }],
+  },
+  twitter: { card: 'summary', title: `${SITE_NAME} Blog`, description: BLOG_DESCRIPTION },
 };
+
+function blogJsonLd(posts: BlogCard[]) {
+  const blogUrl = absoluteUrl('/blog');
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Blog',
+        '@id': `${blogUrl}#blog`,
+        name: `${SITE_NAME} Blog`,
+        description: BLOG_DESCRIPTION,
+        url: blogUrl,
+        inLanguage: 'en-US',
+        publisher: organizationJsonLd(),
+        blogPost: posts.map((post) => ({
+          '@type': 'BlogPosting',
+          '@id': `${absoluteUrl(`/blog/${post.slug}`)}#article`,
+          headline: post.title.slice(0, 110),
+          description: post.excerpt,
+          url: absoluteUrl(`/blog/${post.slug}`),
+          datePublished: post.created_at.toISOString(),
+          dateModified: post.updated_at.toISOString(),
+          author: { '@type': 'Person', name: authorName(post.users) },
+          ...(post.image_type ? { image: absoluteUrl(`/api/blogs/${post.slug}/image`) } : {}),
+        })),
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: absoluteUrl('/') },
+          { '@type': 'ListItem', position: 2, name: 'Blog', item: blogUrl },
+        ],
+      },
+    ],
+  };
+}
 
 async function getPublishedBlogs() {
   const blogs = await prisma.blogs.findMany({
@@ -26,6 +79,7 @@ async function getPublishedBlogs() {
       content: true,
       image_type: true,
       created_at: true,
+      updated_at: true,
       users: { select: { name: true, email: true } },
     },
   });
@@ -117,16 +171,18 @@ function PostCard({ blog }: { blog: BlogCard }) {
 }
 
 export default async function BlogIndexPage() {
-  const [featured, ...rest] = await getPublishedBlogs();
+  const posts = await getPublishedBlogs();
+  const [featured, ...rest] = posts;
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(blogJsonLd(posts)) }} />
       <Header />
       <main className="min-h-screen bg-white dark:bg-[#0b0f17]">
         <section className="px-6 pb-24 pt-32">
           <div className="mx-auto max-w-6xl">
             <header className="max-w-2xl">
-              <h1 className="text-4xl font-semibold tracking-tight text-zinc-950 sm:text-5xl dark:text-white">Blog</h1>
+              <h1 className="text-4xl font-semibold tracking-tight text-zinc-950 sm:text-5xl dark:text-white">The HookedIn Blog</h1>
               <p className="mt-4 text-lg leading-8 text-zinc-600 dark:text-zinc-400">
                 Practical guides on writing, formatting and publishing LinkedIn posts that people actually read.
               </p>

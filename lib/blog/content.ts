@@ -10,9 +10,17 @@ export type ParsedArticle = {
 
 const WORDS_PER_MINUTE = 225;
 
+export function wordCount(markdown: string): number {
+  return markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#>*_`~\[\]()!|-]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+}
+
 export function readingMinutes(markdown: string): number {
-  const words = markdown.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
+  return Math.max(1, Math.round(wordCount(markdown) / WORDS_PER_MINUTE));
 }
 
 /** Plain text of inline tokens, for heading IDs, alt text and the TOC. */

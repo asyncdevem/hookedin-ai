@@ -3,14 +3,15 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Clock } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Clock } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ArticleBody from '@/components/blog/ArticleBody';
 import ReadingProgress from '@/components/blog/ReadingProgress';
 import TableOfContents from '@/components/blog/TableOfContents';
 import { prisma } from '@/lib/prisma';
-import { authorName, formatPublishDate, parseArticle } from '@/lib/blog/content';
+import { authorName, formatPublishDate, parseArticle, wordCount } from '@/lib/blog/content';
+import { absoluteUrl, jsonLd, organizationJsonLd, SITE_LOGO_PATH, SITE_NAME } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,27 +26,96 @@ const getBlog = cache(async (slug: string) =>
       content: true,
       image_type: true,
       created_at: true,
+      updated_at: true,
       users: { select: { name: true, email: true } },
     },
   })
 );
 
+/** Search snippets are cut around 155-160 characters; trim on a word boundary. */
+function metaDescription(text: string, max = 158): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 20)).trimEnd()}…`;
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const blog = await getBlog((await params).slug);
-  if (!blog) return { title: 'Post not found | HookedIn' };
-  const image = blog.image_type ? `/api/blogs/${blog.slug}/image` : undefined;
+  if (!blog) return { title: 'Post not found', robots: { index: false, follow: true } };
+
+  const url = `/blog/${blog.slug}`;
+  const description = metaDescription(blog.excerpt);
+  const author = authorName(blog.users);
+  const images = blog.image_type
+    ? [{ url: `/api/blogs/${blog.slug}/image`, width: 1600, height: 900, alt: blog.title }]
+    : [{ url: SITE_LOGO_PATH, alt: SITE_NAME }];
+
   return {
-    title: `${blog.title} | HookedIn Blog`,
-    description: blog.excerpt,
-    alternates: { canonical: `/blog/${blog.slug}` },
+    title: blog.title,
+    description,
+    authors: [{ name: author }],
+    alternates: {
+      canonical: url,
+      types: { 'application/rss+xml': [{ url: '/blog/feed.xml', title: `${SITE_NAME} Blog` }] },
+    },
+    robots: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 },
     openGraph: {
       type: 'article',
+      url,
+      siteName: SITE_NAME,
       title: blog.title,
-      description: blog.excerpt,
+      description,
       publishedTime: blog.created_at.toISOString(),
-      images: image ? [image] : undefined,
+      modifiedTime: blog.updated_at.toISOString(),
+      authors: [author],
+      section: 'LinkedIn content',
+      images,
     },
-    twitter: { card: image ? 'summary_large_image' : 'summary', title: blog.title, description: blog.excerpt },
+    twitter: {
+      card: blog.image_type ? 'summary_large_image' : 'summary',
+      title: blog.title,
+      description,
+      images: images.map((image) => image.url),
+    },
+  };
+}
+
+function articleJsonLd(
+  blog: NonNullable<Awaited<ReturnType<typeof getBlog>>>,
+  wordCount: number,
+  readingMinutes: number
+) {
+  const url = absoluteUrl(`/blog/${blog.slug}`);
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BlogPosting',
+        '@id': `${url}#article`,
+        headline: blog.title.slice(0, 110),
+        description: blog.excerpt,
+        url,
+        mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+        image: blog.image_type ? [absoluteUrl(`/api/blogs/${blog.slug}/image`)] : [absoluteUrl(SITE_LOGO_PATH)],
+        datePublished: blog.created_at.toISOString(),
+        dateModified: blog.updated_at.toISOString(),
+        author: { '@type': 'Person', name: authorName(blog.users) },
+        publisher: organizationJsonLd(),
+        isPartOf: { '@type': 'Blog', '@id': `${absoluteUrl('/blog')}#blog`, name: `${SITE_NAME} Blog` },
+        inLanguage: 'en-US',
+        wordCount,
+        timeRequired: `PT${readingMinutes}M`,
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: absoluteUrl('/') },
+          { '@type': 'ListItem', position: 2, name: 'Blog', item: absoluteUrl('/blog') },
+          { '@type': 'ListItem', position: 3, name: blog.title, item: url },
+        ],
+      },
+    ],
   };
 }
 
@@ -60,19 +130,35 @@ export default async function BlogArticlePage({ params }: { params: Promise<{ sl
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLd(articleJsonLd(blog, wordCount(blog.content), readingMinutes)) }}
+      />
       <ReadingProgress targetId="article-body" />
       <Header />
 
       <main className="min-h-screen bg-white dark:bg-[#0b0f17]">
         <article className="px-6 pb-24 pt-32">
           <div className="mx-auto max-w-6xl">
-            <Link
-              href="/blog"
-              className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-zinc-500 transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0a66c2] dark:text-zinc-400 dark:hover:text-white"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden />
-              All posts
-            </Link>
+            <nav aria-label="Breadcrumb">
+              <ol className="flex flex-wrap items-center gap-1.5 text-sm text-zinc-500 dark:text-zinc-400">
+                <li>
+                  <Link href="/" className="rounded transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a66c2] dark:hover:text-white">
+                    Home
+                  </Link>
+                </li>
+                <li aria-hidden><ChevronRight className="h-3.5 w-3.5" /></li>
+                <li>
+                  <Link href="/blog" className="rounded transition-colors hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a66c2] dark:hover:text-white">
+                    Blog
+                  </Link>
+                </li>
+                <li aria-hidden><ChevronRight className="h-3.5 w-3.5" /></li>
+                <li aria-current="page" className="max-w-[16rem] truncate text-zinc-700 sm:max-w-md dark:text-zinc-300">
+                  {blog.title}
+                </li>
+              </ol>
+            </nav>
 
             <header className="mt-10 max-w-3xl">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-zinc-500 dark:text-zinc-400">
@@ -105,7 +191,7 @@ export default async function BlogArticlePage({ params }: { params: Promise<{ sl
               <div className="mt-12 overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
                 <Image
                   src={`/api/blogs/${blog.slug}/image`}
-                  alt=""
+                  alt={blog.title}
                   width={1600}
                   height={900}
                   priority
