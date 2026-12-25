@@ -24,6 +24,9 @@ const publicPaths = [
   '/api/auth/github/callback',
   '/api/auth/linkedin',
   '/api/auth/linkedin/callback',
+  '/api/auth/mobile/request-code',
+  '/api/auth/mobile/verify-code',
+  '/api/auth/mobile/refresh',
   '/api/blogs',
   '/api/coupons/redeem',
   '/api/mcp', // MCP server endpoint - uses API key authentication
@@ -37,6 +40,7 @@ const publicPaths = [
 const cronPaths = [
   '/api/cron/reset-credits',
   '/api/cron/reset-scheduling-count',
+  '/api/cron/media-retention',
 ];
 
 // Admin-only routes (require admin role)

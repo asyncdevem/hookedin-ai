@@ -69,9 +69,9 @@ export async function GET(req: NextRequest) {
       avatar: true,
       subscription_tier: true,
       subscription_status: true,
-      credits_remaining: true,
-      credits_total: true,
-      credits_reset_date: true,
+      subscription_end_date: true,
+      subscription_ends_at: true,
+      billing_period: true,
     },
   });
 
@@ -79,12 +79,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 });
   }
 
-  // Transform to camelCase for frontend
+  const { getUsageSummary } = await import('@/lib/plan-limits');
+  const usage = await getUsageSummary(userId);
+
   return NextResponse.json({
     id: user.id,
     email: user.email,
     name: user.name,
-    role: user.role, // Add role to response
+    role: user.role,
     niche: user.niche,
     defaultTone: user.default_tone,
     personality: user.personality,
@@ -98,18 +100,17 @@ export async function GET(req: NextRequest) {
     country: user.country,
     linkedinId: user.linkedin_id,
     githubId: user.github_id,
-    // linkedinAccessToken: user.linkedin_access_token, // SECURITY: Never expose OAuth tokens
     emailVerified: user.email_verified,
     onboardingCompleted: user.onboarding_completed,
     avatar: user.avatar,
     hasLinkedInAuth: !!user.linkedin_access_token,
     hasPassword: !!user.password,
-    subscriptionTier: user.subscription_tier,
+    subscriptionTier: usage?.tier ?? user.subscription_tier,
     subscriptionStatus: user.subscription_status,
-    creditsRemaining: user.credits_remaining || 0,
-    creditsTotal: user.credits_total || 0,
-    creditsResetDate: user.credits_reset_date,
-    isPaid: user.subscription_tier !== 'free',
+    billingPeriod: usage?.billingPeriod ?? 'monthly',
+    subscriptionEndsAt: usage?.endsAt ?? null,
+    isPaid: usage?.isPaid ?? false,
+    usage,
   });
 }
 

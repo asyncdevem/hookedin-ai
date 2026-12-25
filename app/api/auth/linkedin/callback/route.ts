@@ -203,22 +203,22 @@ export async function GET(req: NextRequest) {
         return response;
       }
       
-      // Check account limit based on subscription tier
+      // Check account limit based on effective subscription tier (single source of truth)
       const accountCount = await prisma.linkedin_accounts.count({
-        where: { 
+        where: {
           user_id: user.id,
           is_active: true,
         },
       });
-      
-      const accountLimit = await prisma.linkedin_account_limits.findUnique({
-        where: { tier: user.subscription_tier },
-      });
-      
-      if (accountLimit && accountCount >= accountLimit.max_accounts) {
-        console.log('[LinkedIn Callback] Account limit reached:', accountCount, '/', accountLimit.max_accounts);
+
+      const { getEffectivePlanForUser } = await import('@/lib/plan-limits');
+      const effectivePlan = await getEffectivePlanForUser(user.id);
+      const maxAccounts = effectivePlan?.plan.limits.linkedInAccounts ?? 1;
+
+      if (accountCount >= maxAccounts) {
+        console.log('[LinkedIn Callback] Account limit reached:', accountCount, '/', maxAccounts);
         return NextResponse.redirect(
-          new URL(`/settings?tab=accounts&error=account_limit_reached&limit=${accountLimit.max_accounts}`, baseUrl)
+          new URL(`/settings?tab=accounts&error=account_limit_reached&limit=${maxAccounts}`, baseUrl)
         );
       }
       

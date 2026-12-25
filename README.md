@@ -12,36 +12,41 @@ Generate LinkedIn posts that stop the scroll. AI-powered content creation with p
 - Customizable tone and length
 - Profile-based context (bio, expertise, target audience)
 
-### 📅 Smart Scheduling System ⭐ NEW
-- Tier-based scheduling limits (10-50 posts/month for Free-Starter, unlimited for Pro+)
-- Calendar view with drag-and-drop
-- Optimal posting time suggestions
-- Monthly quota tracking
-- Bulk scheduling (Pro+)
+### 📅 Smart Scheduling System
+- Plan-based monthly scheduling limits: 10 (Free), 300 (Pro), 2,000 (Business)
+- Calendar view and optimal posting time suggestions
+- Multi-account scheduling on Pro and Business
+- Monthly quota tracking (resets 1st of each UTC month; cancelled pending posts refunded)
 
-### 💰 Flexible Pricing ⭐ NEW
-- **Free**: $0 - 10 AI credits, 10 scheduled posts/month
-- **BYOK**: $5/mo - Unlimited AI with your Gemini key, 50 scheduled posts
-- **Starter**: $9/mo - 150 credits/month, 50 scheduled posts
-- **Pro**: $19/mo - 300 credits/month, unlimited scheduling
-- **Business**: $39/mo - 750 credits/month, unlimited scheduling
-- Multi-period billing (monthly, quarterly, biannual, annual)
-- Flat per-month pricing (no confusing discounts)
+### 💰 Pricing
+- **Free**: $0 - 1 LinkedIn account, 10 scheduled posts/month, 15 AI generations/month, 1 month media retention
+- **Pro** *(Most popular)*: $10/month or $100/year (2 months free) - 5 LinkedIn accounts, 300 scheduled posts/month, 150 AI generations/month, multi-account scheduling, 6 months media retention
+- **Business**: $20/month or $200/year (2 months free) - 20 LinkedIn accounts, 2,000 scheduled posts/month, 500 AI generations/month, multi-account scheduling, 12 months media retention
+- Every plan includes MCP access, Publish Now, Content Calendar, Content Ideas, AI generation (within monthly limit), and the mobile companion app.
+- Billing periods: **monthly** and **yearly** only.
+
+### 📱 Mobile Companion Auth
+- Email verification 6-digit code login for the companion app:
+  - `POST /api/auth/mobile/request-code`
+  - `POST /api/auth/mobile/verify-code`
+  - `POST /api/auth/mobile/refresh`
+  - `POST /api/auth/mobile/logout`
+- Manage and revoke signed-in mobile devices from **Settings → Devices** (`GET /api/user/devices`, `DELETE /api/user/devices/[id]`).
 
 ### 🎨 LinkedIn Optimization
 - Advanced formatting (hooks, line breaks, hashtags, emojis)
-- **Format tool always FREE** - unlimited access for all users
-- Media integration (images/documents)
+- **Format tool free on every plan**
+- Media integration (images/documents) with retention enforcement and 7-day expiry warnings
 - Preview mode
 - One-click publishing to LinkedIn
 - Organization page support
 
 ### 📊 Content Management
-- Draft system with versioning
+- Draft system
 - Content ideas library
-- Media library (100-unlimited files per tier)
+- Media library with tier-based retention (1 / 6 / 12 months; scheduled-post media protected until published)
 - Post history and analytics
-- Multi-account support (Business tier)
+- Multi-account support (Pro: 5 accounts, Business: 20 accounts)
 
 ## Tech Stack
 
@@ -58,7 +63,7 @@ Requires Node.js 20.9+ and PostgreSQL.
 
 ```bash
 npm install
-cp .env.example .env      # set DATABASE_URL, JWT_SECRET, ENCRYPTION_KEY, NEXT_PUBLIC_APP_URL
+cp .env.example .env      # set DATABASE_URL, JWT_SECRET, ENCRYPTION_KEY, NEXT_PUBLIC_APP_URL, GEMINI_API_KEY, RESEND_API_KEY
 npx prisma db push        # create the tables from prisma/schema.prisma
 npm run dev
 ```
@@ -76,7 +81,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 1. Visit [Google AI Studio](https://aistudio.google.com/app/apikey)
 2. Create a new API key
-3. Set it as `GEMINI_API_KEY` for the whole instance, or let users add their own during onboarding or in Settings
+3. Set it as `GEMINI_API_KEY` for the whole instance. Users may also store their own key during onboarding or in Settings; generations still count toward their monthly plan limit.
 
 ## Admin Dashboard
 
@@ -87,10 +92,10 @@ UPDATE users SET role = 'admin' WHERE email = 'user@example.com';
 ```
 
 Admin features:
-- **User Management**: View, activate/deactivate, delete users
-- **Trials & Coupons**: Grant free trials (1 week/1 month), create coupon codes
-- **Dynamic Pricing**: Adjust pricing and credits for all tiers (plan features stay fixed)
-- **Credit Management**: Manually adjust user credits for support issues
+- **User Management**: View, activate/deactivate, delete users, and inspect monthly usage
+- **Usage**: Monthly AI generation, scheduling, and LinkedIn account usage (credits are retired)
+- **Trials & Coupons**: Grant free trials (1 week/1 month) or coupons for Pro and Business
+- **Dynamic Pricing**: Override monthly prices for Pro and Business (yearly = 10× monthly; limits live in `config/pricing.ts`)
 - **Payment Proofs**: Review and approve manual payment submissions
 - **Analytics**: Platform metrics, user activity, revenue tracking
 - **Activity Logs**: Track all admin actions with timestamps

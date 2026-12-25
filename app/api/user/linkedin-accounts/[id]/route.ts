@@ -121,8 +121,8 @@ export async function PATCH(
     const data = updateLinkedInAccountSchema.parse(body);
 
     // Verify account belongs to user
-    const existingAccount = await prisma.$queryRaw<Array<{ id: string; user_id: string }>>`
-      SELECT id, user_id FROM linkedin_accounts
+    const existingAccount = await prisma.$queryRaw<Array<{ id: string; user_id: string; is_active: boolean }>>`
+      SELECT id, user_id, is_active FROM linkedin_accounts
       WHERE id = ${accountId}
       LIMIT 1
     `;
@@ -139,6 +139,25 @@ export async function PATCH(
         { error: 'Unauthorized to modify this account' },
         { status: 403 }
       );
+    }
+
+    // Enforce plan limit when reactivating an inactive account
+    if (data.isActive === true && !existingAccount[0].is_active) {
+      const { getEffectivePlanForUser, planLimitResponse } = await import('@/lib/plan-limits');
+      const { getUpgradeTier } = await import('@/config/pricing');
+      const effective = await getEffectivePlanForUser(userId);
+      const maxAccounts = effective?.plan.limits.linkedInAccounts ?? 1;
+      const activeCount = await prisma.linkedin_accounts.count({
+        where: { user_id: userId, is_active: true },
+      });
+      if (activeCount >= maxAccounts) {
+        return planLimitResponse({
+          error: `Your ${effective?.plan.name ?? 'Free'} plan allows up to ${maxAccounts} active LinkedIn account${maxAccounts === 1 ? '' : 's'}. Deactivate another account or upgrade.`,
+          limit: maxAccounts,
+          used: activeCount,
+          upgradeTo: getUpgradeTier(effective?.tier ?? 'free'),
+        });
+      }
     }
 
     // If setting as primary, unset other primary accounts

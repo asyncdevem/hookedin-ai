@@ -24,19 +24,33 @@ const TONES = [
 ] as const;
 
 const LENGTHS = [
-  { id: 'short', label: 'Short', hint: 'Under 150 words', credits: 1 },
-  { id: 'medium', label: 'Medium', hint: '150–300 words', credits: 1 },
-  { id: 'long', label: 'Long', hint: '300–600 words', credits: 2 },
+  { id: 'short', label: 'Short', hint: 'Under 150 words' },
+  { id: 'medium', label: 'Medium', hint: '150–300 words' },
+  { id: 'long', label: 'Long', hint: '300–600 words' },
 ] as const;
 
 type LengthId = (typeof LENGTHS)[number]['id'];
 
 const TOPIC_MAX = 2000;
 
-function updateCachedCredits(credits: number) {
+function updateCachedUsage(used: number, limit: number) {
   try {
     const user = JSON.parse(localStorage.getItem('user') || '{}');
-    localStorage.setItem('user', JSON.stringify({ ...user, creditsRemaining: credits }));
+    localStorage.setItem(
+      'user',
+      JSON.stringify({
+        ...user,
+        usage: {
+          ...(user.usage || {}),
+          aiGenerations: {
+            ...(user.usage?.aiGenerations || {}),
+            used,
+            limit,
+          },
+        },
+      })
+    );
+    window.dispatchEvent(new Event('storage'));
   } catch {
     // Ignore malformed cache
   }
@@ -57,8 +71,9 @@ export default function GeneratePage() {
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [tier, setTier] = useState('free');
-  const [creditsRemaining, setCreditsRemaining] = useState<number>(0);
-  const [paywall, setPaywall] = useState<{ title: string; body: string } | null>(null);
+  const [genUsed, setGenUsed] = useState<number>(0);
+  const [genLimit, setGenLimit] = useState<number>(15);
+  const [paywall, setPaywall] = useState<{ title: string; body: string; upgradeTo?: string | null } | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [userProfile, setUserProfile] = useState<{ name?: string; avatar?: string } | null>(null);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
@@ -72,31 +87,41 @@ export default function GeneratePage() {
     try {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
       setTier(user.subscriptionTier || 'free');
-      setCreditsRemaining(user.creditsRemaining ?? 0);
+      if (typeof user.usage?.aiGenerations?.used === 'number') setGenUsed(user.usage.aiGenerations.used);
+      if (typeof user.usage?.aiGenerations?.limit === 'number') setGenLimit(user.usage.aiGenerations.limit);
       setUserProfile({ name: user.name || 'You', avatar: user.avatar });
     } catch {
       // Ignore malformed cache
     }
+    // Refresh live usage from server
+    fetch('/api/user/profile', { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        setTier(data.subscriptionTier || 'free');
+        if (typeof data.usage?.aiGenerations?.used === 'number') setGenUsed(data.usage.aiGenerations.used);
+        if (typeof data.usage?.aiGenerations?.limit === 'number') setGenLimit(data.usage.aiGenerations.limit);
+        if (typeof data.usage?.aiGenerations?.used === 'number' && typeof data.usage?.aiGenerations?.limit === 'number') {
+          updateCachedUsage(data.usage.aiGenerations.used, data.usage.aiGenerations.limit);
+        }
+      })
+      .catch(() => {});
     // Prefill from Ideas (/generate?topic=...)
     const prefill = new URLSearchParams(window.location.search).get('topic');
     if (prefill) setTopic(prefill.slice(0, TOPIC_MAX));
     setIsCheckingAuth(false);
   }, [router]);
 
-  const isByok = tier === 'byok';
-  const cost = isByok ? 0 : LENGTHS.find((l) => l.id === length)!.credits;
-  const notEnoughCredits = !isByok && creditsRemaining < cost;
+  const atLimit = genLimit > 0 && genUsed >= genLimit;
   const wordCount = formattedContent.split(/\s+/).filter(Boolean).length;
 
   const handleGenerate = async () => {
     if (!topic.trim()) return;
-    if (notEnoughCredits) {
+    if (atLimit) {
       setPaywall({
-        title: 'You are out of credits',
-        body:
-          tier === 'free'
-            ? 'You have used your free AI posts. Upgrade to keep generating. Formatting stays free.'
-            : `This post needs ${cost} credit${cost === 1 ? '' : 's'}. Add credits or upgrade your plan.`,
+        title: 'Monthly generation limit reached',
+        body: `You have used ${genUsed} of ${genLimit} AI generations this month. Upgrade your plan for more monthly generations.`,
+        upgradeTo: tier === 'free' ? 'pro' : tier === 'pro' ? 'business' : null,
       });
       return;
     }
@@ -113,12 +138,14 @@ export default function GeneratePage() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        if (res.status === 403) {
+        if (res.status === 402 || data.code === 'plan_limit') {
+          if (typeof data.used === 'number') setGenUsed(data.used);
+          if (typeof data.limit === 'number') setGenLimit(data.limit);
           setPaywall({
-            title: data.code === 'plan_expired' ? 'Your plan has expired' : 'You are out of credits',
-            body: data.error || 'Upgrade to keep generating posts.',
+            title: 'Monthly generation limit reached',
+            body: data.error || `You have used ${genUsed} of ${genLimit} AI generations this month.`,
+            upgradeTo: data.upgradeTo ?? null,
           });
-          if (typeof data.creditsRemaining === 'number') setCreditsRemaining(data.creditsRemaining);
           return;
         }
         setError(data.error || 'Generation failed. Please try again.');
@@ -127,9 +154,10 @@ export default function GeneratePage() {
 
       setRawContent(data.rawContent);
       setFormattedContent(data.formattedContent);
-      if (typeof data.creditsRemaining === 'number') {
-        setCreditsRemaining(data.creditsRemaining);
-        updateCachedCredits(data.creditsRemaining);
+      if (typeof data.generationsUsed === 'number' && typeof data.generationsLimit === 'number') {
+        setGenUsed(data.generationsUsed);
+        setGenLimit(data.generationsLimit);
+        updateCachedUsage(data.generationsUsed, data.generationsLimit);
       }
     } catch {
       setError('Could not reach the server. Check your connection and try again.');
@@ -242,14 +270,14 @@ export default function GeneratePage() {
               <span
                 className={cx(
                   'inline-flex items-center h-9 px-3 rounded-full border text-sm tabular-nums',
-                  notEnoughCredits
+                  atLimit
                     ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
                     : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
                 )}
               >
-                {isByok ? 'Unlimited, own API key' : `${creditsRemaining} credit${creditsRemaining === 1 ? '' : 's'} left`}
+                {`${genUsed} of ${genLimit} generations used this month`}
               </span>
-              {(tier === 'free' || notEnoughCredits) && (
+              {(tier === 'free' || atLimit) && (
                 <Link href="/upgrade" className={buttonClass('primary')}>
                   Upgrade
                 </Link>
@@ -354,11 +382,6 @@ export default function GeneratePage() {
                           {l.label}
                         </div>
                         <div className="text-xs text-slate-500 dark:text-slate-400">{l.hint}</div>
-                        {!isByok && (
-                          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            {l.credits} credit{l.credits === 1 ? '' : 's'}
-                          </div>
-                        )}
                       </button>
                     );
                   })}
@@ -386,7 +409,7 @@ export default function GeneratePage() {
                   )}
                 </button>
                 <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">
-                  {isByok ? 'Uses your Gemini API key.' : `Uses ${cost} credit${cost === 1 ? '' : 's'}. Ctrl + Enter to start.`}
+                  Counts as 1 generation regardless of length. Ctrl + Enter to start.
                 </p>
               </div>
             </section>
@@ -501,7 +524,7 @@ export default function GeneratePage() {
                 Not now
               </button>
               <Link href="/upgrade" className={buttonClass('primary')}>
-                See plans
+                {paywall.upgradeTo ? `Upgrade to ${paywall.upgradeTo === 'business' ? 'Business' : 'Pro'}` : 'See plans'}
               </Link>
             </>
           }

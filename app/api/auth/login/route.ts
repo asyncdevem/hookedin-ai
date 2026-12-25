@@ -41,9 +41,6 @@ export async function POST(req: NextRequest) {
         avatar: true,
         subscription_tier: true,
         subscription_status: true,
-        credits_remaining: true,
-        credits_total: true,
-        credits_reset_date: true,
         linkedin_access_token: true, // Only for boolean check
         onboarding_completed: true,
       }
@@ -100,6 +97,9 @@ export async function POST(req: NextRequest) {
       redirectTo = '/onboarding';
     }
 
+    const { getUsageSummary } = await import('@/lib/plan-limits');
+    const usage = await getUsageSummary(user.id);
+
     // SECURITY: Set token in httpOnly cookie with SameSite for CSRF protection
     const response = NextResponse.json({
       success: true,
@@ -111,12 +111,10 @@ export async function POST(req: NextRequest) {
         defaultTone: user.default_tone,
         role: user.role,
         avatar: user.avatar,
-        subscriptionTier: user.subscription_tier,
+        subscriptionTier: usage?.tier ?? user.subscription_tier,
         subscriptionStatus: user.subscription_status,
-        creditsRemaining: user.credits_remaining || 0,
-        creditsTotal: user.credits_total || 0,
-        creditsResetDate: user.credits_reset_date,
-        isPaid: user.subscription_tier !== 'free' && user.subscription_status === 'active',
+        isPaid: usage?.isPaid ?? false,
+        usage,
         hasLinkedInAuth: !!user.linkedin_access_token,
         emailVerified: user.email_verified,
         onboardingCompleted: user.onboarding_completed,

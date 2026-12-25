@@ -132,11 +132,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Validate tier
-    const validTiers = ['starter', 'pro', 'business'];
+    // Validate tier (finalized paid plans only)
+    const validTiers = ['pro', 'business'];
     if (!validTiers.includes(tier)) {
       return NextResponse.json(
-        { error: 'Invalid tier' },
+        { error: 'Invalid tier. Choose pro or business.' },
         { status: 400 }
       );
     }

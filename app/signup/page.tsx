@@ -48,9 +48,7 @@ function SignupForm() {
               avatar: data.avatar,
               subscriptionTier: data.subscriptionTier,
               subscriptionStatus: data.subscriptionStatus,
-              creditsRemaining: data.creditsRemaining,
-              creditsTotal: data.creditsTotal,
-              creditsResetDate: data.creditsResetDate,
+              usage: data.usage,
               isPaid: data.isPaid,
               hasLinkedInAuth: data.hasLinkedInAuth,
               emailVerified: data.emailVerified,
@@ -149,7 +147,7 @@ function SignupForm() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="10 free AI posts. No card needed."
+      subtitle="15 free AI generations every month. No card needed."
       footer={
         <>
           Already have an account?{' '}

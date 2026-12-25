@@ -352,7 +352,7 @@ export default function AdminPaymentsPage() {
               {planTier && billingPeriod && (
                 <p className="text-sm text-slate-600 dark:text-slate-300">
                   Activates {tierLabel(planTier)} for {PERIOD_LABELS[billingPeriod].toLowerCase()}. Renewing the same active
-                  plan extends it from the current end date. Credits refill monthly.
+                  plan extends it from the current end date. Monthly limits reset on the 1st of each UTC month.
                 </p>
               )}
             </>

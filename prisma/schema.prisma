@@ -427,6 +427,9 @@ model users {
   billing_period                                   String?                  @default("monthly") @db.VarChar(20)
   scheduling_limit                                 Int?
   scheduled_posts_count                            Int?                     @default(0)
+  scheduled_posts_reset_at                         DateTime?
+  ai_generations_used                              Int                      @default(0)
+  ai_generations_reset_at                          DateTime?
   is_platform_admin                                Boolean                  @default(false)
   activity_logs                                    activity_logs[]
   api_keys                                         api_keys[]
@@ -440,10 +443,12 @@ model users {
   mcp_oauth_codes                                  mcp_oauth_codes[]
   mcp_oauth_grants                                 mcp_oauth_grants[]
   media_library                                    media_library[]
+  mobile_sessions                                  mobile_sessions[]
   payment_proofs_payment_proofs_reviewed_byTousers payment_proofs[]         @relation("payment_proofs_reviewed_byTousers")
   payment_proofs_payment_proofs_user_idTousers     payment_proofs[]         @relation("payment_proofs_user_idTousers")
   posts                                            posts[]
   scheduled_posts                                  scheduled_posts[]
+  user_notifications                               user_notifications[]
   users                                            users?                   @relation("usersTousers", fields: [trial_granted_by], references: [id])
   other_users                                      users[]                  @relation("usersTousers")
   og_assets                                        og_assets[]
@@ -465,17 +470,19 @@ model media_library {
   width         Int?
   height        Int?
   thumbnail_url String?
-  description   String?
-  alt_text      String?
-  tags          String[]
-  created_at    DateTime @default(now()) @db.Timestamp(6)
-  updated_at    DateTime @default(now()) @updatedAt @db.Timestamp(6)
-  users         users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_media_user")
+  description               String?
+  alt_text                  String?
+  tags                      String[]
+  retention_warning_sent_at DateTime? @db.Timestamp(6)
+  created_at                DateTime  @default(now()) @db.Timestamp(6)
+  updated_at                DateTime  @default(now()) @updatedAt @db.Timestamp(6)
+  users                     users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_media_user")
 
   @@index([tags], map: "idx_media_tags", type: Gin)
   @@index([user_id, created_at(sort: Desc)], map: "idx_media_user_created")
   @@index([user_id], map: "idx_media_user_id")
   @@index([user_id, file_type], map: "idx_media_user_type")
+  @@index([user_id, retention_warning_sent_at], map: "idx_media_user_warning")
 }
 
 model linkedin_account_limits {
@@ -512,4 +519,46 @@ model og_assets {
   @@index([post_id], map: "idx_og_assets_post_id")
   @@index([scheduled_post_id], map: "idx_og_assets_scheduled_post_id")
   @@index([user_id, created_at(sort: Desc)], map: "idx_og_assets_user_created")
+}
+
+model mobile_verification_codes {
+  id          String    @id
+  email       String
+  code_hash   String
+  expires_at  DateTime  @db.Timestamp(6)
+  attempts    Int       @default(0)
+  consumed_at DateTime? @db.Timestamp(6)
+  created_at  DateTime  @default(now()) @db.Timestamp(6)
+
+  @@index([email, created_at(sort: Desc)], map: "idx_mobile_codes_email_created")
+}
+
+model mobile_sessions {
+  id                          String    @id
+  user_id                     String
+  device_name                 String
+  refresh_token_hash          String    @unique
+  previous_refresh_token_hash String?
+  created_at                  DateTime  @default(now()) @db.Timestamp(6)
+  last_used_at                DateTime  @default(now()) @db.Timestamp(6)
+  expires_at                  DateTime  @db.Timestamp(6)
+  revoked_at                  DateTime? @db.Timestamp(6)
+  users                       users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id], map: "idx_mobile_sessions_user")
+  @@index([previous_refresh_token_hash], map: "idx_mobile_sessions_prev_hash")
+}
+
+model user_notifications {
+  id         String    @id
+  user_id    String
+  type       String
+  title      String
+  message    String
+  metadata   String?
+  read_at    DateTime? @db.Timestamp(6)
+  created_at DateTime  @default(now()) @db.Timestamp(6)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, read_at, created_at(sort: Desc)], map: "idx_user_notifications_user")
 }

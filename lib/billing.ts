@@ -1,43 +1,57 @@
-// Billing period helpers shared by the payment upload, admin review and
-// subscription activation code.
+// Billing period and tier helpers shared by payment upload, admin review,
+// and subscription activation.
 
-export const BILLING_PERIODS = ['monthly', 'quarterly', 'biannually', 'annually'] as const;
+export const BILLING_PERIODS = ['monthly', 'yearly'] as const;
 export type BillingPeriodId = (typeof BILLING_PERIODS)[number];
 
 export const PERIOD_MONTHS: Record<BillingPeriodId, number> = {
   monthly: 1,
-  quarterly: 3,
-  biannually: 6,
-  annually: 12,
+  yearly: 12,
 };
 
 export const PERIOD_LABELS: Record<BillingPeriodId, string> = {
   monthly: 'Monthly',
-  quarterly: '3 months',
-  biannually: '6 months',
-  annually: '12 months',
+  yearly: 'Yearly',
 };
 
 /** Paid plans a customer can buy with a manual payment. */
-export const PAID_TIERS = ['byok', 'starter', 'pro', 'business'] as const;
+export const PAID_TIERS = ['pro', 'business'] as const;
 export type PaidTier = (typeof PAID_TIERS)[number];
 
-/** Accepts current ids plus older spellings ("annual", "biannual", "6months"). */
+/**
+ * Normalizes billing period for new requests.
+ * Only 'monthly' and 'yearly' are supported; accepts 'annual'/'annually'/'12months'
+ * as aliases for 'yearly'.
+ */
 export function normalizePeriod(value: string | null | undefined): BillingPeriodId | null {
   if (!value) return null;
   const v = value.trim().toLowerCase();
-  if ((BILLING_PERIODS as readonly string[]).includes(v)) return v as BillingPeriodId;
-  if (v === 'annual' || v === 'yearly' || v === '12months') return 'annually';
-  if (v === 'biannual' || v === 'semiannual' || v === '6months') return 'biannually';
-  if (v === 'quarter' || v === '3months') return 'quarterly';
-  if (v === 'month') return 'monthly';
+  if (v === 'monthly' || v === 'month') return 'monthly';
+  if (v === 'yearly' || v === 'year' || v === 'annual' || v === 'annually' || v === '12months') {
+    return 'yearly';
+  }
   return null;
 }
 
+/** Normalizes legacy periods from historical payment_proofs rows. */
+export function normalizeLegacyPeriod(value: string | null | undefined): BillingPeriodId | null {
+  const current = normalizePeriod(value);
+  if (current) return current;
+  if (!value) return null;
+  const v = value.trim().toLowerCase();
+  if (v === 'quarterly' || v === 'quarter' || v === '3months' || v === 'biannually' || v === 'biannual' || v === 'semiannual' || v === '6months') {
+    return 'monthly';
+  }
+  return null;
+}
+
+/** Normalizes paid tiers including legacy names (byok/starter -> pro, team/enterprise -> business). */
 export function normalizeTier(value: string | null | undefined): PaidTier | null {
   if (!value) return null;
   const v = value.trim().toLowerCase();
-  return (PAID_TIERS as readonly string[]).includes(v) ? (v as PaidTier) : null;
+  if (v === 'pro' || v === 'starter' || v === 'byok') return 'pro';
+  if (v === 'business' || v === 'team' || v === 'enterprise') return 'business';
+  return null;
 }
 
 /**
@@ -58,7 +72,7 @@ export function parseLegacyProofNotes(notes: string | null | undefined): {
     .trim();
   return {
     tier: normalizeTier(tierMatch?.[1]),
-    period: normalizePeriod(periodMatch?.[1]),
+    period: normalizeLegacyPeriod(periodMatch?.[1]),
     note: note || null,
   };
 }

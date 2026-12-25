@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
-import { getPlanById } from '@/config/pricing';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
@@ -85,33 +84,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Get tier credits
-    const tierConfig = getPlanById(coupon.tier as any);
-    const credits = typeof tierConfig?.monthlyCredits === 'number' 
-      ? tierConfig.monthlyCredits 
-      : tierConfig?.monthlyCredits === 'unlimited' 
-        ? 999999 // Large number for unlimited
-        : 0;
+    const { normalizePlanTier } = await import('@/config/pricing');
+    const { getNextUtcMonthStart, enforceAccountLimitForUser } = await import('@/lib/plan-limits');
+    const normalizedTier = normalizePlanTier(coupon.tier);
 
     // Calculate subscription end date
     const now = new Date();
     const subscriptionEndDate = new Date(now);
     subscriptionEndDate.setMonth(subscriptionEndDate.getMonth() + coupon.duration_months);
+    const nextReset = getNextUtcMonthStart(now);
 
     // Apply coupon - grant access
     const user = await prisma.users.update({
       where: { id: decoded.userId },
       data: {
-        subscription_tier: coupon.tier,
+        subscription_tier: normalizedTier,
         subscription_status: 'active',
         subscription_start_date: now,
         subscription_end_date: subscriptionEndDate,
-        credits_remaining: credits,
-        credits_total: credits,
-        credits_reset_date: subscriptionEndDate,
+        subscription_ends_at: subscriptionEndDate,
+        ai_generations_reset_at: nextReset,
+        scheduled_posts_reset_at: nextReset,
         used_coupon_code: coupon.code,
       },
     });
+
+    await enforceAccountLimitForUser(decoded.userId, 'downgraded');
 
     // Record coupon usage
     await prisma.coupon_usages.create({
@@ -140,7 +138,7 @@ export async function POST(req: NextRequest) {
         action: 'redeem_coupon',
         metadata: JSON.stringify({
           couponCode: coupon.code,
-          tier: coupon.tier,
+          tier: normalizedTier,
           durationMonths: coupon.duration_months,
         }),
       },
@@ -148,12 +146,11 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Coupon redeemed successfully! You now have ${coupon.duration_months} month(s) of ${coupon.tier} access.`,
+      message: `Coupon redeemed successfully! You now have ${coupon.duration_months} month(s) of ${normalizedTier} access.`,
       subscription: {
         tier: user.subscription_tier,
         status: user.subscription_status,
         endsAt: user.subscription_end_date,
-        credits: user.credits_remaining,
       },
     });
   } catch (error) {

@@ -2,21 +2,31 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Client } from '@upstash/qstash';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
-import { canAccessFeature } from '@/lib/subscription';
 import { convertLocalToUTC } from '@/lib/timezone';
+import {
+  checkMultiAccountScheduling,
+  reserveScheduledPostSlot,
+  refundScheduledPostSlot,
+  planLimitResponse,
+} from '@/lib/plan-limits';
 import crypto from 'crypto';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
 
-
 function getUserIdFromRequest(req: NextRequest): string | null {
   const authHeader = req.headers.get('authorization');
-  if (!authHeader?.startsWith('Bearer ')) return null;
-  
-  const token = authHeader.substring(7);
-  const payload = verifyToken(token);
-  return payload?.userId || null;
+  if (authHeader?.startsWith('Bearer ')) {
+    const token = authHeader.substring(7);
+    const payload = verifyToken(token);
+    if (payload?.userId) return payload.userId;
+  }
+  const cookieToken = req.cookies.get('auth-token')?.value;
+  if (cookieToken) {
+    const payload = verifyToken(cookieToken);
+    if (payload?.userId) return payload.userId;
+  }
+  return null;
 }
 
 export async function POST(req: NextRequest) {
@@ -25,40 +35,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  let slotReserved = false;
+
   try {
-    // Get user details for subscription check
     const user = await prisma.users.findUnique({
       where: { id: userId },
       select: {
         id: true,
-        subscription_tier: true,
-        subscription_status: true,
-        subscription_ends_at: true,
         linkedin_access_token: true,
-        timezone: true, // Add timezone
+        timezone: true,
       },
     });
 
     if (!user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
-    }
-
-    // Check if user has scheduling access
-    const hasSchedulingAccess = canAccessFeature(
-      'schedule',
-      user.subscription_tier,
-      user.subscription_status,
-      user.subscription_ends_at
-    );
-
-    if (!hasSchedulingAccess) {
-      return NextResponse.json(
-        {
-          error: 'Scheduling is not available on your plan',
-          upgradeRequired: true,
-        },
-        { status: 403 }
-      );
     }
 
     const body = await req.json();
@@ -77,7 +67,6 @@ export async function POST(req: NextRequest) {
       mediaThumbnail,
     } = body;
 
-    // Validate required fields
     if (!postContent || !scheduledFor) {
       return NextResponse.json(
         { error: 'Missing required fields: postContent and scheduledFor' },
@@ -85,7 +74,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Validate media: if hasMedia is true, mediaUrl must be present
     if (hasMedia && !mediaUrl) {
       return NextResponse.json(
         { error: 'Media URL is required when hasMedia is true' },
@@ -96,17 +84,16 @@ export async function POST(req: NextRequest) {
     // Convert local time to UTC using user's timezone
     const userTimezone = user.timezone || 'UTC';
     let scheduledDate: Date;
-    
+
     try {
       scheduledDate = convertLocalToUTC(scheduledFor, userTimezone);
-    } catch (error) {
+    } catch {
       return NextResponse.json(
         { error: 'Invalid datetime or timezone. Use local ISO format: YYYY-MM-DDTHH:MM[:SS]' },
         { status: 400 }
       );
     }
 
-    // Validate scheduled time is in the future
     if (scheduledDate <= new Date()) {
       return NextResponse.json(
         { error: 'Scheduled time must be in the future' },
@@ -114,12 +101,44 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Check if user has LinkedIn connected
-    if (!user.linkedin_access_token) {
-      return NextResponse.json(
-        { error: 'LinkedIn account not connected' },
-        { status: 400 }
-      );
+    // Resolve target LinkedIn account and verify ownership & active status
+    let resolvedAccountId: string | null = linkedInAccountId || null;
+    if (resolvedAccountId) {
+      const targetAccount = await prisma.linkedin_accounts.findFirst({
+        where: { id: resolvedAccountId, user_id: userId, is_active: true },
+        select: { id: true },
+      });
+      if (!targetAccount) {
+        return NextResponse.json(
+          { error: 'Selected LinkedIn account is not active or not found.' },
+          { status: 404 }
+        );
+      }
+    } else {
+      const primaryAccount = await prisma.linkedin_accounts.findFirst({
+        where: { user_id: userId, is_active: true },
+        orderBy: [{ is_primary: 'desc' }, { created_at: 'asc' }],
+        select: { id: true },
+      });
+      if (primaryAccount) {
+        resolvedAccountId = primaryAccount.id;
+      } else if (!user.linkedin_access_token) {
+        return NextResponse.json(
+          { error: 'LinkedIn account not connected' },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Enforce multi-account scheduling limit (Free = single primary account only)
+    const multiCheck = await checkMultiAccountScheduling(userId, resolvedAccountId);
+    if (!multiCheck.allowed) {
+      return planLimitResponse({
+        error: multiCheck.error || 'Multi-account scheduling requires Pro or Business.',
+        limit: multiCheck.limit ?? 1,
+        used: multiCheck.used ?? 1,
+        upgradeTo: multiCheck.upgradeTo ?? 'pro',
+      });
     }
 
     // If posting as organization, verify user has access
@@ -140,15 +159,26 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Create scheduled post in database
+    // Atomically reserve 1 monthly UTC scheduled post slot
+    const reservation = await reserveScheduledPostSlot(userId, 1);
+    if (!reservation.allowed) {
+      return planLimitResponse({
+        error: reservation.error || 'Monthly scheduled posts limit reached.',
+        limit: reservation.limit,
+        used: reservation.used,
+        upgradeTo: reservation.upgradeTo,
+      });
+    }
+    slotReserved = true;
+
     const scheduledPost = await prisma.scheduled_posts.create({
       data: {
-        id: crypto.randomUUID(), // Generate UUID for id
+        id: crypto.randomUUID(),
         user_id: userId,
-        linkedin_account_id: linkedInAccountId || null,
+        linkedin_account_id: resolvedAccountId,
         post_content: postContent,
         scheduled_for: scheduledDate,
-        post_as_page: false, // Personal only
+        post_as_page: false,
         organization_id: null,
         organization_name: null,
         has_media: hasMedia || false,
@@ -162,52 +192,40 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Initialize QStash client
     const qstash = new Client({
       token: process.env.QSTASH_TOKEN!,
     });
 
-    // Get the webhook URL
     const webhookUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/webhooks/qstash`;
 
     try {
-      // Schedule the post with QStash using publishJSON with notBefore
-      // This creates a one-time message that will be delivered at the scheduled time
       const qstashResponse = await qstash.publishJSON({
         url: webhookUrl,
-        body: {
-          scheduledPostId: scheduledPost.id,
-        },
-        notBefore: Math.floor(scheduledDate.getTime() / 1000), // Unix timestamp in seconds
-        retries: 3, // Retry up to 3 times on failure
+        body: { scheduledPostId: scheduledPost.id },
+        notBefore: Math.floor(scheduledDate.getTime() / 1000),
+        retries: 3,
       });
 
-      // Update scheduled post with QStash message ID
       await prisma.scheduled_posts.update({
         where: { id: scheduledPost.id },
-        data: {
-          qstash_message_id: qstashResponse.messageId,
-        },
+        data: { qstash_message_id: qstashResponse.messageId },
       });
 
-      // Log activity
       await prisma.activity_logs.create({
         data: {
-          id: crypto.randomUUID(), // Generate UUID for id
+          id: crypto.randomUUID(),
           user_id: userId,
           action: 'scheduled_post_created',
           metadata: JSON.stringify({
             scheduledPostId: scheduledPost.id,
             scheduledFor: scheduledDate.toISOString(),
-            postAsPage,
-            organizationName,
+            linkedInAccountId: resolvedAccountId,
             qstashMessageId: qstashResponse.messageId,
+            scheduledUsed: reservation.used,
+            scheduledLimit: reservation.limit,
           }),
         },
       });
-
-      console.log(`[Schedule] Created scheduled post: ${scheduledPost.id}`);
-      console.log(`[QStash] Message ID: ${qstashResponse.messageId}`);
 
       return NextResponse.json({
         success: true,
@@ -217,29 +235,32 @@ export async function POST(req: NextRequest) {
           status: scheduledPost.status,
           qstashMessageId: qstashResponse.messageId,
         },
-      });
-    } catch (qstashError: any) {
-      // If QStash scheduling fails, delete the database record
-      await prisma.scheduled_posts.delete({
-        where: { id: scheduledPost.id },
-      });
-
-      console.error('[QStash] Failed to schedule post:', qstashError);
-
-      return NextResponse.json(
-        {
-          error: 'Failed to schedule post with QStash',
-          details: qstashError.message,
+        usage: {
+          used: reservation.used,
+          limit: reservation.limit,
+          resetAt: reservation.resetAt.toISOString(),
         },
+      });
+    } catch (qstashError: unknown) {
+      await prisma.scheduled_posts.delete({ where: { id: scheduledPost.id } }).catch(() => {});
+      await refundScheduledPostSlot(userId, 1);
+      slotReserved = false;
+
+      const msg = qstashError instanceof Error ? qstashError.message : 'QStash scheduling failed';
+      console.error('[QStash] Failed to schedule post:', qstashError);
+      return NextResponse.json(
+        { error: 'Failed to schedule post with QStash', details: msg },
         { status: 500 }
       );
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
+    if (slotReserved) {
+      await refundScheduledPostSlot(userId, 1).catch(() => {});
+    }
     console.error('[Schedule] Error creating scheduled post:', error);
     return NextResponse.json(
-      { error: error.message || 'Internal server error' },
+      { error: error instanceof Error ? error.message : 'Internal server error' },
       { status: 500 }
     );
   }
 }
-

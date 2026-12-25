@@ -8,6 +8,7 @@ import { secureMCPOperation, sanitizeInput, MCPSecurityError } from '@/lib/mcp-s
 import { generatePost } from '@/lib/ai-generator';
 import { formatForLinkedIn } from '@/lib/formatting-engine';
 import { decrypt } from '@/lib/encryption';
+import { reserveAiGeneration, refundAiGeneration, PlanLimitError } from '@/lib/plan-limits';
 import crypto from 'crypto';
 
 /**
@@ -93,22 +94,39 @@ export async function generateFromIdea(
       ? `${topic}\n\nContext/Notes:\n${notes}`
       : topic;
 
+    // Reserve 1 AI generation slot on the shared monthly UTC counter
+    const reservation = await reserveAiGeneration(validatedUserId, 1);
+    if (!reservation.allowed) {
+      throw new PlanLimitError({
+        error: reservation.error || 'Monthly AI generation limit reached.',
+        limit: reservation.limit,
+        used: reservation.used,
+        upgradeTo: reservation.upgradeTo,
+      });
+    }
+
     // Generate post
-    const rawContent = await generatePost(apiKey, {
-      topic: enhancedTopic,
-      postType: data.postType || 'educational',
-      tone: data.tone || 'professional',
-      length: data.length || 'medium',
-      personalization: user ? {
-        personality: user.personality || undefined,
-        systemPrompt: user.system_prompt || undefined,
-        bio: user.bio || undefined,
-        expertise: user.expertise || undefined,
-        targetAudience: user.target_audience || undefined,
-        writingStyle: user.writing_style || undefined,
-        keyTopics: user.key_topics || undefined,
-      } : undefined,
-    });
+    let rawContent: string;
+    try {
+      rawContent = await generatePost(apiKey, {
+        topic: enhancedTopic,
+        postType: data.postType || 'educational',
+        tone: data.tone || 'professional',
+        length: data.length || 'medium',
+        personalization: user ? {
+          personality: user.personality || undefined,
+          systemPrompt: user.system_prompt || undefined,
+          bio: user.bio || undefined,
+          expertise: user.expertise || undefined,
+          targetAudience: user.target_audience || undefined,
+          writingStyle: user.writing_style || undefined,
+          keyTopics: user.key_topics || undefined,
+        } : undefined,
+      });
+    } catch (err) {
+      await refundAiGeneration(validatedUserId, 1);
+      throw err;
+    }
 
     const formattedContent = formatForLinkedIn(rawContent);
 
@@ -211,7 +229,19 @@ export async function generatePostVariations(
 
     const instruction = changeInstructions[data?.changeLevel || 'moderate'];
 
+    // Reserve one slot per requested variation atomically
+    const reservation = await reserveAiGeneration(validatedUserId, variations);
+    if (!reservation.allowed) {
+      throw new PlanLimitError({
+        error: reservation.error || 'Monthly AI generation limit reached.',
+        limit: reservation.limit,
+        used: reservation.used,
+        upgradeTo: reservation.upgradeTo,
+      });
+    }
+
     const variationResults = [];
+    let failedCount = 0;
 
     for (let i = 0; i < variations; i++) {
       const prompt = `Create a variation of this LinkedIn post. ${instruction}
@@ -237,8 +267,13 @@ Variation ${i + 1}:`;
           rawContent: variation,
         });
       } catch (error) {
+        failedCount++;
         console.error(`Failed to generate variation ${i + 1}:`, error);
       }
+    }
+
+    if (failedCount > 0) {
+      await refundAiGeneration(validatedUserId, failedCount);
     }
 
     return {
@@ -247,6 +282,8 @@ Variation ${i + 1}:`;
       variations: variationResults,
       count: variationResults.length,
       changeLevel: data?.changeLevel || 'moderate',
+      generationsUsed: reservation.used - failedCount,
+      generationsLimit: reservation.limit,
     };
   });
 }
@@ -365,12 +402,29 @@ Focus on these improvements: ${improvements.join(', ')}
 
 Refined version:`;
 
-    const refined = await generatePost(apiKey, {
-      topic: refinementPrompt,
-      postType: postType as any || 'educational',
-      tone: tone as any || 'professional',
-      length: 'medium',
-    });
+    // Reserve 1 AI generation slot on the shared monthly UTC counter
+    const reservation = await reserveAiGeneration(validatedUserId, 1);
+    if (!reservation.allowed) {
+      throw new PlanLimitError({
+        error: reservation.error || 'Monthly AI generation limit reached.',
+        limit: reservation.limit,
+        used: reservation.used,
+        upgradeTo: reservation.upgradeTo,
+      });
+    }
+
+    let refined: string;
+    try {
+      refined = await generatePost(apiKey, {
+        topic: refinementPrompt,
+        postType: postType as any || 'educational',
+        tone: tone as any || 'professional',
+        length: 'medium',
+      });
+    } catch (err) {
+      await refundAiGeneration(validatedUserId, 1);
+      throw err;
+    }
 
     const formattedRefined = formatForLinkedIn(refined);
 

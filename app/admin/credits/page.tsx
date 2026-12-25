@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Search } from 'lucide-react';
 import {
   PageHeader,
@@ -9,8 +10,6 @@ import {
   Loading,
   EmptyState,
   Notice,
-  Modal,
-  Field,
   buttonClass,
   inputClass,
   thClass,
@@ -20,42 +19,37 @@ import {
   usePaged,
   Pagination,
 } from '@/components/ui/primitives';
-import { useFeedback } from '@/components/ui/feedback';
-import { adminFetch, errorMessage, formatDate, tierLabel } from '@/lib/admin-client';
+import { adminFetch, errorMessage, tierLabel } from '@/lib/admin-client';
 
-interface CreditUser {
+interface UsageUser {
   id: string;
   email: string;
   name: string | null;
-  creditsRemaining: number;
-  creditsTotal: number;
-  creditsResetDate: string | null;
   subscriptionTier: string;
+  aiGenerationsUsed: number;
+  aiGenerationsLimit: number;
+  scheduledPostsUsed: number;
+  scheduledPostsLimit: number;
+  activeLinkedInAccounts: number;
+  linkedInAccountLimit: number;
 }
 
-const QUICK_AMOUNTS = [5, 10, 50, 100];
-
-export default function CreditsManagementPage() {
-  const { toast } = useFeedback();
-  const [users, setUsers] = useState<CreditUser[]>([]);
+export default function UsageManagementPage() {
+  const [users, setUsers] = useState<UsageUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<CreditUser | null>(null);
-  const [amount, setAmount] = useState(10);
-  const [reason, setReason] = useState('');
-  const [processing, setProcessing] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError('');
     try {
       const res = await adminFetch('/api/admin/users');
-      if (!res.ok) throw new Error(await errorMessage(res, 'Could not load users.'));
+      if (!res.ok) throw new Error(await errorMessage(res, 'Could not load usage.'));
       const data = await res.json();
       setUsers(Array.isArray(data) ? data : []);
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : 'Could not load users.');
+      setLoadError(e instanceof Error ? e.message : 'Could not load usage.');
     } finally {
       setLoading(false);
     }
@@ -65,53 +59,39 @@ export default function CreditsManagementPage() {
     load();
   }, [load]);
 
-  // BYOK users generate with their own key, so credits do not apply to them.
-  const creditUsers = useMemo(() => users.filter((u) => u.subscriptionTier !== 'byok'), [users]);
-
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return creditUsers;
-    return creditUsers.filter(
+    if (!q) return users;
+    return users.filter(
       (u) => u.email.toLowerCase().includes(q) || (u.name ?? '').toLowerCase().includes(q)
     );
-  }, [creditUsers, search]);
+  }, [users, search]);
 
   const paged = usePaged(visible, 25);
-  const outstanding = creditUsers.reduce((sum, u) => sum + (u.creditsRemaining || 0), 0);
-  const empty = creditUsers.filter((u) => (u.creditsRemaining || 0) === 0).length;
-
-  const closeModal = () => {
-    setSelected(null);
-    setAmount(10);
-    setReason('');
-  };
-
-  const addCredits = async () => {
-    if (!selected || amount < 1 || !reason.trim()) return;
-    setProcessing(true);
-    try {
-      const res = await adminFetch('/api/admin/credits', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: selected.id, amount, reason: reason.trim() }),
-      });
-      if (!res.ok) throw new Error(await errorMessage(res, 'Could not add credits.'));
-      toast(`Added ${amount} credits to ${selected.name || selected.email}`);
-      closeModal();
-      load();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not add credits.', 'error');
-    } finally {
-      setProcessing(false);
-    }
-  };
+  const totalAiUsed = users.reduce((sum, u) => sum + (u.aiGenerationsUsed || 0), 0);
+  const totalScheduledUsed = users.reduce((sum, u) => sum + (u.scheduledPostsUsed || 0), 0);
+  const atAiLimit = users.filter((u) => u.aiGenerationsLimit > 0 && u.aiGenerationsUsed >= u.aiGenerationsLimit).length;
 
   return (
     <>
-      <PageHeader title="Credits" description="Balances for credit-based plans. Add credits for support cases or promotions." />
+      <PageHeader
+        title="Usage"
+        description="Monthly AI generation, scheduling, and LinkedIn account usage across all users. Credits are retired."
+        actions={
+          <Link href="/admin/trials" className={buttonClass('secondary')}>
+            Grant trial instead
+          </Link>
+        }
+      />
+
+      <div className="mb-4">
+        <Notice tone="info">
+          Credits as a currency have been retired in favor of monthly plan limits (reset on the 1st of each UTC month). To give a customer higher limits, grant a Pro or Business trial or issue a coupon.
+        </Notice>
+      </div>
 
       {loading ? (
-        <Loading label="Loading balances…" />
+        <Loading label="Loading usage…" />
       ) : loadError ? (
         <Notice tone="error">
           {loadError}{' '}
@@ -121,9 +101,10 @@ export default function CreditsManagementPage() {
         </Notice>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-6 max-w-xl">
-            <StatCard label="Credits outstanding" value={outstanding.toLocaleString()} />
-            <StatCard label="Users at zero" value={empty.toLocaleString()} hint="May need an upgrade prompt" />
+          <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-6 max-w-3xl">
+            <StatCard label="AI gens this month" value={totalAiUsed.toLocaleString()} />
+            <StatCard label="Scheduled this month" value={totalScheduledUsed.toLocaleString()} />
+            <StatCard label="Users at AI limit" value={atAiLimit.toLocaleString()} />
           </div>
 
           <Panel padded={false}>
@@ -150,11 +131,9 @@ export default function CreditsManagementPage() {
                     <tr>
                       <th className={thClass}>User</th>
                       <th className={thClass}>Plan</th>
-                      <th className={cx(thClass, 'text-right')}>Balance</th>
-                      <th className={thClass}>Resets</th>
-                      <th className={thClass}>
-                        <span className="sr-only">Actions</span>
-                      </th>
+                      <th className={cx(thClass, 'text-right')}>AI generations</th>
+                      <th className={cx(thClass, 'text-right')}>Scheduled posts</th>
+                      <th className={cx(thClass, 'text-right')}>LinkedIn accounts</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -168,24 +147,22 @@ export default function CreditsManagementPage() {
                         <td className={cx(tdClass, 'text-right tabular-nums')}>
                           <span
                             className={
-                              u.creditsRemaining > 0 ? 'text-slate-900 dark:text-white font-medium' : 'text-red-600 dark:text-red-400 font-medium'
+                              u.aiGenerationsUsed >= u.aiGenerationsLimit
+                                ? 'text-red-600 dark:text-red-400 font-medium'
+                                : 'text-slate-900 dark:text-white font-medium'
                             }
                           >
-                            {u.creditsRemaining}
+                            {u.aiGenerationsUsed}
                           </span>
-                          <span className="text-slate-400"> / {u.creditsTotal}</span>
+                          <span className="text-slate-400"> / {u.aiGenerationsLimit}</span>
                         </td>
-                        <td className={tdClass}>
-                          {u.subscriptionTier === 'free' ? (
-                            <span className="text-slate-400">One-time</span>
-                          ) : (
-                            formatDate(u.creditsResetDate)
-                          )}
+                        <td className={cx(tdClass, 'text-right tabular-nums')}>
+                          <span className="text-slate-900 dark:text-white">{u.scheduledPostsUsed}</span>
+                          <span className="text-slate-400"> / {u.scheduledPostsLimit.toLocaleString()}</span>
                         </td>
-                        <td className={cx(tdClass, 'text-right')}>
-                          <button onClick={() => setSelected(u)} className={buttonClass('secondary', 'sm')}>
-                            Add credits
-                          </button>
+                        <td className={cx(tdClass, 'text-right tabular-nums')}>
+                          <span className="text-slate-900 dark:text-white">{u.activeLinkedInAccounts}</span>
+                          <span className="text-slate-400"> / {u.linkedInAccountLimit}</span>
                         </td>
                       </tr>
                     ))}
@@ -196,74 +173,6 @@ export default function CreditsManagementPage() {
             <Pagination page={paged.page} pageCount={paged.pageCount} onChange={paged.setPage} range={paged.range} />
           </Panel>
         </>
-      )}
-
-      {selected && (
-        <Modal
-          title="Add credits"
-          description={
-            <>
-              {selected.name || selected.email} · {tierLabel(selected.subscriptionTier)} · current balance{' '}
-              <span className="font-medium text-slate-700 dark:text-slate-200">{selected.creditsRemaining}</span>
-            </>
-          }
-          onClose={closeModal}
-          busy={processing}
-          footer={
-            <>
-              <button onClick={closeModal} disabled={processing} className={buttonClass('secondary')}>
-                Cancel
-              </button>
-              <button
-                onClick={addCredits}
-                disabled={processing || amount < 1 || !reason.trim()}
-                className={buttonClass('primary')}
-              >
-                {processing ? 'Adding…' : `Add ${amount > 0 ? amount : ''} credits`}
-              </button>
-            </>
-          }
-        >
-          <Field label="Amount" htmlFor="credit-amount" required>
-            <div className="flex gap-2 mb-2">
-              {QUICK_AMOUNTS.map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setAmount(val)}
-                  aria-pressed={amount === val}
-                  className={cx(
-                    'flex-1 h-8 rounded-full text-sm font-medium border transition-colors',
-                    amount === val
-                      ? 'bg-[#0a66c2] border-[#0a66c2] text-white'
-                      : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                  )}
-                >
-                  +{val}
-                </button>
-              ))}
-            </div>
-            <input
-              id="credit-amount"
-              type="number"
-              inputMode="numeric"
-              value={amount}
-              onChange={(e) => setAmount(Math.max(0, parseInt(e.target.value) || 0))}
-              min={1}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Reason" htmlFor="credit-reason" required hint="Saved to the activity log.">
-            <input
-              id="credit-reason"
-              type="text"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Refund for failed generation"
-              className={inputClass}
-            />
-          </Field>
-        </Modal>
       )}
     </>
   );

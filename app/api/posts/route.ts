@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { logActivity } from '@/lib/admin-auth';
-import { isPaidUser } from '@/lib/subscription';
 import type { Prisma } from '@prisma/client';
 
 // Force dynamic rendering - prevent build-time execution
@@ -48,35 +47,14 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const data = createPostSchema.parse(body);
 
-    // Check user subscription for saving drafts
+    // Check user exists
     const user = await prisma.users.findUnique({
       where: { id: userId },
-      select: {
-        subscription_tier: true,
-        subscription_status: true,
-        subscription_ends_at: true,
-      },
+      select: { id: true },
     });
 
     if (!user) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
-    }
-
-    const hasPaidSubscription = isPaidUser(
-      user.subscription_tier,
-      user.subscription_status,
-      user.subscription_ends_at
-    );
-
-    if (!hasPaidSubscription) {
-      return NextResponse.json(
-        { 
-          error: 'Saving drafts is available on paid plans. Copy the post for now, or upgrade to keep drafts.',
-          upgradeUrl: '/upgrade',
-          feature: 'saveDrafts'
-        },
-        { status: 403 }
-      );
     }
 
     const post = await prisma.posts.create({

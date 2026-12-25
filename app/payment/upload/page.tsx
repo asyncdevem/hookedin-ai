@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Copy, Check, Upload, CheckCircle2 } from 'lucide-react';
 import DashboardLayout from '@/components/DashboardLayout';
-import { getPlanById } from '@/config/pricing';
-import { normalizePeriod, normalizeTier, PERIOD_LABELS, PERIOD_MONTHS, type BillingPeriodId, type PaidTier } from '@/lib/billing';
+import { getPlanById, getYearlyPriceFromMonthly } from '@/config/pricing';
+import { normalizePeriod, normalizeTier, PERIOD_LABELS, type BillingPeriodId, type PaidTier } from '@/lib/billing';
 import { Notice, Field, buttonClass, inputClass, textareaClass, cx } from '@/components/ui/primitives';
 
 interface PaymentSettings {
@@ -35,7 +35,7 @@ export default function PaymentUploadPage() {
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [plan, setPlan] = useState<PaidTier>('starter');
+  const [plan, setPlan] = useState<PaidTier>('pro');
   const [period, setPeriod] = useState<BillingPeriodId>('monthly');
   const [monthlyPrice, setMonthlyPrice] = useState(0);
 
@@ -53,7 +53,7 @@ export default function PaymentUploadPage() {
       return;
     }
     const params = new URLSearchParams(window.location.search);
-    const p = normalizeTier(params.get('plan')) ?? 'starter';
+    const p = normalizeTier(params.get('plan')) ?? 'pro';
     const per = normalizePeriod(params.get('period')) ?? 'monthly';
     setPlan(p);
     setPeriod(per);
@@ -61,9 +61,10 @@ export default function PaymentUploadPage() {
     // Price from the live (admin-editable) pricing; config is the fallback.
     const apply = (price: number) => {
       setMonthlyPrice(price);
-      setAmount(String(price * PERIOD_MONTHS[per]));
+      const due = per === 'yearly' ? getYearlyPriceFromMonthly(price) : price;
+      setAmount(String(due));
     };
-    apply(getPlanById(p)?.monthlyPrice ?? 0);
+    apply(getPlanById(p).monthlyPrice);
     fetch('/api/pricing')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -86,8 +87,8 @@ export default function PaymentUploadPage() {
     setReady(true);
   }, [router]);
 
-  const total = monthlyPrice * PERIOD_MONTHS[period];
-  const planName = getPlanById(plan)?.name ?? plan;
+  const total = period === 'yearly' ? getYearlyPriceFromMonthly(monthlyPrice) : monthlyPrice;
+  const planName = getPlanById(plan).name;
 
   const copy = async (text: string, field: string) => {
     try {
@@ -206,9 +207,9 @@ export default function PaymentUploadPage() {
                           {planName} · {PERIOD_LABELS[period]}
                         </div>
                         <div className="mt-1 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">${total}</div>
-                        {PERIOD_MONTHS[period] > 1 && (
+                        {period === 'yearly' && (
                           <div className="text-xs text-slate-500 dark:text-slate-400">
-                            ${monthlyPrice} a month for {PERIOD_MONTHS[period]} months
+                            2 months free (${monthlyPrice}/mo billed monthly)
                           </div>
                         )}
                       </div>

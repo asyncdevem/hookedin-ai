@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
-import { getPricingForTier, UNLIMITED_CREDITS_SENTINEL } from '@/lib/dynamic-pricing';
 import {
   BILLING_PERIODS,
   PAID_TIERS,
@@ -189,17 +188,12 @@ export async function PATCH(
       );
     }
 
-    const plan = await getPricingForTier(tier);
-    const credits =
-      plan?.monthlyCredits === 'unlimited' ? UNLIMITED_CREDITS_SENTINEL : typeof plan?.monthlyCredits === 'number' ? plan.monthlyCredits : 0;
-
     const customer = await prisma.users.findUnique({
       where: { id: paymentProof.user_id },
       select: {
         subscription_tier: true,
         subscription_status: true,
         subscription_end_date: true,
-        credits_remaining: true,
       },
     });
     if (!customer) {
@@ -213,6 +207,8 @@ export async function PATCH(
       customer.subscription_tier === tier && customer.subscription_status === 'active' && !!currentEnd && currentEnd > now;
     const startFrom = extendsCurrent ? currentEnd! : now;
     const endsAt = addMonths(startFrom, PERIOD_MONTHS[period]);
+    const { getNextUtcMonthStart, enforceAccountLimitForUser } = await import('@/lib/plan-limits');
+    const nextReset = getNextUtcMonthStart(now);
 
     await prisma.$transaction([
       prisma.payment_proofs.update({
@@ -236,10 +232,8 @@ export async function PATCH(
           subscription_end_date: endsAt,
           subscription_ends_at: endsAt,
           trial_ends_at: null,
-          // Credits are delivered monthly regardless of billing period; never reduce an existing balance.
-          credits_remaining: Math.max(customer.credits_remaining ?? 0, credits),
-          credits_total: credits,
-          credits_reset_date: addMonths(now, 1),
+          ai_generations_reset_at: nextReset,
+          scheduled_posts_reset_at: nextReset,
         },
       }),
       prisma.activity_logs.create({
@@ -258,6 +252,9 @@ export async function PATCH(
         },
       }),
     ]);
+
+    // If moving from Business down to Pro, pause excess active LinkedIn accounts.
+    await enforceAccountLimitForUser(paymentProof.user_id, 'downgraded');
 
     return NextResponse.json({
       success: true,

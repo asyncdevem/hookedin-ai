@@ -13,18 +13,35 @@ interface SubscriptionUser {
   email: string;
   name: string;
   subscription_tier: SubscriptionTier;
+  effectiveTier?: SubscriptionTier;
   subscription_status: string;
-  credits_remaining: number | null;
-  credits_total: number | null;
-  creditsResetDate?: string | null;
+  billingPeriod?: 'monthly' | 'yearly';
   subscriptionStartDate?: string | null;
+  subscriptionEndDate?: string | null;
   subscription_end_date?: string | null;
+}
+
+interface UsageSummary {
+  tier: SubscriptionTier;
+  planName: string;
+  status: string;
+  billingPeriod: 'monthly' | 'yearly';
+  endsAt: string | null;
+  isPaid: boolean;
+  isExpired: boolean;
+  upgradeTo: 'pro' | 'business' | null;
+  aiGenerations: { used: number; limit: number; resetAt: string };
+  scheduledPosts: { used: number; limit: number; resetAt: string };
+  linkedInAccounts: { active: number; limit: number; canAddMore: boolean };
+  multiAccountScheduling: boolean;
+  mediaRetentionMonths: number;
 }
 
 const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
   active: { label: 'Active', tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' },
   trial: { label: 'Trial', tone: 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300' },
   canceled: { label: 'Cancelled', tone: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
+  expired: { label: 'Expired', tone: 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300' },
   inactive: { label: 'Inactive', tone: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
 };
 
@@ -33,10 +50,39 @@ function formatDate(value?: string | null) {
   return new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+function Meter({ label, used, limit, resetAt }: { label: string; used: number; limit: number; resetAt?: string }) {
+  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-sm font-medium text-slate-900 dark:text-white">{label}</span>
+        {resetAt && <span className="text-xs text-slate-500 dark:text-slate-400">Resets {formatDate(resetAt)}</span>}
+      </div>
+      <div className="mt-1.5 text-sm tabular-nums text-slate-700 dark:text-slate-300">
+        {used.toLocaleString()} of {limit.toLocaleString()} {label.toLowerCase()} used this month
+      </div>
+      <div
+        className="mt-2 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={label}
+      >
+        <div
+          className={cx('h-full rounded-full', pct >= 90 ? 'bg-red-600' : pct >= 75 ? 'bg-amber-500' : 'bg-[#0a66c2]')}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export default function SubscriptionPage() {
   const router = useRouter();
   const { toast, confirm } = useFeedback();
   const [user, setUser] = useState<SubscriptionUser | null>(null);
+  const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [canceling, setCanceling] = useState(false);
@@ -54,6 +100,7 @@ export default function SubscriptionPage() {
       if (!res.ok) throw new Error();
       const data = await res.json();
       setUser(data.user);
+      setUsage(data.usage ?? null);
     } catch {
       setLoadError(true);
     } finally {
@@ -67,9 +114,10 @@ export default function SubscriptionPage() {
 
   const handleCancel = async () => {
     if (!user) return;
+    const endDate = user.subscriptionEndDate ?? user.subscription_end_date ?? usage?.endsAt;
     const ok = await confirm({
       title: 'Cancel your plan?',
-      description: `You keep everything until ${formatDate(user.subscription_end_date ?? user.creditsResetDate)}. After that AI writing, publishing and scheduling pause. Your drafts stay.`,
+      description: `You keep your current plan limits until ${formatDate(endDate)}. After that your account moves to Free and excess LinkedIn accounts are paused. Your drafts stay.`,
       confirmLabel: 'Cancel plan',
     });
     if (!ok) return;
@@ -90,19 +138,17 @@ export default function SubscriptionPage() {
     }
   };
 
-  const plan = user ? getPlanById(user.subscription_tier) : undefined;
-  const isFree = user?.subscription_tier === 'free';
-  const isByok = user?.subscription_tier === 'byok';
+  const effectiveTier = usage?.tier ?? user?.effectiveTier ?? user?.subscription_tier ?? 'free';
+  const plan = getPlanById(effectiveTier);
+  const isFree = effectiveTier === 'free';
   const status = user ? STATUS_LABEL[user.subscription_status] ?? STATUS_LABEL.inactive : null;
-  const remaining = user?.credits_remaining ?? 0;
-  const total = user?.credits_total ?? 0;
-  const usedPercent = total > 0 ? Math.min(100, Math.round(((total - remaining) / total) * 100)) : 0;
+  const billingPeriod = usage?.billingPeriod ?? user?.billingPeriod ?? 'monthly';
 
   return (
     <DashboardLayout>
       <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
         <div className="max-w-3xl mx-auto">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white mb-6">Billing</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white mb-6">Billing & usage</h1>
 
           {loading ? (
             <div className="h-64 rounded-xl bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 animate-pulse" aria-hidden />
@@ -119,14 +165,18 @@ export default function SubscriptionPage() {
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{plan?.name ?? user.subscription_tier} plan</h2>
+                      <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{plan.name} plan</h2>
                       {status && <span className={cx('px-2 py-0.5 rounded-full text-xs font-medium', status.tone)}>{status.label}</span>}
                     </div>
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{plan?.description}</p>
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{plan.description}</p>
                   </div>
                   <div className="text-left sm:text-right">
-                    <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">${plan?.monthlyPrice ?? 0}</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">per month</div>
+                    <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">
+                      ${billingPeriod === 'yearly' && !isFree ? plan.yearlyPrice : plan.monthlyPrice}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {isFree ? 'forever' : billingPeriod === 'yearly' ? 'per year (2 months free)' : 'per month'}
+                    </div>
                   </div>
                 </div>
 
@@ -137,42 +187,56 @@ export default function SubscriptionPage() {
                       <dd className="text-slate-900 dark:text-white">{formatDate(user.subscriptionStartDate)}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-slate-500 dark:text-slate-400">{user.subscription_status === 'canceled' ? 'Access ends' : 'Paid until'}</dt>
-                      <dd className="text-slate-900 dark:text-white">{formatDate(user.subscription_end_date)}</dd>
+                      <dt className="text-xs text-slate-500 dark:text-slate-400">
+                        {user.subscription_status === 'canceled' ? 'Access ends' : 'Paid until'}
+                      </dt>
+                      <dd className="text-slate-900 dark:text-white">
+                        {formatDate(user.subscriptionEndDate ?? user.subscription_end_date ?? usage?.endsAt)}
+                      </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-slate-500 dark:text-slate-400">Payment</dt>
-                      <dd className="text-slate-900 dark:text-white">Manual, renewed by you</dd>
+                      <dt className="text-xs text-slate-500 dark:text-slate-400">Billing period</dt>
+                      <dd className="text-slate-900 dark:text-white capitalize">{billingPeriod}</dd>
                     </div>
                   </dl>
                 )}
               </section>
 
-              {!isByok && (
-                <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30] p-5">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Credits</h2>
-                    {!isFree && user.creditsResetDate && (
-                      <span className="text-xs text-slate-500 dark:text-slate-400">Refills on {formatDate(user.creditsResetDate)}</span>
-                    )}
-                  </div>
-                  <div className="mt-2 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">
-                    {remaining}
-                    <span className="text-base font-normal text-slate-400"> of {total} left</span>
-                  </div>
-                  {total > 0 && (
-                    <div
-                      className="mt-3 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
-                      role="progressbar"
-                      aria-valuenow={usedPercent}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-label="Credits used"
-                    >
-                      <div className={cx('h-full rounded-full', usedPercent > 80 ? 'bg-red-600' : 'bg-[#0a66c2]')} style={{ width: `${usedPercent}%` }} />
+              {usage && (
+                <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161f30] p-5 space-y-5">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-white">This month&apos;s usage</h2>
+                  <Meter
+                    label="Generations"
+                    used={usage.aiGenerations.used}
+                    limit={usage.aiGenerations.limit}
+                    resetAt={usage.aiGenerations.resetAt}
+                  />
+                  <Meter
+                    label="Scheduled posts"
+                    used={usage.scheduledPosts.used}
+                    limit={usage.scheduledPosts.limit}
+                    resetAt={usage.scheduledPosts.resetAt}
+                  />
+                  <div className="grid sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-sm">
+                    <div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">LinkedIn accounts</div>
+                      <div className="mt-0.5 font-medium tabular-nums text-slate-900 dark:text-white">
+                        {usage.linkedInAccounts.active} of {usage.linkedInAccounts.limit} active
+                      </div>
                     </div>
-                  )}
-                  {isFree && <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Free credits are one-time. Formatting is always free.</p>}
+                    <div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">Multi-account scheduling</div>
+                      <div className="mt-0.5 font-medium text-slate-900 dark:text-white">
+                        {usage.multiAccountScheduling ? 'Included' : 'Pro & Business'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">Media retention</div>
+                      <div className="mt-0.5 font-medium text-slate-900 dark:text-white">
+                        {usage.mediaRetentionMonths} {usage.mediaRetentionMonths === 1 ? 'month' : 'months'}
+                      </div>
+                    </div>
+                  </div>
                 </section>
               )}
 
@@ -181,7 +245,7 @@ export default function SubscriptionPage() {
                   <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                     {isFree ? 'Upgrade' : user.subscription_status === 'canceled' ? 'Renew' : 'Change or renew'}
                   </h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">Compare plans and pay for the next period.</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Compare plans and pay for your next period.</p>
                 </div>
                 <div className="flex gap-2">
                   <Link href="/redeem" className={buttonClass('secondary')}>
@@ -195,7 +259,11 @@ export default function SubscriptionPage() {
 
               {!isFree && user.subscription_status !== 'canceled' && (
                 <div className="pt-2">
-                  <button onClick={handleCancel} disabled={canceling} className="text-sm text-red-600 dark:text-red-400 hover:underline disabled:opacity-50">
+                  <button
+                    onClick={handleCancel}
+                    disabled={canceling}
+                    className="text-sm text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
+                  >
                     {canceling ? 'Cancelling…' : 'Cancel plan'}
                   </button>
                 </div>

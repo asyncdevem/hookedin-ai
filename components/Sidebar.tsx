@@ -21,8 +21,6 @@ import {
 
 const TIER_LABELS: Record<string, string> = {
   free: 'Free',
-  byok: 'BYOK',
-  starter: 'Starter',
   pro: 'Pro',
   business: 'Business',
 };
@@ -45,7 +43,8 @@ function subscribeToStorage(onChange: () => void) {
 interface StoredUser {
   name: string;
   avatar: string;
-  credits: number | null;
+  aiUsed: number | null;
+  aiLimit: number | null;
   tier: string;
   isAdmin: boolean;
 }
@@ -71,8 +70,7 @@ export function BrandMark({ showName = true }: { showName?: boolean }) {
 export default function Sidebar() {
   const pathname = usePathname();
   const { isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen } = useSidebar();
-  // The cached user is read on every render (and on storage events), so the
-  // credit balance stays current after pages update localStorage.
+  // Read cached user on render and storage events so monthly usage stays fresh.
   const userStr = useSyncExternalStore(
     subscribeToStorage,
     () => localStorage.getItem('user'),
@@ -82,11 +80,19 @@ export default function Sidebar() {
     if (!userStr) return null;
     try {
       const u = JSON.parse(userStr);
+      const rawTier = String(u.subscriptionTier || 'free').toLowerCase();
+      const tier =
+        rawTier === 'business' || rawTier === 'team' || rawTier === 'enterprise'
+          ? 'business'
+          : rawTier === 'pro' || rawTier === 'starter' || rawTier === 'byok'
+            ? 'pro'
+            : 'free';
       return {
         name: u.name || u.email || 'Account',
         avatar: u.avatar || '',
-        credits: typeof u.creditsRemaining === 'number' ? u.creditsRemaining : null,
-        tier: u.subscriptionTier || 'free',
+        aiUsed: typeof u.usage?.aiGenerations?.used === 'number' ? u.usage.aiGenerations.used : null,
+        aiLimit: typeof u.usage?.aiGenerations?.limit === 'number' ? u.usage.aiGenerations.limit : null,
+        tier,
         isAdmin: u.role === 'admin',
       };
     } catch {
@@ -108,9 +114,9 @@ export default function Sidebar() {
   // The drawer is always expanded on mobile; collapsing only applies on desktop.
   const collapsed = isCollapsed && !isMobileOpen;
   const close = () => setIsMobileOpen(false);
-  const tierLabel = user ? TIER_LABELS[user.tier] ?? user.tier : '';
-  const isByok = user?.tier === 'byok';
-  const lowCredits = !isByok && user?.credits !== null && user?.credits !== undefined && user.credits < 10;
+  const tierLabel = user ? TIER_LABELS[user.tier] ?? 'Free' : '';
+  const hasUsage = user?.aiUsed !== null && user?.aiUsed !== undefined && user?.aiLimit !== null && user?.aiLimit !== undefined;
+  const nearLimit = hasUsage && user!.aiLimit! > 0 && user!.aiUsed! >= Math.ceil(user!.aiLimit! * 0.8);
 
   const signOut = () => {
     localStorage.removeItem('token');
@@ -191,22 +197,22 @@ export default function Sidebar() {
           {user && !collapsed && (
             <div className="mt-6 mx-1 rounded-lg border border-slate-200 dark:border-slate-800 p-3">
               <div className="flex items-baseline justify-between">
-                <span className="text-xs text-slate-500 dark:text-slate-400">Credits</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">AI generations</span>
                 <span className="text-xs text-slate-500 dark:text-slate-400">{tierLabel} plan</span>
               </div>
-              <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-white">
-                {isByok ? 'Unlimited' : user.credits ?? '—'}
+              <div className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                {hasUsage ? `${user.aiUsed} of ${user.aiLimit}` : '—'}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {isByok ? 'Using your own Gemini key' : '1 credit per post'}
+                {hasUsage ? 'used this month' : 'Resets monthly (UTC)'}
               </p>
-              {lowCredits && (
+              {(nearLimit || user.tier === 'free') && (
                 <Link
                   href="/upgrade"
                   onClick={close}
                   className="mt-3 flex items-center justify-center h-8 rounded-lg bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-medium"
                 >
-                  Get more credits
+                  {user.tier === 'business' ? 'Manage plan' : 'Upgrade plan'}
                 </Link>
               )}
             </div>

@@ -34,13 +34,10 @@ export async function GET(req: NextRequest) {
         name: true,
         subscription_tier: true,
         subscription_status: true,
-        credits_remaining: true,
-        credits_total: true,
-        credits_reset_date: true,
+        billing_period: true,
         subscription_start_date: true,
         subscription_end_date: true,
-        stripe_customer_id: true,
-        stripe_subscription_id: true,
+        subscription_ends_at: true,
         created_at: true,
       },
     });
@@ -49,18 +46,19 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    // Provide default values if dates are not set
-    const now = new Date();
-    const nextMonth = new Date(now);
-    nextMonth.setMonth(nextMonth.getMonth() + 1);
+    const { getUsageSummary } = await import('@/lib/plan-limits');
+    const usage = await getUsageSummary(userId);
 
-    const userData = {
-      ...user,
-      subscriptionStartDate: user.subscription_start_date || user.created_at,
-      creditsResetDate: user.credits_reset_date || (user.subscription_tier !== 'free' ? nextMonth : null),
-    };
-
-    return NextResponse.json({ user: userData });
+    return NextResponse.json({
+      user: {
+        ...user,
+        effectiveTier: usage?.tier ?? user.subscription_tier,
+        subscriptionStartDate: user.subscription_start_date || user.created_at,
+        subscriptionEndDate: usage?.endsAt ?? user.subscription_end_date,
+        billingPeriod: usage?.billingPeriod ?? 'monthly',
+      },
+      usage,
+    });
   } catch (error) {
     console.error('Error fetching subscription:', error);
     return NextResponse.json(

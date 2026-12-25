@@ -28,9 +28,7 @@ async function cacheProfile(token: string) {
       avatar: data.avatar,
       subscriptionTier: data.subscriptionTier,
       subscriptionStatus: data.subscriptionStatus,
-      creditsRemaining: data.creditsRemaining,
-      creditsTotal: data.creditsTotal,
-      creditsResetDate: data.creditsResetDate,
+      usage: data.usage,
       isPaid: data.isPaid,
       hasLinkedInAuth: data.hasLinkedInAuth,
       emailVerified: data.emailVerified,
@@ -212,7 +210,7 @@ function OnboardingContent() {
       {step === 2 && (
         <>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Optional. You already have 10 free AI posts. Add your own key only if you plan to use the BYOK plan, which has no credit limits.
+            Optional. Your Free plan includes 15 AI generations every month using HookedIn&apos;s key. You can also save your own Gemini key—generations still count toward your monthly plan limit.
           </p>
           <div className="mt-4">
             <Field

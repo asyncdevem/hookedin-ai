@@ -121,31 +121,23 @@ export async function listLinkedInAccounts(userId?: string) {
       tokenExpiresAt: account.token_expiry,
     }));
 
-    // Get user's account limit
-    const user = await prisma.users.findUnique({
-      where: { id: validatedUserId },
-      select: { subscription_tier: true },
-    });
-
-    const limits: Record<string, number> = {
-      free: 1,
-      starter: 2,
-      pro: 5,
-      business: 10,
-    };
-
-    const maxAccounts = limits[user?.subscription_tier || 'free'] || 1;
+    // Get user's effective account limit from the single source of truth
+    const { getEffectivePlanForUser } = await import('@/lib/plan-limits');
+    const effective = await getEffectivePlanForUser(validatedUserId);
+    const maxAccounts = effective?.plan.limits.linkedInAccounts ?? 1;
+    const effectiveTier = effective?.tier ?? 'free';
+    const activeCount = accountsWithStatus.filter(a => a.isActive).length;
 
     return {
       accounts: accountsWithStatus,
       totalAccounts: accountsWithStatus.length,
       primaryAccount: accountsWithStatus.find(a => a.isPrimary),
-      activeAccounts: accountsWithStatus.filter(a => a.isActive).length,
+      activeAccounts: activeCount,
       limits: {
-        current: accountsWithStatus.length,
+        current: activeCount,
         max: maxAccounts,
-        canAddMore: accountsWithStatus.length < maxAccounts,
-        tier: user?.subscription_tier || 'free',
+        canAddMore: activeCount < maxAccounts,
+        tier: effectiveTier,
       },
       recommendations: generateAccountRecommendations(accountsWithStatus, maxAccounts),
     };
