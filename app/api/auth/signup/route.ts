@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 // SECURITY: Strong password requirements and input validation
 const signupSchema = z.object({
-  email: z.string().email('Invalid email format').max(254, 'Email too long'),
+  email: z.string().trim().toLowerCase().email('Invalid email format').max(254, 'Email too long'),
   password: z.string()
     .min(12, 'Password must be at least 12 characters')
     .max(128, 'Password too long')

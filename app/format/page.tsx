@@ -39,7 +39,6 @@ function FormatPageContent() {
   const [isMobilePreview, setIsMobilePreview] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isPaidUser, setIsPaidUser] = useState(false);
   const [isPostingLinkedIn, setIsPostingLinkedIn] = useState(false);
   const [error, setError] = useState('');
   const [userProfile, setUserProfile] = useState<{ name?: string; avatar?: string } | null>(null);
@@ -51,11 +50,13 @@ function FormatPageContent() {
     const token = localStorage.getItem('token');
     const userStr = localStorage.getItem('user');
     
-    if (token && userStr) {
+    if (token) {
       setIsAuthenticated(true);
+    }
+
+    if (userStr) {
       try {
         const user = JSON.parse(userStr);
-        setIsPaidUser(user.isPaid || user.subscriptionTier !== 'free');
         setUserProfile({
           name: user.name || 'Your Profile',
           avatar: user.avatar,
@@ -280,7 +281,7 @@ function FormatPageContent() {
   };
 
   return (
-    <DashboardLayout>
+    <DashboardLayout publicWhenSignedOut>
       <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] p-4 sm:p-6 lg:p-8">
         <div className="max-w-7xl mx-auto">
           {/* Top Bar */}
