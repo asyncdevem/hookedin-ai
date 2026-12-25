@@ -16,6 +16,30 @@ function escapeHtml(value: string): string {
   })[character]!);
 }
 
+// Browsers enforce the CSP form-action directive on redirects that follow a
+// form submission, so a 303 from this POST to the client's redirect_uri
+// (loopback, claude.ai, custom scheme) is blocked. Return a page that
+// navigates there instead; navigation is not governed by form-action.
+function callbackNavigation(redirect: URL): NextResponse {
+  const target = escapeHtml(redirect.toString());
+  const html = `<!doctype html><html><head><meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="refresh" content="0;url=${target}">
+  <title>Returning to application</title></head>
+  <body style="font-family:system-ui;max-width:520px;margin:80px auto;padding:24px">
+  <p>Returning to the application&hellip;</p>
+  <p>If nothing happens, <a href="${target}">continue</a>.</p></body></html>`;
+  return new NextResponse(html, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 export async function GET(req: NextRequest) {
   const rateLimit = await checkRateLimit(req, 'oauth');
   if (!rateLimit.allowed && rateLimit.retryAfter) return createRateLimitResponse(rateLimit.retryAfter);
@@ -180,7 +204,7 @@ export async function POST(req: NextRequest) {
   if (decision !== 'allow') {
     redirect.searchParams.set('error', 'access_denied');
     redirect.searchParams.set('state', ticket.state);
-    return NextResponse.redirect(redirect, { status: 303, headers: { 'Cache-Control': 'no-store' } });
+    return callbackNavigation(redirect);
   }
 
   const code = crypto.randomBytes(32).toString('base64url');
@@ -202,5 +226,5 @@ export async function POST(req: NextRequest) {
   });
   redirect.searchParams.set('code', code);
   redirect.searchParams.set('state', ticket.state);
-  return NextResponse.redirect(redirect, { status: 303, headers: { 'Cache-Control': 'no-store' } });
+  return callbackNavigation(redirect);
 }
