@@ -4,6 +4,32 @@ import { NextRequest } from 'next/server';
 
 export const MCP_SCOPES = ['posts:read', 'posts:write', 'linkedin:publish', 'schedule:write', 'admin:blog'] as const;
 
+// Every grant includes read access; without it no tool works.
+export const REQUIRED_MCP_SCOPE = 'posts:read' satisfies (typeof MCP_SCOPES)[number];
+
+export const MCP_SCOPE_INFO: Record<(typeof MCP_SCOPES)[number], { title: string; description: string }> = {
+  'posts:read': {
+    title: 'View your content',
+    description: 'Read your drafts, post analytics, content calendar, profile context and connected LinkedIn accounts.',
+  },
+  'posts:write': {
+    title: 'Create and edit drafts',
+    description: 'Generate, format and refine posts, save drafts and add content ideas. AI generation uses your credits.',
+  },
+  'linkedin:publish': {
+    title: 'Publish to LinkedIn',
+    description: 'Post content to your LinkedIn profile or organization pages on your behalf.',
+  },
+  'schedule:write': {
+    title: 'Schedule posts',
+    description: 'Create content plans and schedule or reschedule posts for automatic publishing.',
+  },
+  'admin:blog': {
+    title: 'Manage the HookedIn blog',
+    description: 'Admin only. Create, edit, publish and delete posts on the public HookedIn blog.',
+  },
+};
+
 export function getPublicAppOrigin(request: NextRequest): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL;
   if (!configured) {

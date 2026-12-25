@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { hashSecret, MCP_SCOPES } from '@/lib/mcp-oauth';
+import { hashSecret, MCP_SCOPES, REQUIRED_MCP_SCOPE } from '@/lib/mcp-oauth';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
 
@@ -43,12 +43,16 @@ export async function POST(req: NextRequest) {
     const secret = data.token_endpoint_auth_method === 'client_secret_post'
       ? `hksec_${crypto.randomBytes(32).toString('base64url')}`
       : null;
-    const requestedScopes = data.scope?.split(/\s+/).filter(Boolean) || [
+    const parsedScopes = data.scope?.split(/\s+/).filter(Boolean) || [
       'posts:read',
       'posts:write',
       'linkedin:publish',
       'schedule:write',
     ];
+    // Read access is required for every grant, so every client must be allowed to request it.
+    const requestedScopes = parsedScopes.includes(REQUIRED_MCP_SCOPE)
+      ? parsedScopes
+      : [REQUIRED_MCP_SCOPE, ...parsedScopes];
     if (
       new Set(requestedScopes).size !== requestedScopes.length ||
       requestedScopes.some((scope) => !(MCP_SCOPES as readonly string[]).includes(scope))
