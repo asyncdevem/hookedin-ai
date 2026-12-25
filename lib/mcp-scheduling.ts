@@ -6,6 +6,12 @@
 import { prisma } from '@/lib/prisma';
 import { secureMCPOperation, sanitizeInput, MCPSecurityError } from '@/lib/mcp-security';
 import { convertLocalToUTC } from '@/lib/timezone';
+import {
+  checkMultiAccountScheduling,
+  reserveScheduledPostSlot,
+  refundScheduledPostSlot,
+  PlanLimitError,
+} from '@/lib/plan-limits';
 import crypto from 'crypto';
 
 /**
@@ -259,6 +265,28 @@ export async function schedulePost(
       // If no primary account, linkedInAccountId stays null (legacy behavior)
     }
 
+    // Enforce multi-account scheduling rule (Free = primary active account only)
+    const multiCheck = await checkMultiAccountScheduling(validatedUserId, linkedInAccountId);
+    if (!multiCheck.allowed) {
+      throw new PlanLimitError({
+        error: multiCheck.error || 'Multi-account scheduling requires Pro or Business.',
+        limit: multiCheck.limit ?? 1,
+        used: multiCheck.used ?? 1,
+        upgradeTo: multiCheck.upgradeTo ?? 'pro',
+      });
+    }
+
+    // Reserve 1 monthly UTC scheduled post slot atomically
+    const reservation = await reserveScheduledPostSlot(validatedUserId, 1);
+    if (!reservation.allowed) {
+      throw new PlanLimitError({
+        error: reservation.error || 'Monthly scheduled posts limit reached.',
+        limit: reservation.limit,
+        used: reservation.used,
+        upgradeTo: reservation.upgradeTo,
+      });
+    }
+
     // Create scheduled post
     const scheduled = await prisma.scheduled_posts.create({
       data: {
@@ -311,10 +339,11 @@ export async function schedulePost(
         wasOptimalTime: !data.scheduledFor || data.scheduledFor === 'optimal',
       };
     } catch (qstashError: any) {
-      // If QStash scheduling fails, delete the database record
+      // If QStash scheduling fails, delete the database record and refund the slot
       await prisma.scheduled_posts.delete({
         where: { id: scheduled.id },
-      });
+      }).catch(() => {});
+      await refundScheduledPostSlot(validatedUserId, 1);
 
       console.error('[MCP Schedule] Failed to schedule with QStash:', qstashError);
       throw new MCPSecurityError(`Failed to schedule post: ${qstashError.message}`);
@@ -425,10 +454,20 @@ export async function updateScheduledPost(
       data: updateData,
     });
 
+    // Refund monthly slot if cancelling a pending post before its publish time
+    const shouldRefund =
+      data.status === 'cancelled' &&
+      existing.status === 'pending' &&
+      new Date(existing.scheduled_for).getTime() > Date.now();
+    if (shouldRefund) {
+      await refundScheduledPostSlot(validatedUserId, 1);
+    }
+
     return {
       success: true,
       scheduledId: updated.id,
       updatedFields: Object.keys(updateData),
+      refunded: shouldRefund,
       message: 'Scheduled post updated successfully',
     };
   });

@@ -16,15 +16,16 @@ import {
 } from '@/components/ui/primitives';
 import { useFeedback } from '@/components/ui/feedback';
 import { adminFetch, errorMessage, formatDate } from '@/lib/admin-client';
+import type { PlanLimits } from '@/config/pricing';
 
 interface PricingRow {
-  tier: string;
+  tier: 'free' | 'pro' | 'business';
   name: string;
   price: number;
-  credits: number | null;
-  unlimitedCredits: boolean;
+  monthlyPrice: number;
+  yearlyPrice: number;
   defaultPrice: number;
-  defaultCredits: number | null;
+  limits: PlanLimits;
   isDefault: boolean;
   updatedAt: string | null;
 }
@@ -57,17 +58,20 @@ export default function PricingManagementPage() {
     load();
   }, [load]);
 
-  const dirty = useMemo(
-    () => draft.some((d, i) => d.price !== saved[i]?.price || d.credits !== saved[i]?.credits),
-    [draft, saved]
-  );
-  const invalid = draft.some((d) => d.price < 0 || (d.credits !== null && d.credits < 0));
+  const dirty = useMemo(() => draft.some((d, i) => d.price !== saved[i]?.price), [draft, saved]);
+  const invalid = draft.some((d) => d.price < 0);
   const hasOverrides = saved.some((s) => !s.isDefault);
 
-  const update = (tier: string, field: 'price' | 'credits', raw: string) => {
+  const updatePrice = (tier: PricingRow['tier'], raw: string) => {
     const value = raw === '' ? 0 : Number(raw);
-    if (Number.isNaN(value)) return;
-    setDraft((rows) => rows.map((r) => (r.tier === tier ? { ...r, [field]: field === 'credits' ? Math.round(value) : value } : r)));
+    if (Number.isNaN(value) || value < 0) return;
+    setDraft((rows) =>
+      rows.map((r) =>
+        r.tier === tier
+          ? { ...r, price: value, monthlyPrice: value, yearlyPrice: tier === 'free' ? 0 : value * 10 }
+          : r
+      )
+    );
   };
 
   const save = async () => {
@@ -77,16 +81,16 @@ export default function PricingManagementPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          // Send only edited plans so untouched plans keep following the defaults.
-          pricing: draft.filter((r, i) => r.price !== saved[i]?.price || r.credits !== saved[i]?.credits).map((r) => ({
-            tier: r.tier,
-            price: r.tier === 'free' ? 0 : r.price,
-            ...(r.unlimitedCredits ? { monthlyCredits: 'unlimited' } : { credits: r.credits ?? 0 }),
-          })),
+          pricing: draft
+            .filter((r, i) => r.price !== saved[i]?.price)
+            .map((r) => ({
+              tier: r.tier,
+              price: r.tier === 'free' ? 0 : r.price,
+            })),
         }),
       });
       if (!res.ok) throw new Error(await errorMessage(res, 'Could not save pricing.'));
-      toast('Pricing saved. New signups and renewals use these values.');
+      toast('Pricing saved. New signups and renewals use these prices.');
       load();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not save pricing.', 'error');
@@ -98,7 +102,7 @@ export default function PricingManagementPage() {
   const reset = async () => {
     const ok = await confirm({
       title: 'Reset all plans to default pricing?',
-      description: 'Every custom price and credit amount is removed. New signups and renewals use the defaults.',
+      description: 'Every custom price override is removed. New signups and renewals use $0 / $10 / $20.',
       confirmLabel: 'Reset pricing',
     });
     if (!ok) return;
@@ -119,7 +123,7 @@ export default function PricingManagementPage() {
     <>
       <PageHeader
         title="Pricing"
-        description="Monthly price and credits per plan. Quarterly, 6-month and annual prices are the monthly price multiplied by the period."
+        description="Override monthly prices for Pro and Business. Yearly pricing is always 10× monthly (2 months free). Plan limits are enforced in code."
         actions={
           <>
             <button onClick={reset} disabled={saving || !hasOverrides} className={buttonClass('secondary')}>
@@ -145,7 +149,7 @@ export default function PricingManagementPage() {
         <>
           <div className="mb-4">
             <Notice tone="warning">
-              Changes apply to new signups and renewals. Existing subscriptions keep their price until they renew.
+              Price overrides apply to new signups and renewals. Existing subscribers keep their current end date and pay the new price when they renew.
             </Notice>
           </div>
 
@@ -157,21 +161,22 @@ export default function PricingManagementPage() {
 
           <Panel padded={false}>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px]">
+              <table className="w-full min-w-[760px]">
                 <thead>
                   <tr>
                     <th className={thClass}>Plan</th>
-                    <th className={thClass}>Monthly price (USD)</th>
-                    <th className={thClass}>Credits per month</th>
-                    <th className={cx(thClass, 'text-right')}>Per credit</th>
+                    <th className={thClass}>Monthly (USD)</th>
+                    <th className={thClass}>Yearly (2 mo free)</th>
+                    <th className={thClass}>Accounts</th>
+                    <th className={thClass}>Scheduled / mo</th>
+                    <th className={thClass}>AI gens / mo</th>
+                    <th className={thClass}>Retention</th>
                     <th className={thClass}>Source</th>
                   </tr>
                 </thead>
                 <tbody>
                   {draft.map((row, i) => {
-                    const changed = row.price !== saved[i]?.price || row.credits !== saved[i]?.credits;
-                    const perCredit =
-                      row.unlimitedCredits || !row.credits ? null : row.price / row.credits;
+                    const changed = row.price !== saved[i]?.price;
                     return (
                       <tr key={row.tier} className={trClass}>
                         <td className={tdClass}>
@@ -179,14 +184,14 @@ export default function PricingManagementPage() {
                           {changed && <span className="ml-2 text-xs text-amber-700 dark:text-amber-400">Edited</span>}
                         </td>
                         <td className={tdClass}>
-                          <div className="relative w-32">
+                          <div className="relative w-28">
                             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>
                             <input
                               type="number"
                               inputMode="decimal"
                               aria-label={`${row.name} monthly price`}
                               value={row.price}
-                              onChange={(e) => update(row.tier, 'price', e.target.value)}
+                              onChange={(e) => updatePrice(row.tier, e.target.value)}
                               disabled={row.tier === 'free'}
                               min={0}
                               step={1}
@@ -194,27 +199,20 @@ export default function PricingManagementPage() {
                             />
                           </div>
                         </td>
-                        <td className={tdClass}>
-                          {row.unlimitedCredits ? (
-                            <span className="text-slate-500">Unlimited (own API key)</span>
-                          ) : (
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="number"
-                                inputMode="numeric"
-                                aria-label={`${row.name} credits`}
-                                value={row.credits ?? 0}
-                                onChange={(e) => update(row.tier, 'credits', e.target.value)}
-                                min={0}
-                                step={10}
-                                className={cx(inputClass, 'w-28 tabular-nums')}
-                              />
-                              {row.tier === 'free' && <span className="text-xs text-slate-500">one-time</span>}
-                            </div>
-                          )}
+                        <td className={cx(tdClass, 'tabular-nums text-slate-700 dark:text-slate-300')}>
+                          {row.tier === 'free' ? '$0' : `$${row.yearlyPrice}`}
                         </td>
-                        <td className={cx(tdClass, 'text-right tabular-nums text-slate-500')}>
-                          {perCredit === null || row.tier === 'free' ? '—' : `$${perCredit.toFixed(3)}`}
+                        <td className={cx(tdClass, 'tabular-nums text-slate-600 dark:text-slate-300')}>
+                          {row.limits.linkedInAccounts}
+                        </td>
+                        <td className={cx(tdClass, 'tabular-nums text-slate-600 dark:text-slate-300')}>
+                          {row.limits.scheduledPostsPerMonth.toLocaleString()}
+                        </td>
+                        <td className={cx(tdClass, 'tabular-nums text-slate-600 dark:text-slate-300')}>
+                          {row.limits.aiGenerationsPerMonth.toLocaleString()}
+                        </td>
+                        <td className={cx(tdClass, 'tabular-nums text-slate-600 dark:text-slate-300')}>
+                          {row.limits.mediaRetentionMonths} mo
                         </td>
                         <td className={tdClass}>
                           {row.isDefault ? (
@@ -233,7 +231,7 @@ export default function PricingManagementPage() {
             </div>
           </Panel>
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            Free plan price is fixed at $0. Plan features and limits are set in code and are not affected.
+            Free plan is fixed at $0. Limits (LinkedIn accounts, scheduled posts, AI generations, multi-account scheduling, media retention) are single-sourced from config/pricing.ts.
           </p>
         </>
       )}

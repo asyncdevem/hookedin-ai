@@ -154,11 +154,10 @@ export default function ScheduleModal({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(
-          data.upgradeRequired
-            ? 'Scheduling is not included in your plan. Upgrade to schedule posts.'
-            : data.error || `Could not ${editingPostId ? 'update' : 'schedule'} the post`
-        );
+        if (res.status === 402 || data.code === 'plan_limit') {
+          throw new Error(data.error || 'Monthly scheduling limit reached. Upgrade your plan to schedule more posts.');
+        }
+        throw new Error(data.error || `Could not ${editingPostId ? 'update' : 'schedule'} the post`);
       }
       onSuccess?.();
       onClose();

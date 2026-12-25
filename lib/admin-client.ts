@@ -64,17 +64,16 @@ export async function openWithAuth(url: string): Promise<void> {
 
 export const TIER_LABELS: Record<string, string> = {
   free: 'Free',
-  byok: 'BYOK',
-  starter: 'Starter',
   pro: 'Pro',
   business: 'Business',
-  team: 'Team',
-  enterprise: 'Enterprise',
 };
 
 export function tierLabel(tier: string | null | undefined): string {
   if (!tier) return 'Free';
-  return TIER_LABELS[tier] ?? tier.charAt(0).toUpperCase() + tier.slice(1);
+  const normalized = tier.trim().toLowerCase();
+  if (normalized === 'business' || normalized === 'team' || normalized === 'enterprise') return 'Business';
+  if (normalized === 'pro' || normalized === 'starter' || normalized === 'byok') return 'Pro';
+  return TIER_LABELS[normalized] ?? 'Free';
 }
 
 export function formatDate(value: string | null | undefined, fallback = '—'): string {

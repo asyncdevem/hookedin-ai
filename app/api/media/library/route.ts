@@ -16,7 +16,7 @@ function getUserIdFromRequest(req: NextRequest): string | null {
   return payload?.userId || null;
 }
 
-// GET - List all media for user with filters
+// GET - List all non-expired media for user with filters
 export async function GET(req: NextRequest) {
   const userId = getUserIdFromRequest(req);
   if (!userId) {
@@ -30,18 +30,51 @@ export async function GET(req: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '50');
     const offset = parseInt(searchParams.get('offset') || '0');
 
-    const where: any = { user_id: userId };
-    
+    const { getEffectivePlanForUser } = await import('@/lib/plan-limits');
+    const effective = await getEffectivePlanForUser(userId);
+    const retentionMonths = effective?.plan.limits.mediaRetentionMonths ?? 1;
+    const cutoff = new Date();
+    cutoff.setUTCMonth(cutoff.getUTCMonth() - retentionMonths);
+
+    // Preserve media attached to future pending scheduled posts
+    const activeScheduledMedia = await prisma.scheduled_posts.findMany({
+      where: {
+        user_id: userId,
+        status: 'pending',
+        scheduled_for: { gt: new Date() },
+        has_media: true,
+        media_url: { not: null },
+      },
+      select: { media_url: true },
+    });
+    const protectedUrls = activeScheduledMedia
+      .map((p) => p.media_url)
+      .filter((u): u is string => Boolean(u));
+
+    const where: any = {
+      user_id: userId,
+      AND: [
+        {
+          OR: [
+            { created_at: { gte: cutoff } },
+            ...(protectedUrls.length > 0 ? [{ file_url: { in: protectedUrls } }] : []),
+          ],
+        },
+      ],
+    };
+
     if (fileType && fileType !== 'all') {
       where.file_type = fileType;
     }
 
     if (search) {
-      where.OR = [
-        { file_name: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-        { alt_text: { contains: search, mode: 'insensitive' } },
-      ];
+      where.AND.push({
+        OR: [
+          { file_name: { contains: search, mode: 'insensitive' } },
+          { description: { contains: search, mode: 'insensitive' } },
+          { alt_text: { contains: search, mode: 'insensitive' } },
+        ],
+      });
     }
 
     const [media, total] = await Promise.all([
@@ -54,11 +87,22 @@ export async function GET(req: NextRequest) {
       prisma.media_library.count({ where }),
     ]);
 
+    const enriched = media.map((item) => {
+      const expiresAt = new Date(item.created_at);
+      expiresAt.setUTCMonth(expiresAt.getUTCMonth() + retentionMonths);
+      return {
+        ...item,
+        expires_at: expiresAt.toISOString(),
+        protected_by_scheduled_post: protectedUrls.includes(item.file_url),
+      };
+    });
+
     return NextResponse.json({
-      media,
+      media: enriched,
       total,
       limit,
       offset,
+      retentionMonths,
       hasMore: offset + limit < total,
     });
   } catch (error) {

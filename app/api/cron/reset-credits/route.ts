@@ -1,136 +1,80 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySignatureAppRouter } from '@upstash/qstash/nextjs';
 import { prisma } from '@/lib/prisma';
-import { getCurrentPricing, UNLIMITED_CREDITS_SENTINEL } from '@/lib/dynamic-pricing';
+import { getNextUtcMonthStart, enforceAccountLimitForUser } from '@/lib/plan-limits';
+import { normalizePlanTier } from '@/config/pricing';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
 
-
 /**
- * QStash Cron Job: Monthly Credit Reset
- * 
- * Runs on the 1st of every month at 00:00 UTC
- * Resets credits for all active subscribers based on their tier
- * 
- * QStash Configuration:
- * - Schedule: 0 0 1 * * (1st day of month, midnight UTC)
- * - URL: https://yourdomain.com/api/cron/reset-credits
- * - Method: POST
+ * QStash Cron Job: Monthly AI Generation Count Reset & Expiry Enforcement
+ *
+ * Schedule: 0 0 1 * * (1st day of month, 00:00 UTC)
+ * URL: https://yourdomain.com/api/cron/reset-credits
+ * Method: POST
+ *
+ * Kept at /api/cron/reset-credits so existing QStash schedules continue to work.
  */
-
-async function handler(req: NextRequest) {
+async function handler(_req: NextRequest) {
   try {
-    console.log('🔄 Starting monthly credit reset...');
+    const now = new Date();
+    const nextReset = getNextUtcMonthStart(now);
 
-    // Get all users with active subscriptions
     const users = await prisma.users.findMany({
-      where: {
-        subscription_status: 'active',
-        subscription_tier: {
-          in: ['byok', 'starter', 'pro', 'business'],
-        },
-        is_active: true,
-      },
+      where: { is_active: true },
       select: {
         id: true,
         email: true,
         subscription_tier: true,
-        credits_reset_date: true,
-        credits_total: true,
-        credits_remaining: true,
+        subscription_status: true,
         subscription_end_date: true,
+        subscription_ends_at: true,
       },
     });
 
-    console.log(`Found ${users.length} active paid users for credit reset`);
-
-    // Same source as the rest of the app: config defaults merged with admin
-    // overrides from pricing_config (which stores credits in `credits`).
-    const plans = await getCurrentPricing();
-    const planMap = new Map(plans.map((plan) => [plan.id as string, plan]));
-
-    const now = new Date();
     let resetCount = 0;
-    let skippedCount = 0;
+    let expiredCount = 0;
+    let downgradedAccounts = 0;
     const errors: Array<{ userId: string; error: string }> = [];
 
-    // Process each user
     for (const user of users) {
       try {
-        // Check if subscription has expired
-        if (user.subscription_end_date && new Date(user.subscription_end_date) < now) {
-          console.log(`⏭️ Skipping ${user.email} - subscription expired`);
-          
-          // Mark subscription as expired
+        const endsAt = user.subscription_ends_at ?? user.subscription_end_date ?? null;
+        const normalizedTier = normalizePlanTier(user.subscription_tier);
+        const isExpiredPaid =
+          normalizedTier !== 'free' &&
+          user.subscription_status !== 'expired' &&
+          !!endsAt &&
+          new Date(endsAt) < now;
+
+        if (isExpiredPaid) {
           await prisma.users.update({
             where: { id: user.id },
             data: {
               subscription_status: 'expired',
+              ai_generations_used: 0,
+              ai_generations_reset_at: nextReset,
               updated_at: now,
             },
           });
-          
-          skippedCount++;
+          const enforced = await enforceAccountLimitForUser(user.id, 'expired');
+          expiredCount++;
+          downgradedAccounts += enforced.deactivatedCount;
+          resetCount++;
           continue;
         }
 
-        // Check if it's time to reset credits (credits_reset_date has passed)
-        if (user.credits_reset_date && new Date(user.credits_reset_date) > now) {
-          console.log(`⏭️ Skipping ${user.email} - not time for reset yet`);
-          skippedCount++;
-          continue;
-        }
-
-        const plan = planMap.get(user.subscription_tier);
-        if (!plan) {
-          console.log(`⏭️ Skipping ${user.email} - unknown tier ${user.subscription_tier}`);
-          skippedCount++;
-          continue;
-        }
-
-        // BYOK ("unlimited") is stored as the sentinel value. Other tiers get
-        // their monthly allowance plus unused credits up to the rollover cap.
-        const creditsToGrant = plan.monthlyCredits === 'unlimited'
-          ? UNLIMITED_CREDITS_SENTINEL
-          : plan.monthlyCredits + Math.min(Math.max(user.credits_remaining ?? 0, 0), plan.limits.creditRollover);
-
-        // Calculate next reset date (1 month from now)
-        const nextResetDate = new Date(now);
-        nextResetDate.setMonth(nextResetDate.getMonth() + 1);
-        nextResetDate.setDate(1); // Always reset on the 1st of the month
-        nextResetDate.setHours(0, 0, 0, 0);
-
-        // Update user credits
         await prisma.users.update({
           where: { id: user.id },
           data: {
-            credits_remaining: creditsToGrant,
-            credits_total: creditsToGrant,
-            credits_reset_date: nextResetDate,
+            ai_generations_used: 0,
+            ai_generations_reset_at: nextReset,
             updated_at: now,
           },
         });
-
-        console.log(`✅ Reset credits for ${user.email} (${user.subscription_tier}): ${creditsToGrant} credits`);
         resetCount++;
-
-        // Log activity
-        await prisma.activity_logs.create({
-          data: {
-            id: `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-            user_id: user.id,
-            action: 'CREDITS_RESET_MONTHLY',
-            metadata: JSON.stringify({
-              tier: user.subscription_tier,
-              creditsGranted: creditsToGrant,
-              nextResetDate: nextResetDate.toISOString(),
-              source: 'qstash_cron',
-            }),
-          },
-        });
       } catch (error) {
-        console.error(`❌ Error resetting credits for ${user.email}:`, error);
         errors.push({
           userId: user.id,
           error: error instanceof Error ? error.message : 'Unknown error',
@@ -138,28 +82,26 @@ async function handler(req: NextRequest) {
       }
     }
 
-    const summary = {
-      timestamp: now.toISOString(),
-      totalUsers: users.length,
-      resetCount,
-      skippedCount,
-      errorCount: errors.length,
-      errors: errors.length > 0 ? errors : undefined,
-    };
-
-    console.log('✨ Monthly credit reset completed:', summary);
-
     return NextResponse.json({
       success: true,
-      message: 'Monthly credit reset completed',
-      summary,
+      message: 'Monthly AI generation reset completed',
+      summary: {
+        timestamp: now.toISOString(),
+        nextResetAt: nextReset.toISOString(),
+        totalUsers: users.length,
+        resetCount,
+        expiredCount,
+        downgradedAccounts,
+        errorCount: errors.length,
+        errors: errors.length > 0 ? errors : undefined,
+      },
     });
   } catch (error) {
-    console.error('❌ Fatal error in credit reset cron:', error);
+    console.error('Fatal error in monthly AI generation reset cron:', error);
     return NextResponse.json(
       {
         success: false,
-        error: 'Failed to reset credits',
+        error: 'Failed to reset monthly AI generation counts',
         details: error instanceof Error ? error.message : 'Unknown error',
       },
       { status: 500 }
@@ -167,9 +109,4 @@ async function handler(req: NextRequest) {
   }
 }
 
-// Wrap handler with QStash signature verification
 export const POST = verifySignatureAppRouter(handler);
-
-// SECURITY: GET method removed - use QStash dashboard for manual testing
-// Manual testing in development should be done through POST with valid signature
-// or by temporarily enabling GET with CRON_SECRET authentication

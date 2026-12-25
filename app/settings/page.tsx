@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useFeedback } from '@/components/ui/feedback';
+import DevicesTab from '@/components/DevicesTab';
 import { 
   User, 
   Key, 
@@ -20,6 +21,7 @@ import {
   Linkedin,
   Plus,
   Shield,
+  Smartphone,
   Star,
   Edit3,
   ExternalLink,
@@ -29,7 +31,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-type SettingsTab = 'profile' | 'ai' | 'api' | 'accounts' | 'mcp' | 'knowledge' | 'security';
+type SettingsTab = 'profile' | 'ai' | 'api' | 'accounts' | 'mcp' | 'knowledge' | 'devices' | 'security';
 
 const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: LucideIcon }> = [
   { id: 'profile', label: 'Profile', icon: User },
@@ -38,6 +40,7 @@ const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: LucideIcon }>
   { id: 'knowledge', label: 'Knowledge', icon: BookOpen },
   { id: 'api', label: 'API key', icon: Key },
   { id: 'mcp', label: 'MCP', icon: Plug },
+  { id: 'devices', label: 'Devices', icon: Smartphone },
   { id: 'security', label: 'Security', icon: Shield },
 ];
 
@@ -260,6 +263,7 @@ export default function SettingsPage() {
     // Allow deep links such as /settings?tab=accounts from the dashboard.
     const requestedTab = new URLSearchParams(window.location.search).get('tab');
     if (requestedTab === 'accounts') setActiveTab('accounts');
+    if (requestedTab === 'devices') setActiveTab('devices');
 
     fetchProfile(token);
     checkApiKey(token);
@@ -1540,12 +1544,12 @@ export default function SettingsPage() {
                 )}
               </button>
 
-              <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
+              <div className="p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-lg">
                 <div className="flex items-start gap-2">
-                  <AlertCircle className="text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" size={16} />
-                  <div className="text-sm text-yellow-800 dark:text-yellow-300">
-                    <p className="font-medium mb-1">Security Note:</p>
-                    <p>Your API key is encrypted and stored securely. We never share your API key with third parties.</p>
+                  <AlertCircle className="text-[#0a66c2] flex-shrink-0 mt-0.5" size={16} />
+                  <div className="text-sm text-slate-700 dark:text-slate-300">
+                    <p className="font-medium mb-1">Monthly plan limits still apply</p>
+                    <p>Saving your own Gemini API key lets HookedIn use your key for generation, while generations still count toward your plan&apos;s monthly limit (Free 15 / Pro 150 / Business 500). Your key is stored encrypted and never shared.</p>
                   </div>
                 </div>
               </div>
@@ -2335,6 +2339,8 @@ export default function SettingsPage() {
             </div>
           </div>
         )}
+        {/* Devices Tab */}
+        {activeTab === 'devices' && <DevicesTab />}
         </div>
       </div>
     </DashboardLayout>

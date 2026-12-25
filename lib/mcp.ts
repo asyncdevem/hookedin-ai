@@ -648,13 +648,46 @@ export async function handleMCPToolCall(
           };
         }
 
-        const rawContent = await generatePost(apiKey, {
-          topic,
-          postType: postType as any,
-          tone: tone as any,
-          length: length as any,
-          personalization,
-        });
+        if (!userId) {
+          return {
+            content: [{ type: 'text', text: 'Authentication required to generate LinkedIn posts.' }],
+            isError: true,
+          };
+        }
+
+        const { reserveAiGeneration, refundAiGeneration } = await import('@/lib/plan-limits');
+        const reservation = await reserveAiGeneration(userId, 1);
+        if (!reservation.allowed) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  error: reservation.error,
+                  code: 'plan_limit',
+                  limit: reservation.limit,
+                  used: reservation.used,
+                  upgradeTo: reservation.upgradeTo,
+                }),
+              },
+            ],
+            isError: true,
+          };
+        }
+
+        let rawContent: string;
+        try {
+          rawContent = await generatePost(apiKey, {
+            topic,
+            postType: postType as any,
+            tone: tone as any,
+            length: length as any,
+            personalization,
+          });
+        } catch (err) {
+          await refundAiGeneration(userId, 1);
+          throw err;
+        }
 
         const formattedContent = formatForLinkedIn(rawContent);
 
@@ -669,6 +702,8 @@ export async function handleMCPToolCall(
                   topic,
                   postType,
                   tone,
+                  generationsUsed: reservation.used,
+                  generationsLimit: reservation.limit,
                 },
                 null,
                 2
@@ -753,48 +788,15 @@ export async function handleMCPToolCall(
           };
         }
 
-        // Check user subscription for saving drafts (same as UI)
+        // Every plan includes saving drafts.
         const user = await prisma.users.findUnique({
           where: { id: userId },
-          select: {
-            subscription_tier: true,
-            subscription_status: true,
-            subscription_ends_at: true,
-          },
+          select: { id: true },
         });
 
         if (!user) {
           return {
             content: [{ type: 'text', text: 'Error: User not found.' }],
-            isError: true,
-          };
-        }
-
-        // Import isPaidUser function at the top of the file if not already imported
-        const { isPaidUser } = await import('@/lib/subscription');
-        
-        const hasPaidSubscription = isPaidUser(
-          user.subscription_tier,
-          user.subscription_status,
-          user.subscription_ends_at
-        );
-
-        if (!hasPaidSubscription) {
-          return {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify(
-                  {
-                    error: 'Saving drafts requires a Pro subscription',
-                    upgradeUrl: '/upgrade',
-                    feature: 'saveDrafts',
-                  },
-                  null,
-                  2
-                ),
-              },
-            ],
             isError: true,
           };
         }

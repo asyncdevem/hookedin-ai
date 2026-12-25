@@ -6,13 +6,15 @@ import { decrypt } from '@/lib/encryption';
 import { generatePost, GenerationParams } from '@/lib/ai-generator';
 import { formatForLinkedIn } from '@/lib/formatting-engine';
 import { logActivity } from '@/lib/admin-auth';
-import { isPaidUser } from '@/lib/subscription';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
-import { getGenerationCost } from '@/lib/credits';
+import {
+  reserveAiGeneration,
+  refundAiGeneration,
+  planLimitResponse,
+} from '@/lib/plan-limits';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
-
 
 const generateSchema = z.object({
   topic: z.string().trim().min(1).max(2000),
@@ -23,11 +25,17 @@ const generateSchema = z.object({
 
 function getUserIdFromRequest(req: NextRequest): string | null {
   const authHeader = req.headers.get('authorization');
-  if (!authHeader?.startsWith('Bearer ')) return null;
-  
-  const token = authHeader.substring(7);
-  const payload = verifyToken(token);
-  return payload?.userId || null;
+  if (authHeader?.startsWith('Bearer ')) {
+    const token = authHeader.substring(7);
+    const payload = verifyToken(token);
+    if (payload?.userId) return payload.userId;
+  }
+  const cookieToken = req.cookies.get('auth-token')?.value;
+  if (cookieToken) {
+    const payload = verifyToken(cookieToken);
+    if (payload?.userId) return payload.userId;
+  }
+  return null;
 }
 
 export async function POST(req: NextRequest) {
@@ -36,7 +44,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  // Check rate limit
   const rateLimitResult = await checkRateLimit(req, 'generate');
   if (!rateLimitResult.allowed && rateLimitResult.retryAfter) {
     return createRateLimitResponse(rateLimitResult.retryAfter);
@@ -50,10 +57,6 @@ export async function POST(req: NextRequest) {
       where: { id: userId },
       select: {
         id: true,
-        subscription_tier: true,
-        subscription_status: true,
-        subscription_ends_at: true,
-        credits_remaining: true,
         niche: true,
         personality: true,
         system_prompt: true,
@@ -72,38 +75,12 @@ export async function POST(req: NextRequest) {
     });
 
     if (!user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    const isByok = user.subscription_tier === 'byok';
-    const isFree = user.subscription_tier === 'free';
-
-    // Paid plans must be active. Free accounts generate with their trial credits.
-    if (!isFree && !isPaidUser(user.subscription_tier, user.subscription_status, user.subscription_ends_at)) {
-      return NextResponse.json(
-        {
-          error: 'Your plan has expired. Renew it to keep generating posts.',
-          upgradeUrl: '/upgrade',
-          feature: 'generate',
-          code: 'plan_expired',
-        },
-        { status: 403 }
-      );
-    }
-
-    // BYOK generates with the customer's own Gemini key; credit plans may use
-    // their own key if they added one, otherwise the platform key.
+    // Use the user's saved Gemini key if present, otherwise the platform key.
+    // Per owner policy, ALL generations still count toward the monthly UTC limit.
     const ownKey = user.api_keys?.[0]?.encrypted_key;
-    if (isByok && !ownKey) {
-      return NextResponse.json(
-        { error: 'Add your Gemini API key in Settings to generate on the BYOK plan.', code: 'api_key_required' },
-        { status: 400 }
-      );
-    }
-
     let apiKey: string | undefined;
     if (ownKey) {
       try {
@@ -118,6 +95,7 @@ export async function POST(req: NextRequest) {
     } else {
       apiKey = process.env.GEMINI_API_KEY;
     }
+
     if (!apiKey) {
       console.error('[generate] GEMINI_API_KEY is not configured');
       return NextResponse.json(
@@ -126,28 +104,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Reserve credits up front with a conditional update so parallel requests
-    // cannot overspend; refunded below if generation fails. BYOK is free.
-    const operation = params.length === 'long' ? 'longPost' : 'basicPost';
-    const cost = isByok ? 0 : getGenerationCost(params.length);
-    if (cost > 0) {
-      const reserved = await prisma.users.updateMany({
-        where: { id: userId, credits_remaining: { gte: cost } },
-        data: { credits_remaining: { decrement: cost } },
+    // Atomically reserve 1 AI generation slot on the shared monthly UTC counter.
+    const reservation = await reserveAiGeneration(userId, 1);
+    if (!reservation.allowed) {
+      return planLimitResponse({
+        error: reservation.error || 'Monthly AI generation limit reached.',
+        limit: reservation.limit,
+        used: reservation.used,
+        upgradeTo: reservation.upgradeTo,
       });
-      if (reserved.count === 0) {
-        return NextResponse.json(
-          {
-            error: `This post needs ${cost} credit${cost === 1 ? '' : 's'} and you have ${user.credits_remaining ?? 0}.`,
-            upgradeUrl: '/upgrade',
-            feature: 'generate',
-            code: 'insufficient_credits',
-            creditsNeeded: cost,
-            creditsRemaining: user.credits_remaining ?? 0,
-          },
-          { status: 403 }
-        );
-      }
     }
 
     const generationParams: GenerationParams = {
@@ -168,58 +133,37 @@ export async function POST(req: NextRequest) {
     try {
       rawContent = await generatePost(apiKey, generationParams);
     } catch (generationError) {
-      if (cost > 0) {
-        await prisma.users.update({
-          where: { id: userId },
-          data: { credits_remaining: { increment: cost } },
-        });
-      }
-      console.error('[generate] Generation failed, credits refunded:', generationError);
+      await refundAiGeneration(userId, 1);
+      console.error('[generate] Generation failed, slot refunded:', generationError);
       return NextResponse.json(
-        { error: 'The AI could not write this post. No credits were used. Please try again.' },
+        { error: 'The AI could not write this post. Your monthly count was not charged. Please try again.' },
         { status: 502 }
       );
     }
     const formattedContent = formatForLinkedIn(rawContent);
 
-    const after = await prisma.users.findUnique({
-      where: { id: userId },
-      select: { credits_remaining: true },
-    });
-    const creditsRemaining = after?.credits_remaining ?? 0;
-
-    // Same record lib/credits.ts writes, so the admin credit history stays complete.
-    if (cost > 0) {
-      await prisma.activity_logs.create({
-        data: {
-          id: crypto.randomUUID(),
-          user_id: userId,
-          action: 'credit_deducted',
-          metadata: JSON.stringify({
-            operation,
-            creditsDeducted: cost,
-            creditsRemaining,
-            topic: params.topic,
-            postType: params.postType,
-            length: params.length,
-          }),
-        },
-      });
-    }
-
-    await logActivity(userId, 'generate_post', {
-      topic: params.topic,
-      postType: params.postType,
-      operation,
-      creditsUsed: cost,
-      creditsRemaining,
-    }, req);
+    await logActivity(
+      userId,
+      'generate_post',
+      {
+        topic: params.topic,
+        postType: params.postType,
+        length: params.length,
+        usedOwnKey: Boolean(ownKey),
+        generationsUsed: reservation.used,
+        generationsLimit: reservation.limit,
+      },
+      req
+    );
 
     return NextResponse.json({
       rawContent,
       formattedContent,
-      creditsUsed: cost,
-      creditsRemaining,
+      generationsUsed: reservation.used,
+      generationsLimit: reservation.limit,
+      generationsResetAt: reservation.resetAt.toISOString(),
+      // Legacy-friendly numeric remaining count for older clients
+      remaining: Math.max(0, reservation.limit - reservation.used),
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -229,4 +173,3 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Generation failed. Please try again.' }, { status: 500 });
   }
 }
-

@@ -54,8 +54,6 @@ const PAGE_SIZE = 24;
 
 const TIER_LABELS: Record<string, string> = {
   free: 'Free',
-  byok: 'BYOK',
-  starter: 'Starter',
   pro: 'Pro',
   business: 'Business',
 };
@@ -72,7 +70,8 @@ function DashboardContent() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [subscriptionTier, setSubscriptionTier] = useState('free');
-  const [creditsRemaining, setCreditsRemaining] = useState<number>(0);
+  const [genUsed, setGenUsed] = useState<number>(0);
+  const [genLimit, setGenLimit] = useState<number>(15);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -123,17 +122,17 @@ function DashboardContent() {
           avatar: data.avatar,
           subscriptionTier: data.subscriptionTier,
           subscriptionStatus: data.subscriptionStatus,
-          creditsRemaining: data.creditsRemaining,
-          creditsTotal: data.creditsTotal,
-          creditsResetDate: data.creditsResetDate,
+          usage: data.usage,
           isPaid: data.isPaid,
           hasLinkedInAuth: data.hasLinkedInAuth,
           emailVerified: data.emailVerified,
           onboardingCompleted: data.onboardingCompleted,
         })
       );
+      window.dispatchEvent(new Event('storage'));
       setSubscriptionTier(data.subscriptionTier || 'free');
-      setCreditsRemaining(data.creditsRemaining || 0);
+      if (typeof data.usage?.aiGenerations?.used === 'number') setGenUsed(data.usage.aiGenerations.used);
+      if (typeof data.usage?.aiGenerations?.limit === 'number') setGenLimit(data.usage.aiGenerations.limit);
     } catch {
       // Cached values from localStorage remain on screen
     }
@@ -183,7 +182,8 @@ function DashboardContent() {
       try {
         const user = JSON.parse(userStr);
         setSubscriptionTier(user.subscriptionTier || 'free');
-        setCreditsRemaining(user.creditsRemaining ?? 0);
+        if (typeof user.usage?.aiGenerations?.used === 'number') setGenUsed(user.usage.aiGenerations.used);
+        if (typeof user.usage?.aiGenerations?.limit === 'number') setGenLimit(user.usage.aiGenerations.limit);
       } catch {
         // Ignore malformed cache
       }
@@ -359,9 +359,8 @@ function DashboardContent() {
     return (p.title ?? '').toLowerCase().includes(term) || p.formattedContent.toLowerCase().includes(term);
   });
 
-  const isByok = subscriptionTier === 'byok';
-  const tierLabel = TIER_LABELS[subscriptionTier] ?? subscriptionTier;
-  const lowCredits = !isByok && creditsRemaining < 10;
+  const tierLabel = TIER_LABELS[subscriptionTier] ?? 'Free';
+  const nearLimit = genLimit > 0 && genUsed >= Math.ceil(genLimit * 0.8);
 
   const statusBadge = (p: Post) => {
     if (isDraft(p)) return <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Draft</span>;
@@ -412,19 +411,19 @@ function DashboardContent() {
           {/* Stats */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
             <div className="bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-              <div className="text-sm text-slate-500 dark:text-slate-400">Credits</div>
-              <div className={cx('mt-1 text-2xl font-semibold tabular-nums', lowCredits ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white')}>
-                {isByok ? 'Unlimited' : creditsRemaining}
+              <div className="text-sm text-slate-500 dark:text-slate-400">AI generations</div>
+              <div className={cx('mt-1 text-2xl font-semibold tabular-nums', nearLimit ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white')}>
+                {genUsed} / {genLimit}
               </div>
               <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {tierLabel} plan ·{' '}
-                {subscriptionTier === 'free' || lowCredits ? (
+                {subscriptionTier === 'free' || nearLimit ? (
                   <Link href="/upgrade" className="text-[#0a66c2] font-medium hover:underline">
                     Upgrade
                   </Link>
                 ) : (
                   <Link href="/subscription" className="hover:text-slate-900 dark:hover:text-white hover:underline">
-                    Manage
+                    Usage
                   </Link>
                 )}
               </div>

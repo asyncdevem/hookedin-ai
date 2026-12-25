@@ -40,7 +40,7 @@ interface Coupon {
 
 type CouponState = 'active' | 'paused' | 'expired' | 'used-up';
 type Filter = 'all' | 'active' | 'inactive';
-type CouponTier = 'starter' | 'pro' | 'business';
+type CouponTier = 'pro' | 'business';
 
 function couponState(c: Coupon): CouponState {
   if (c.expiresAt && new Date(c.expiresAt) < new Date()) return 'expired';
@@ -384,7 +384,6 @@ export default function CouponsManagementPage() {
           <div className="grid grid-cols-2 gap-3">
             <Field label="Plan" htmlFor="coupon-tier">
               <select id="coupon-tier" value={tier} onChange={(e) => setTier(e.target.value as CouponTier)} className={inputClass}>
-                <option value="starter">Starter</option>
                 <option value="pro">Pro</option>
                 <option value="business">Business</option>
               </select>

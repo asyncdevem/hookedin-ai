@@ -34,14 +34,14 @@ Required LinkedIn products: **Sign In with LinkedIn using OpenID Connect** and *
 
 | Variable | Read in | Notes |
 |---|---|---|
-| `GEMINI_API_KEY` | `app/api/generate/route.ts`, `app/api/og-assets/analyze/route.ts`, `lib/mcp-generation.ts`, `lib/mcp.ts` | Platform key, used when a user has not saved their own key. Model: `gemini-2.5-flash`. If empty, only users with their own key can generate. BYOK users always use their own key and spend 0 credits. |
+| `GEMINI_API_KEY` | `app/api/generate/route.ts`, `app/api/og-assets/analyze/route.ts`, `lib/mcp-generation.ts`, `lib/mcp.ts` | Platform key, used when a user has not saved their own key. Model: `gemini-2.5-flash`. Users may also store their own key in Settings; generations still count toward their monthly plan limit (Free 15 / Pro 150 / Business 500). |
 
 ## Scheduling (Upstash QStash)
 
 | Variable | Read in | Notes |
 |---|---|---|
 | `QSTASH_TOKEN` | `app/api/schedule/**`, `lib/mcp-scheduling.ts` | Publishes delayed messages for scheduled posts. |
-| `QSTASH_CURRENT_SIGNING_KEY` | `@upstash/qstash/nextjs` (`verifySignatureAppRouter`) | Verifies requests to `/api/webhooks/qstash` and `/api/cron/*`. Read implicitly by the SDK. |
+| `QSTASH_CURRENT_SIGNING_KEY` | `@upstash/qstash/nextjs` (`verifySignatureAppRouter`) | Verifies requests to `/api/webhooks/qstash` and `/api/cron/*` (`reset-credits`, `reset-scheduling-count`, and daily `media-retention`). Read implicitly by the SDK. |
 | `QSTASH_NEXT_SIGNING_KEY` | same | Used during signing-key rotation. |
 | `QSTASH_URL` | `@upstash/qstash` SDK | Optional. Only needed for a non-default QStash region or the local dev server (`http://127.0.0.1:8080`). |
 
@@ -59,7 +59,7 @@ Required LinkedIn products: **Sign In with LinkedIn using OpenID Connect** and *
 
 | Variable | Default | Read in | Notes |
 |---|---|---|---|
-| `RESEND_API_KEY` | none | `lib/email.ts` | Without it, emails are skipped and the recipient and subject are logged to the console. |
+| `RESEND_API_KEY` | none | `lib/email.ts` | Without it, non-critical emails are skipped and recipient/subject are logged. Mobile verification code delivery (`POST /api/auth/mobile/request-code`) requires it in production and returns an error if missing. |
 | `FROM_EMAIL` | `noreply@hookedin.app` | `lib/email.ts` | Must be on a domain verified in Resend. |
 
 ## GitHub sign-in (optional)
@@ -92,8 +92,8 @@ What works when an optional service is not configured.
 | Missing | Still works | Stops working |
 |---|---|---|
 | LinkedIn app | Email sign-up, Format, Generate, drafts | LinkedIn sign-in, publishing, scheduling (needs a LinkedIn account to post to) |
-| `GEMINI_API_KEY` | Everything for users with their own key (BYOK) | Generation for users without a key |
-| QStash | Publishing immediately | Scheduled posts, monthly credit refills, monthly scheduling-count reset |
+| `GEMINI_API_KEY` | Everything for users with their own saved key (still counts toward monthly limit) | Generation for users without a key |
+| QStash | Publishing immediately | Scheduled posts, monthly AI/scheduling counter resets, daily media-retention cleanup (`0 3 * * *` -> `/api/cron/media-retention`) |
 | S3 | Text posts, avatars (stored in the database) | Media library, image/document/video posts, link-preview (OG) images |
-| Resend | Everything else | Verification and password-reset emails. Email sign-ups must be verified by hand (`UPDATE users SET email_verified = true WHERE email = '...'`) |
+| Resend | Everything else | Verification, password-reset, plan-limit/retention warning emails, and mobile companion login codes (required in production) |
 | GitHub app | Everything else | GitHub sign-in and the GitHub connection in Settings |

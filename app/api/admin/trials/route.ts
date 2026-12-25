@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
-import { getPlanById } from '@/config/pricing';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
@@ -126,16 +125,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Validate tier
-    const validTiers = ['starter', 'pro', 'business'];
+    // Validate tier (finalized paid plans only)
+    const validTiers = ['pro', 'business'];
     if (!validTiers.includes(tier)) {
       return NextResponse.json(
-        { error: 'Invalid tier' },
+        { error: 'Invalid tier. Choose pro or business.' },
         { status: 400 }
       );
     }
 
-    // Calculate trial end date
     const now = new Date();
     const trialEndsAt = new Date(now);
     if (duration === '1week') {
@@ -144,15 +142,9 @@ export async function POST(req: NextRequest) {
       trialEndsAt.setMonth(trialEndsAt.getMonth() + 1);
     }
 
-    // Get tier credits
-    const tierConfig = getPlanById(tier);
-    const credits = typeof tierConfig?.monthlyCredits === 'number' 
-      ? tierConfig.monthlyCredits 
-      : tierConfig?.monthlyCredits === 'unlimited' 
-        ? 999999 // Large number for unlimited
-        : 0;
+    const { getNextUtcMonthStart } = await import('@/lib/plan-limits');
+    const nextReset = getNextUtcMonthStart(now);
 
-    // Grant trial
     const user = await prisma.users.update({
       where: { id: userId },
       data: {
@@ -161,11 +153,11 @@ export async function POST(req: NextRequest) {
         trial_ends_at: trialEndsAt,
         trial_granted_by: decoded.userId,
         trial_granted_at: now,
-        credits_remaining: credits,
-        credits_total: credits,
-        credits_reset_date: trialEndsAt,
         subscription_start_date: now,
         subscription_end_date: trialEndsAt,
+        subscription_ends_at: trialEndsAt,
+        ai_generations_reset_at: nextReset,
+        scheduled_posts_reset_at: nextReset,
       },
     });
 
@@ -237,7 +229,7 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    // Revoke trial - reset to free tier
+    // Revoke trial - reset to free tier and enforce account limit
     const user = await prisma.users.update({
       where: { id: userId },
       data: {
@@ -246,12 +238,13 @@ export async function DELETE(req: NextRequest) {
         trial_ends_at: null,
         trial_granted_by: null,
         trial_granted_at: null,
-        credits_remaining: 10, // Free tier credits
-        credits_total: 10,
-        credits_reset_date: null,
         subscription_end_date: null,
+        subscription_ends_at: null,
       },
     });
+
+    const { enforceAccountLimitForUser } = await import('@/lib/plan-limits');
+    await enforceAccountLimitForUser(userId, 'downgraded');
 
     // Log activity
     await prisma.activity_logs.create({

@@ -1,208 +1,130 @@
-// Subscription helper functions for credits-based model
+// Subscription helpers for the finalized 3-plan model (free, pro, business).
+// Every plan includes MCP access, Publish Now, Content Calendar, Content Ideas,
+// AI generation (within monthly limit), scheduling (within monthly limit), and
+// the mobile companion app.
 
-export type SubscriptionTier = 'free' | 'starter' | 'pro' | 'business';
-export type SubscriptionStatus = 'active' | 'inactive' | 'trial' | 'cancelled';
+import {
+  getPlanById,
+  normalizePlanTier,
+  type SubscriptionTier,
+} from '@/config/pricing';
+
+export type { SubscriptionTier };
+export type SubscriptionStatus = 'active' | 'inactive' | 'trial' | 'cancelled' | 'canceled' | 'expired';
 
 export interface SubscriptionInfo {
   tier: SubscriptionTier;
+  rawTier: string;
   status: SubscriptionStatus;
   endsAt: Date | null;
   isPaid: boolean;
+  isExpired: boolean;
   canAccessGenerate: boolean;
   canSaveDrafts: boolean;
   canSchedulePosts: boolean;
   canAccessAnalytics: boolean;
   canAccessAPI: boolean;
+  canPublishNow: boolean;
+  canAccessMCP: boolean;
 }
 
 /**
- * Check if a user has an active paid subscription
- * Includes trial users as they have temporary paid access
+ * Check if a user currently has an active paid subscription.
+ * Cancelled plans keep paid access until their end date.
+ * Expired paid plans return false and fall back to Free limits.
  */
 export function isPaidUser(
-  tier: string,
-  status: string,
-  endsAt: Date | null
+  tier: string | null | undefined,
+  status: string | null | undefined,
+  endsAt: Date | string | null | undefined
 ): boolean {
-  // Free tier is never paid
-  if (tier === 'free') return false;
+  const normalized = normalizePlanTier(tier);
+  if (normalized === 'free') return false;
 
-  const expired = !!endsAt && new Date(endsAt) < new Date();
+  const parsedEnd = endsAt ? new Date(endsAt) : null;
+  const expired = !!parsedEnd && parsedEnd < new Date();
+  const normalizedStatus = (status || '').toLowerCase();
 
   // A cancelled plan keeps access until the end of the period already paid for.
-  if (status === 'canceled' || status === 'cancelled') {
-    return !!endsAt && !expired;
+  if (normalizedStatus === 'canceled' || normalizedStatus === 'cancelled') {
+    return !!parsedEnd && !expired;
   }
 
-  // Check if subscription is active or on trial
-  if (status !== 'active' && status !== 'trial') return false;
-
+  if (normalizedStatus !== 'active' && normalizedStatus !== 'trial') return false;
   return !expired;
 }
 
 /**
- * Get subscription information for a user
+ * Returns the effective tier used for enforcing limits.
+ * Any expired or inactive paid subscription automatically falls back to 'free'.
  */
+export function getEffectiveTier(
+  tier: string | null | undefined,
+  status: string | null | undefined,
+  endsAt: Date | string | null | undefined
+): SubscriptionTier {
+  const normalized = normalizePlanTier(tier);
+  if (normalized === 'free') return 'free';
+  return isPaidUser(normalized, status, endsAt) ? normalized : 'free';
+}
+
 export function getSubscriptionInfo(
-  tier: string,
-  status: string,
-  endsAt: Date | null
+  tier: string | null | undefined,
+  status: string | null | undefined,
+  endsAt: Date | string | null | undefined
 ): SubscriptionInfo {
-  const paid = isPaidUser(tier, status, endsAt);
-  
-  // Free tier gets limited access
-  if (tier === 'free') {
-    return {
-      tier: 'free',
-      status: status as SubscriptionStatus,
-      endsAt,
-      isPaid: false,
-      canAccessGenerate: true, // 10 one-time credits
-      canSaveDrafts: false, // View only
-      canSchedulePosts: false, // No scheduling
-      canAccessAnalytics: false,
-      canAccessAPI: false,
-    };
-  }
-  
-  // Starter tier
-  if (tier === 'starter') {
-    return {
-      tier: 'starter',
-      status: status as SubscriptionStatus,
-      endsAt,
-      isPaid: paid,
-      canAccessGenerate: paid,
-      canSaveDrafts: paid,
-      canSchedulePosts: paid, // Up to 10 posts per month
-      canAccessAnalytics: false,
-      canAccessAPI: false,
-    };
-  }
-  
-  // Pro tier
-  if (tier === 'pro') {
-    return {
-      tier: 'pro',
-      status: status as SubscriptionStatus,
-      endsAt,
-      isPaid: paid,
-      canAccessGenerate: paid,
-      canSaveDrafts: paid,
-      canSchedulePosts: paid, // Unlimited scheduling
-      canAccessAnalytics: paid,
-      canAccessAPI: paid,
-    };
-  }
-  
-  // Business tier
-  if (tier === 'business') {
-    return {
-      tier: 'business',
-      status: status as SubscriptionStatus,
-      endsAt,
-      isPaid: paid,
-      canAccessGenerate: paid,
-      canSaveDrafts: paid,
-      canSchedulePosts: paid, // Unlimited scheduling
-      canAccessAnalytics: paid,
-      canAccessAPI: paid,
-    };
-  }
-  
-  // Default to free
+  const rawTier = (tier || 'free').toLowerCase();
+  const normalizedTier = normalizePlanTier(tier);
+  const parsedEnd = endsAt ? new Date(endsAt) : null;
+  const paid = isPaidUser(normalizedTier, status, parsedEnd);
+  const effectiveTier = paid ? normalizedTier : 'free';
+  const isExpired = normalizedTier !== 'free' && !paid;
+
   return {
-    tier: 'free',
-    status: 'inactive',
-    endsAt: null,
-    isPaid: false,
+    tier: effectiveTier,
+    rawTier,
+    status: (status || 'inactive') as SubscriptionStatus,
+    endsAt: parsedEnd,
+    isPaid: paid,
+    isExpired,
+    // Every plan includes AI generation (monthly cap), drafts, scheduling (monthly cap),
+    // Publish Now, Content Calendar, Content Ideas, and MCP access.
     canAccessGenerate: true,
-    canSaveDrafts: false,
-    canSchedulePosts: false,
-    canAccessAnalytics: false,
-    canAccessAPI: false,
+    canSaveDrafts: true,
+    canSchedulePosts: true,
+    canAccessAnalytics: true,
+    canAccessAPI: true,
+    canPublishNow: true,
+    canAccessMCP: true,
   };
 }
 
-/**
- * Get user-friendly subscription tier name
- */
-export function getSubscriptionTierName(tier: string): string {
-  switch (tier) {
-    case 'free':
-      return 'Free';
-    case 'starter':
-      return 'Starter';
-    case 'pro':
-      return 'Pro';
-    case 'business':
-      return 'Business';
-    default:
-      return 'Free';
-  }
+export function getSubscriptionTierName(tier: string | null | undefined): string {
+  return getPlanById(tier).name;
 }
 
-/**
- * Check if user can access a feature
- */
 export function canAccessFeature(
-  feature: 'format' | 'generate' | 'schedule' | 'saveDrafts' | 'analytics' | 'api',
-  tier: string,
-  status: string,
-  endsAt: Date | null
+  feature: 'format' | 'generate' | 'schedule' | 'saveDrafts' | 'analytics' | 'api' | 'publishNow' | 'mcp',
+  _tier: string | null | undefined,
+  _status: string | null | undefined,
+  _endsAt: Date | string | null | undefined
 ): boolean {
-  const info = getSubscriptionInfo(tier, status, endsAt);
-  
-  switch (feature) {
-    case 'format':
-      return true; // Format is free for everyone
-    case 'generate':
-      return info.canAccessGenerate;
-    case 'schedule':
-      return info.canSchedulePosts;
-    case 'saveDrafts':
-      return info.canSaveDrafts;
-    case 'analytics':
-      return info.canAccessAnalytics;
-    case 'api':
-      return info.canAccessAPI;
-    default:
-      return false;
-  }
+  // All features are included on every plan; quantitative limits are enforced by lib/plan-limits.ts.
+  return Boolean(feature);
 }
 
-/**
- * Get scheduling limit for a tier
- */
-export function getSchedulingLimit(tier: string): number | 'unlimited' {
-  switch (tier) {
-    case 'free':
-      return 0; // No scheduling
-    case 'starter':
-      return 10; // 10 posts per month
-    case 'pro':
-    case 'business':
-      return 'unlimited';
-    default:
-      return 0;
-  }
+export function getSchedulingLimit(tier: string | null | undefined): number {
+  return getPlanById(tier).limits.scheduledPostsPerMonth;
 }
 
-/**
- * Get credit rollover limit for a tier
- */
-export function getCreditRolloverLimit(tier: string): number {
-  switch (tier) {
-    case 'free':
-      return 0;
-    case 'starter':
-      return 50;
-    case 'pro':
-      return 150;
-    case 'business':
-      return 300;
-    default:
-      return 0;
-  }
+export function getAiGenerationLimit(tier: string | null | undefined): number {
+  return getPlanById(tier).limits.aiGenerationsPerMonth;
 }
 
+export function getLinkedInAccountLimit(tier: string | null | undefined): number {
+  return getPlanById(tier).limits.linkedInAccounts;
+}
+
+export function getMediaRetentionMonths(tier: string | null | undefined): number {
+  return getPlanById(tier).limits.mediaRetentionMonths;
+}

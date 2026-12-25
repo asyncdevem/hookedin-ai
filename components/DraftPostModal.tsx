@@ -79,10 +79,24 @@ export default function DraftPostModal({
       setPostContent(data.formattedContent);
       if (!title) setTitle(topic.slice(0, 80));
       setShowWriter(false);
-      if (typeof data.creditsRemaining === 'number') {
+      if (typeof data.generationsUsed === 'number' && typeof data.generationsLimit === 'number') {
         try {
           const user = JSON.parse(localStorage.getItem('user') || '{}');
-          localStorage.setItem('user', JSON.stringify({ ...user, creditsRemaining: data.creditsRemaining }));
+          localStorage.setItem(
+            'user',
+            JSON.stringify({
+              ...user,
+              usage: {
+                ...(user.usage || {}),
+                aiGenerations: {
+                  ...(user.usage?.aiGenerations || {}),
+                  used: data.generationsUsed,
+                  limit: data.generationsLimit,
+                },
+              },
+            })
+          );
+          window.dispatchEvent(new Event('storage'));
         } catch {
           // Ignore malformed cache
         }
@@ -225,7 +239,7 @@ export default function DraftPostModal({
             </button>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Uses 1 credit and replaces the text below. More options in{' '}
+            Counts as 1 AI generation this month and replaces the text below. More options in{' '}
             <a href="/generate" className="text-[#0a66c2] hover:underline">
               AI Studio
             </a>

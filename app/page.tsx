@@ -14,7 +14,7 @@ const FEATURES = [
   },
   {
     title: 'Formatting that survives LinkedIn',
-    body: 'Bold, italics and lists that stay intact when you paste them into LinkedIn. Free, with no credits needed.',
+    body: 'Bold, italics and lists that stay intact when you paste them into LinkedIn. Included free on every plan.',
   },
   {
     title: 'Schedule or publish from one place',
@@ -137,7 +137,7 @@ export default async function Home() {
               Pricing
             </h2>
             <p className="mt-2 mb-10 text-sm text-slate-600 dark:text-slate-400">
-              Pay for AI writing credits. Formatting is free on every plan.
+              Simple monthly or yearly plans with 2 months free on yearly billing. Every plan includes MCP access, scheduling, AI generation, and the mobile companion app.
             </p>
             <PricingSelector plans={pricingPlans} ctaText="Get started" ctaHref="/signup" />
           </div>

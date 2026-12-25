@@ -4,28 +4,27 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
-import { PricingPlan } from '@/config/pricing';
-import PricingSelector, { BillingPeriod } from '@/components/PricingSelector';
+import { type PricingPlan } from '@/config/pricing';
+import PricingSelector, { type BillingPeriod } from '@/components/PricingSelector';
 import { Notice } from '@/components/ui/primitives';
-
-const TIER_LABELS: Record<string, string> = { free: 'Free', byok: 'BYOK', starter: 'Starter', pro: 'Pro', business: 'Business' };
+import { tierLabel } from '@/lib/admin-client';
 
 const FAQ = [
   {
-    q: 'How do billing periods work?',
-    a: 'Pay for 1, 3, 6 or 12 months at once. The monthly price is the same on every period, and credits are added each month rather than all at the start.',
+    q: 'How do monthly and yearly billing work?',
+    a: 'Yearly billing gives you 2 months free compared to paying monthly ($100/yr for Pro, $200/yr for Business). Monthly generation and scheduling limits reset on the 1st of every calendar month (UTC).',
   },
   {
-    q: 'What is a credit?',
-    a: 'One standard AI post uses 1 credit and a long post uses 2. Formatting is always free. On BYOK you use your own Gemini key, so there are no credits.',
+    q: 'How are AI generations counted?',
+    a: 'Every AI generation (web, MCP tools, or mobile) counts as 1 generation regardless of post length or type. Failed generations are refunded automatically. You can also save your own Gemini API key in Settings; generations still count toward your monthly limit.',
   },
   {
-    q: 'How do I pay?',
-    a: 'Choose a plan, pay by bank transfer or one of the listed methods, then upload a screenshot of the payment. We activate the plan once it is checked.',
+    q: 'What is included on every plan?',
+    a: 'All three plans include MCP access, Publish Now, Content Calendar, Content Ideas, AI generation (within your monthly limit), and the mobile companion app.',
   },
   {
-    q: 'What happens when my plan ends?',
-    a: 'You keep your drafts and scheduled posts. AI writing and publishing pause until you renew.',
+    q: 'What happens when my plan ends or I downgrade?',
+    a: 'Your primary LinkedIn account and oldest connected accounts stay active up to your new limit. Excess accounts are deactivated (never deleted) and their future scheduled posts are paused. Drafts are always kept.',
   },
 ];
 
@@ -39,17 +38,24 @@ export default function UpgradePage() {
   useEffect(() => {
     fetch('/api/pricing')
       .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((data) => setPricing((data.pricing as PricingPlan[]).filter((p) => p.id !== 'free')))
+      .then((data) => setPricing(data.pricing as PricingPlan[]))
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
 
     fetch('/api/user/subscription', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => data?.user?.subscriptionTier && setCurrentTier(data.user.subscriptionTier))
+      .then((data) => {
+        const tier = data?.usage?.tier || data?.user?.effectiveTier || data?.user?.subscription_tier;
+        if (tier) setCurrentTier(tier);
+      })
       .catch(() => {});
   }, []);
 
   const handleSelectPlan = (planId: string, billingPeriod: BillingPeriod) => {
+    if (planId === 'free') {
+      router.push('/subscription');
+      return;
+    }
     router.push(`/payment/upload?plan=${planId}&period=${billingPeriod}`);
   };
 
@@ -60,7 +66,7 @@ export default function UpgradePage() {
           <div className="mb-8">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Plans</h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              You are on the <span className="font-medium text-slate-700 dark:text-slate-200">{TIER_LABELS[currentTier] ?? currentTier}</span> plan.
+              You are on the <span className="font-medium text-slate-700 dark:text-slate-200">{tierLabel(currentTier)}</span> plan.
               {' '}Have a code?{' '}
               <Link href="/redeem" className="text-[#0a66c2] hover:underline">
                 Redeem it
@@ -69,15 +75,21 @@ export default function UpgradePage() {
           </div>
 
           {loading ? (
-            <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4" aria-hidden>
-              {[0, 1, 2, 3].map((i) => (
+            <div className="grid md:grid-cols-3 gap-4" aria-hidden>
+              {[0, 1, 2].map((i) => (
                 <div key={i} className="h-96 rounded-xl bg-white dark:bg-[#161f30] border border-slate-200 dark:border-slate-800 animate-pulse" />
               ))}
             </div>
           ) : loadError ? (
             <Notice tone="error">Could not load plans. Refresh the page to try again.</Notice>
           ) : (
-            <PricingSelector plans={pricing} currentTier={currentTier} onSelectPlan={handleSelectPlan} showCurrentPlan ctaText="Choose plan" />
+            <PricingSelector
+              plans={pricing}
+              currentTier={currentTier}
+              onSelectPlan={handleSelectPlan}
+              showCurrentPlan
+              ctaText="Choose plan"
+            />
           )}
 
           <section className="mt-12 grid md:grid-cols-2 gap-x-10 gap-y-6 border-t border-slate-200 dark:border-slate-800 pt-8">

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { getEffectivePlanForUser, planLimitResponse } from '@/lib/plan-limits';
+import { getUpgradeTier } from '@/config/pricing';
 import { v4 as uuidv4 } from 'uuid';
 
 // Force dynamic rendering - prevent build-time execution
@@ -42,28 +44,11 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    // Get user's subscription tier
-    const user = await prisma.users.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        subscription_tier: true,
-        trial_ends_at: true,
-      },
-    });
-
-    if (!user) {
+    const effective = await getEffectivePlanForUser(userId);
+    if (!effective) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
-
-    // Get account limit for user's tier
-    const tierLimit = await prisma.$queryRaw<Array<{ max_accounts: number }>>`
-      SELECT max_accounts FROM linkedin_account_limits 
-      WHERE tier = ${user.subscription_tier}
-      LIMIT 1
-    `;
-
-    const maxAccounts = tierLimit.length > 0 ? tierLimit[0].max_accounts : 1;
+    const maxAccounts = effective.plan.limits.linkedInAccounts;
 
     // Get user's LinkedIn accounts
     const accounts = await prisma.$queryRaw<Array<{
@@ -83,6 +68,8 @@ export async function GET(req: NextRequest) {
       ORDER BY is_primary DESC, created_at DESC
     `;
 
+    const activeCount = accounts.filter(acc => acc.is_active).length;
+
     return NextResponse.json({
       accounts: accounts.map(acc => ({
         id: acc.id,
@@ -96,10 +83,10 @@ export async function GET(req: NextRequest) {
         createdAt: acc.created_at,
       })),
       limit: {
-        current: accounts.length,
+        current: activeCount,
         max: maxAccounts,
-        tier: user.subscription_tier,
-        canAddMore: accounts.length < maxAccounts,
+        tier: effective.tier,
+        canAddMore: activeCount < maxAccounts,
       },
     });
   } catch (error) {
@@ -127,52 +114,31 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const data = addLinkedInAccountSchema.parse(body);
 
-    // Get user's subscription tier
-    const user = await prisma.users.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        subscription_tier: true,
-        email: true,
-        name: true,
-      },
-    });
-
-    if (!user) {
+    const effective = await getEffectivePlanForUser(userId);
+    if (!effective) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
+    const maxAccounts = effective.plan.limits.linkedInAccounts;
 
-    // Check tier-based account limit
-    const tierLimit = await prisma.$queryRaw<Array<{ max_accounts: number }>>`
-      SELECT max_accounts FROM linkedin_account_limits 
-      WHERE tier = ${user.subscription_tier}
-      LIMIT 1
+    // Count active accounts only (company pages live in linkedin_organizations)
+    const activeAccountsResult = await prisma.$queryRaw<Array<{ count: bigint }>>`
+      SELECT COUNT(*)::bigint as count FROM linkedin_accounts
+      WHERE user_id = ${userId} AND is_active = true
     `;
 
-    const maxAccounts = tierLimit.length > 0 ? tierLimit[0].max_accounts : 1;
-
-    // Count existing accounts
-    const existingAccounts = await prisma.$queryRaw<Array<{ count: bigint }>>`
-      SELECT COUNT(*)::bigint as count FROM linkedin_accounts 
-      WHERE user_id = ${userId}
-    `;
-
-    const currentCount = Number(existingAccounts[0].count);
+    const currentCount = Number(activeAccountsResult[0].count);
 
     if (currentCount >= maxAccounts) {
-      return NextResponse.json(
-        {
-          error: 'Account limit reached',
-          message: `Your ${user.subscription_tier} plan allows a maximum of ${maxAccounts} LinkedIn account(s). Please upgrade to add more.`,
-          limit: {
-            current: currentCount,
-            max: maxAccounts,
-            tier: user.subscription_tier,
-          },
-        },
-        { status: 403 }
-      );
+      return planLimitResponse({
+        error: `Your ${effective.plan.name} plan allows up to ${maxAccounts} active LinkedIn account${maxAccounts === 1 ? '' : 's'}. Upgrade to connect more.`,
+        limit: maxAccounts,
+        used: currentCount,
+        upgradeTo: getUpgradeTier(effective.tier),
+      });
     }
+
+    // Keep alias for later JSON response
+    const user = { subscription_tier: effective.tier };
 
     // Check if account already exists
     const duplicate = await prisma.$queryRaw<Array<{ id: string }>>`

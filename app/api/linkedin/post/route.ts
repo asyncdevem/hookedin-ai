@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
-import { isPaidUser } from '@/lib/subscription';
 import { buildLinkedInShareContent } from '@/lib/linkedin-media';
 import { resolveLinkedInCredentials, LinkedInCredentialError } from '@/lib/linkedin-credentials';
 import crypto from 'crypto';
@@ -55,16 +54,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    if (!isPaidUser(user.subscription_tier, user.subscription_status, user.subscription_ends_at)) {
-      return NextResponse.json(
-        {
-          error: 'Publishing to LinkedIn is available on paid plans',
-          upgradeUrl: '/upgrade',
-          feature: 'linkedinPosting',
-        },
-        { status: 403 }
-      );
-    }
+    // Every plan (Free, Pro, Business) includes Publish Now.
 
     const parsed = bodySchema.safeParse(await req.json());
     if (!parsed.success) {

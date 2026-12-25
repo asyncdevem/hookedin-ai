@@ -38,7 +38,7 @@ interface TrialUser {
 }
 
 type Filter = 'all' | 'active' | 'expired' | 'eligible';
-type TrialTier = 'starter' | 'pro' | 'business';
+type TrialTier = 'pro' | 'business';
 
 const isTrialActive = (u: TrialUser) => !!u.trialEndsAt && new Date(u.trialEndsAt) > new Date();
 const isEligible = (u: TrialUser) => !isTrialActive(u) && u.subscriptionStatus !== 'active';
@@ -268,7 +268,6 @@ export default function TrialsManagementPage() {
         >
           <Field label="Plan" htmlFor="trial-tier">
             <select id="trial-tier" value={tier} onChange={(e) => setTier(e.target.value as TrialTier)} className={inputClass}>
-              <option value="starter">Starter</option>
               <option value="pro">Pro</option>
               <option value="business">Business</option>
             </select>

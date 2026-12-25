@@ -35,7 +35,7 @@ async function handler(req: NextRequest) {
       );
     }
 
-    // Check if already posted or cancelled
+    // Check if already posted, paused, or cancelled
     if (scheduledPost.status !== 'pending') {
       console.log(
         `[QStash] Post already processed with status: ${scheduledPost.status}`
@@ -44,6 +44,42 @@ async function handler(req: NextRequest) {
         success: true,
         message: `Post already ${scheduledPost.status}`,
       });
+    }
+
+    // Re-check effective plan and LinkedIn account ownership/active status at publish time
+    const { checkMultiAccountScheduling } = await import('@/lib/plan-limits');
+    if (scheduledPost.linkedin_account_id) {
+      const account = await prisma.linkedin_accounts.findFirst({
+        where: {
+          id: scheduledPost.linkedin_account_id,
+          user_id: scheduledPost.user_id,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      if (!account) {
+        const message = 'Paused because the LinkedIn account is inactive or no longer connected.';
+        await prisma.scheduled_posts.update({
+          where: { id: scheduledPostId },
+          data: { status: 'paused', error_message: message, updated_at: new Date() },
+        });
+        return NextResponse.json({ success: false, paused: true, error: message });
+      }
+    }
+
+    const multiCheck = await checkMultiAccountScheduling(
+      scheduledPost.user_id,
+      scheduledPost.linkedin_account_id
+    );
+    if (!multiCheck.allowed) {
+      const message =
+        multiCheck.error ||
+        'Paused because your current plan allows scheduling to your primary LinkedIn account only.';
+      await prisma.scheduled_posts.update({
+        where: { id: scheduledPostId },
+        data: { status: 'paused', error_message: message, updated_at: new Date() },
+      });
+      return NextResponse.json({ success: false, paused: true, error: message });
     }
 
     // Use the LinkedIn account the post was scheduled for (falls back to the

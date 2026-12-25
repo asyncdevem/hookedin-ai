@@ -12,6 +12,9 @@ export const RATE_LIMITS = {
   resendVerification: { points: 2, duration: 3600 }, // 2 resends per hour
   passwordReset: { points: 3, duration: 3600 }, // 3 reset requests per hour
   passwordResetComplete: { points: 5, duration: 900 }, // 5 reset attempts per 15 min (brute force protection)
+  mobileRequestCodeIp: { points: 10, duration: 900 }, // 10 code requests per 15 min per IP
+  mobileRequestCodeEmail: { points: 5, duration: 900 }, // 5 code requests per 15 min per email
+  mobileVerifyCode: { points: 10, duration: 900 }, // 10 verify attempts per 15 min per IP
   
   // API endpoints - moderate limits
   generate: { points: 10, duration: 60 },     // 10 AI generations per minute
@@ -95,6 +98,26 @@ export async function checkUserRateLimit(
   duration: number = 60
 ): Promise<boolean> {
   return (await checkDistributedRateLimit(`user:${userId}:${operation}`, points, duration)).allowed;
+}
+
+export async function checkKeyedRateLimit(
+  limitName: keyof typeof RATE_LIMITS,
+  identifier: string
+): Promise<RateLimitResult> {
+  const config = RATE_LIMITS[limitName];
+  const limiter = getRateLimiter(limitName, config.points, config.duration);
+  const key = `${identifier.toLowerCase()}_${limitName}`;
+
+  try {
+    const limiterRes = await limiter.consume(key);
+    return { allowed: true, limiterRes };
+  } catch (rejRes) {
+    if (rejRes instanceof RateLimiterRes) {
+      const retryAfter = Math.ceil(rejRes.msBeforeNext / 1000);
+      return { allowed: false, limiterRes: rejRes, retryAfter };
+    }
+    throw rejRes;
+  }
 }
 
 // Create rate limit response

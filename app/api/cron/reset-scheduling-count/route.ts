@@ -1,106 +1,43 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySignatureAppRouter } from '@upstash/qstash/nextjs';
 import { prisma } from '@/lib/prisma';
+import { getNextUtcMonthStart } from '@/lib/plan-limits';
 
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
 
-
 /**
  * QStash Cron Job: Monthly Scheduling Count Reset
- * 
- * Runs on the 1st of every month at 00:05 UTC (5 minutes after credit reset)
- * Resets scheduled_posts_count to 0 for all users
- * 
- * QStash Configuration:
- * - Schedule: 5 0 1 * * (1st day of month, 00:05 UTC)
- * - URL: https://yourdomain.com/api/cron/reset-scheduling-count
- * - Method: POST
+ *
+ * Schedule: 5 0 1 * * (1st day of month, 00:05 UTC)
+ * URL: https://yourdomain.com/api/cron/reset-scheduling-count
+ * Method: POST
  */
-
-async function handler(req: NextRequest) {
+async function handler(_req: NextRequest) {
   try {
-    console.log('🔄 Starting monthly scheduling count reset...');
+    const now = new Date();
+    const nextReset = getNextUtcMonthStart(now);
 
-    // Get all active users
-    const users = await prisma.users.findMany({
-      where: {
-        is_active: true,
-        scheduling_limit: {
-          not: null,
-        },
-      },
-      select: {
-        id: true,
-        email: true,
-        scheduled_posts_count: true,
-        scheduling_limit: true,
-        subscription_tier: true,
+    const result = await prisma.users.updateMany({
+      where: { is_active: true },
+      data: {
+        scheduled_posts_count: 0,
+        scheduled_posts_reset_at: nextReset,
+        updated_at: now,
       },
     });
-
-    console.log(`Found ${users.length} active users with scheduling limits`);
-
-    const now = new Date();
-    let resetCount = 0;
-    const errors: Array<{ userId: string; error: string }> = [];
-
-    // Reset scheduled_posts_count for all users
-    for (const user of users) {
-      try {
-        await prisma.users.update({
-          where: { id: user.id },
-          data: {
-            scheduled_posts_count: 0,
-            updated_at: now,
-          },
-        });
-
-        console.log(
-          `✅ Reset scheduling count for ${user.email} (${user.subscription_tier}): ${user.scheduled_posts_count} → 0`
-        );
-        resetCount++;
-
-        // Log activity
-        await prisma.activity_logs.create({
-          data: {
-            id: `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-            user_id: user.id,
-            action: 'SCHEDULING_COUNT_RESET_MONTHLY',
-            metadata: JSON.stringify({
-              tier: user.subscription_tier,
-              previousCount: user.scheduled_posts_count,
-              schedulingLimit: user.scheduling_limit,
-              source: 'qstash_cron',
-            }),
-          },
-        });
-      } catch (error) {
-        console.error(`❌ Error resetting scheduling count for ${user.email}:`, error);
-        errors.push({
-          userId: user.id,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
-      }
-    }
-
-    const summary = {
-      timestamp: now.toISOString(),
-      totalUsers: users.length,
-      resetCount,
-      errorCount: errors.length,
-      errors: errors.length > 0 ? errors : undefined,
-    };
-
-    console.log('✨ Monthly scheduling count reset completed:', summary);
 
     return NextResponse.json({
       success: true,
       message: 'Monthly scheduling count reset completed',
-      summary,
+      summary: {
+        timestamp: now.toISOString(),
+        nextResetAt: nextReset.toISOString(),
+        resetCount: result.count,
+      },
     });
   } catch (error) {
-    console.error('❌ Fatal error in scheduling count reset cron:', error);
+    console.error('Fatal error in scheduling count reset cron:', error);
     return NextResponse.json(
       {
         success: false,
@@ -112,9 +49,4 @@ async function handler(req: NextRequest) {
   }
 }
 
-// Wrap handler with QStash signature verification
 export const POST = verifySignatureAppRouter(handler);
-
-// SECURITY: GET method removed - use QStash dashboard for manual testing
-// Manual testing in development should be done through POST with valid signature
-// or by temporarily enabling GET with CRON_SECRET authentication

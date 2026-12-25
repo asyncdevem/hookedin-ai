@@ -33,8 +33,13 @@ interface User {
   createdAt: string;
   subscriptionTier: string;
   subscriptionStatus: string;
-  creditsRemaining: number;
-  creditsTotal: number;
+  billingPeriod: 'monthly' | 'yearly';
+  aiGenerationsUsed: number;
+  aiGenerationsLimit: number;
+  scheduledPostsUsed: number;
+  scheduledPostsLimit: number;
+  activeLinkedInAccounts: number;
+  linkedInAccountLimit: number;
   _count: { posts: number; apiKeys: number };
 }
 
@@ -244,8 +249,9 @@ export default function AdminUsersPage() {
                     <tr>
                       <th className={thClass}>User</th>
                       <th className={thClass}>Plan</th>
-                      <th className={cx(thClass, 'text-right')}>Credits</th>
-                      <th className={cx(thClass, 'text-right')}>Posts</th>
+                      <th className={cx(thClass, 'text-right')}>AI gens</th>
+                      <th className={cx(thClass, 'text-right')}>Scheduled</th>
+                      <th className={cx(thClass, 'text-right')}>Accounts</th>
                       <th className={thClass}>Last sign-in</th>
                       <th className={thClass}>Status</th>
                       <th className={thClass}>
@@ -265,16 +271,17 @@ export default function AdminUsersPage() {
                         </td>
                         <td className={tdClass}>{planCell(u)}</td>
                         <td className={cx(tdClass, 'text-right tabular-nums')}>
-                          {u.subscriptionTier === 'byok' ? (
-                            <span className="text-slate-500">Own key</span>
-                          ) : (
-                            <>
-                              <span className="text-slate-900 dark:text-white">{u.creditsRemaining}</span>
-                              <span className="text-slate-400"> / {u.creditsTotal}</span>
-                            </>
-                          )}
+                          <span className="text-slate-900 dark:text-white">{u.aiGenerationsUsed}</span>
+                          <span className="text-slate-400"> / {u.aiGenerationsLimit}</span>
                         </td>
-                        <td className={cx(tdClass, 'text-right tabular-nums')}>{u._count.posts}</td>
+                        <td className={cx(tdClass, 'text-right tabular-nums')}>
+                          <span className="text-slate-900 dark:text-white">{u.scheduledPostsUsed}</span>
+                          <span className="text-slate-400"> / {u.scheduledPostsLimit.toLocaleString()}</span>
+                        </td>
+                        <td className={cx(tdClass, 'text-right tabular-nums')}>
+                          <span className="text-slate-900 dark:text-white">{u.activeLinkedInAccounts}</span>
+                          <span className="text-slate-400"> / {u.linkedInAccountLimit}</span>
+                        </td>
                         <td className={tdClass} title={u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : undefined}>
                           {formatRelative(u.lastLoginAt)}
                         </td>
@@ -304,8 +311,9 @@ export default function AdminUsersPage() {
                     </div>
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                       <span>{tierLabel(u.subscriptionTier)}{u.subscriptionStatus === 'trial' ? ' (trial)' : ''}</span>
-                      {u.subscriptionTier !== 'byok' && <span className="tabular-nums">{u.creditsRemaining} credits</span>}
-                      <span className="tabular-nums">{u._count.posts} posts</span>
+                      <span className="tabular-nums">{u.aiGenerationsUsed}/{u.aiGenerationsLimit} AI gens</span>
+                      <span className="tabular-nums">{u.scheduledPostsUsed}/{u.scheduledPostsLimit} scheduled</span>
+                      <span className="tabular-nums">{u.activeLinkedInAccounts}/{u.linkedInAccountLimit} accounts</span>
                       <span>Joined {formatDate(u.createdAt)}</span>
                     </div>
                     <div className="mt-2">{actions(u)}</div>
