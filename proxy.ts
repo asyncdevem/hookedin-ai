@@ -27,6 +27,7 @@ const publicPaths = [
   '/api/blogs',
   '/api/coupons/redeem',
   '/api/mcp', // MCP server endpoint - uses API key authentication
+  '/api/oauth', // OAuth protocol endpoints authenticate clients and grants themselves
   '/api/pricing', // Public pricing information
   '/api/webhooks/qstash', // QStash webhook - uses signature verification
   '/api/og-assets/generate', // Image generation endpoint - called internally by /api/og-assets/create
