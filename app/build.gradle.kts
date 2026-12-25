@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example"
+    namespace = "digital.zeppelinlabs.hookedin"
     compileSdk = 36
 
     defaultConfig {
@@ -48,6 +48,7 @@ android {
         getByName("main") {
             manifest.srcFile(rootProject.file("hookedin-android/src/main/AndroidManifest.xml"))
             java.srcDirs(rootProject.file("hookedin-android/src/main/java"))
+            kotlin.srcDirs(rootProject.file("hookedin-android/src/main/java"))
             res.srcDirs(rootProject.file("hookedin-android/src/main/res"))
         }
     }
