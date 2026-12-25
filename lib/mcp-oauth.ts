@@ -84,6 +84,35 @@ const TOOL_SCOPES: Record<string, (typeof MCP_SCOPES)[number]> = {
   delete_blog_post: 'admin:blog',
 };
 
+const LOOPBACK_HOSTS = ['127.0.0.1', '[::1]', 'localhost'];
+
+// Exact match, except that loopback HTTP redirects may use any port (RFC 8252 §7.3).
+// Native clients such as VS Code register "http://127.0.0.1/" and listen on a random port.
+export function isRegisteredRedirectUri(registered: string[], redirectUri: string): boolean {
+  if (registered.includes(redirectUri)) return true;
+  let requested: URL;
+  try {
+    requested = new URL(redirectUri);
+  } catch {
+    return false;
+  }
+  if (requested.protocol !== 'http:' || !LOOPBACK_HOSTS.includes(requested.hostname)) return false;
+  return registered.some((value) => {
+    try {
+      const allowed = new URL(value);
+      return (
+        allowed.protocol === 'http:' &&
+        allowed.hostname === requested.hostname &&
+        allowed.pathname === requested.pathname &&
+        allowed.search === requested.search &&
+        !allowed.username && !allowed.password && !requested.username && !requested.password
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function hashSecret(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }

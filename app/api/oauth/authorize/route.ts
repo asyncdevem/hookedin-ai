@@ -7,6 +7,7 @@ import {
   createConsentTicket,
   getPublicAppOrigin,
   hashSecret,
+  isRegisteredRedirectUri,
   MCP_SCOPE_INFO,
   MCP_SCOPES,
   REQUIRED_MCP_SCOPE,
@@ -210,7 +211,7 @@ export async function GET(req: NextRequest) {
     !client ||
     !client.grant_types.includes('authorization_code') ||
     !client.response_types.includes('code') ||
-    !client.redirect_uris.includes(redirectUri)
+    !isRegisteredRedirectUri(client.redirect_uris, redirectUri)
   ) {
     return NextResponse.json({ error: 'invalid_client' }, { status: 400 });
   }
@@ -311,7 +312,7 @@ export async function POST(req: NextRequest) {
   ]);
   if (
     !client ||
-    !client.redirect_uris.includes(ticket.redirectUri) ||
+    !isRegisteredRedirectUri(client.redirect_uris, ticket.redirectUri) ||
     !client.grant_types.includes('authorization_code') ||
     ticket.scopes.some((scope) => !client.scopes.includes(scope)) ||
     !user?.is_active ||
