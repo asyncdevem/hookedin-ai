@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { HOOKEDIN_MCP_TOOLS, getMCPToolsForUser, handleMCPToolCall, isAdminUser } from '@/lib/mcp';
+import { getMCPToolsForUser, handleMCPToolCall, isAdminUser } from '@/lib/mcp';
 import { authenticateApiKey } from '@/lib/mcp-api-keys';
 import { getPublicAppOrigin, getRequiredMCPScope, hashSecret, verifyAccessToken } from '@/lib/mcp-oauth';
 import { prisma } from '@/lib/prisma';
@@ -9,6 +9,22 @@ import { readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
 // Force dynamic rendering - prevent build-time execution
 export const dynamic = 'force-dynamic';
 
+function authenticationRequired(req: NextRequest): NextResponse {
+  const origin = getPublicAppOrigin(req);
+  const response = NextResponse.json({
+    jsonrpc: '2.0',
+    id: null,
+    error: { code: -32001, message: 'Authentication required' },
+  }, {
+    status: 401,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+  response.headers.set(
+    'WWW-Authenticate',
+    `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`
+  );
+  return response;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -57,14 +73,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!userId) {
-      const response = NextResponse.json({
-        jsonrpc: '2.0',
-        id: null,
-        error: { code: -32001, message: 'Authentication required' },
-      }, { status: 401 });
-      const origin = getPublicAppOrigin(req);
-      response.headers.set('WWW-Authenticate', `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`);
-      return response;
+      return authenticationRequired(req);
     }
 
     const activeUser = await prisma.users.findUnique({
@@ -241,17 +250,6 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  return NextResponse.json({
-    name: 'HookedIn Model Context Protocol (MCP) Server',
-    status: 'online',
-    version: '1.0.0',
-    protocol: '2024-11-05',
-    endpoints: {
-      jsonRpc: '/api/mcp',
-      toolsCount: HOOKEDIN_MCP_TOOLS.length,
-      tools: HOOKEDIN_MCP_TOOLS.map((t) => t.name),
-    },
-    documentation: '/mcp',
-  });
+  return authenticationRequired(req);
 }
 
