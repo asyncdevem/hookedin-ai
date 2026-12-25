@@ -18,6 +18,48 @@ export const updateBlogSchema = z.object({
   published: z.boolean().optional(),
 });
 
+export const adminBlogSelect = {
+  id: true,
+  title: true,
+  slug: true,
+  excerpt: true,
+  content: true,
+  image_type: true,
+  published: true,
+  created_at: true,
+  updated_at: true,
+  users: { select: { name: true, email: true } },
+} as const;
+
+type AdminBlogRow = {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  content: string | null;
+  image_type: string | null;
+  published: boolean;
+  created_at: Date;
+  updated_at: Date;
+  users: { name: string | null; email: string } | null;
+};
+
+// The admin UI expects camelCase fields and an `author` object.
+export function toAdminBlog(blog: AdminBlogRow) {
+  return {
+    id: blog.id,
+    title: blog.title,
+    slug: blog.slug,
+    excerpt: blog.excerpt,
+    content: blog.content,
+    imageType: blog.image_type,
+    published: blog.published,
+    createdAt: blog.created_at,
+    updatedAt: blog.updated_at,
+    author: { name: blog.users?.name ?? null, email: blog.users?.email ?? '' },
+  };
+}
+
 export function slugify(value: string): string {
   return value
     .normalize('NFKD')

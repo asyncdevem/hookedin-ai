@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyAdmin, logActivity } from '@/lib/admin-auth';
-import { createBlog, createBlogSchema } from '@/lib/blogs';
+import { adminBlogSelect, createBlog, createBlogSchema, toAdminBlog } from '@/lib/blogs';
 import { validateBlogImage } from '@/lib/safe-blog-image';
 import { readLimitedFormData, RequestBodyTooLargeError } from '@/lib/request-body';
 
@@ -77,25 +77,9 @@ export async function GET(req: NextRequest) {
 
   const blogs = await prisma.blogs.findMany({
     orderBy: { created_at: 'desc' },
-    select: {
-      id: true,
-      title: true,
-      slug: true,
-      excerpt: true,
-      content: true,
-      image_type: true,
-      published: true,
-      created_at: true,
-      updated_at: true,
-      users: {
-        select: {
-          name: true,
-          email: true,
-        },
-      },
-    },
+    select: adminBlogSelect,
   });
 
-  return NextResponse.json(blogs);
+  return NextResponse.json(blogs.map(toAdminBlog));
 }
 

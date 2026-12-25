@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { verifyAdmin, logActivity } from '@/lib/admin-auth';
-import { updateBlog, updateBlogSchema } from '@/lib/blogs';
+import { adminBlogSelect, toAdminBlog, updateBlog, updateBlogSchema } from '@/lib/blogs';
 import { validateBlogImage } from '@/lib/safe-blog-image';
 import { readLimitedFormData, RequestBodyTooLargeError } from '@/lib/request-body';
 
@@ -37,30 +37,14 @@ export async function GET(
   
   const blog = await prisma.blogs.findUnique({
     where: { id },
-    select: {
-      id: true,
-      title: true,
-      slug: true,
-      excerpt: true,
-      content: true,
-      image_type: true,
-      published: true,
-      created_at: true,
-      updated_at: true,
-      users: {
-        select: {
-          name: true,
-          email: true,
-        },
-      },
-    },
+    select: adminBlogSelect,
   });
 
   if (!blog) {
     return NextResponse.json({ error: 'Blog not found' }, { status: 404 });
   }
 
-  return NextResponse.json(blog);
+  return NextResponse.json(toAdminBlog(blog));
 }
 
 export async function PATCH(
