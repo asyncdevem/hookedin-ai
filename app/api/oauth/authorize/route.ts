@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
-import { createConsentTicket, hashSecret, MCP_SCOPES, verifyConsentTicket } from '@/lib/mcp-oauth';
+import { createConsentTicket, getPublicAppOrigin, hashSecret, MCP_SCOPES, verifyConsentTicket } from '@/lib/mcp-oauth';
 import { parseUniqueFormBody, readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
 
 function escapeHtml(value: string): string {
@@ -74,6 +74,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'access_denied', error_description: 'Admin role required' }, { status: 403 });
   }
 
+  const appOrigin = getPublicAppOrigin(req);
   const consentTicket = createConsentTicket({
     userId: user.id,
     clientId,
@@ -100,7 +101,7 @@ export async function GET(req: NextRequest) {
   <h1>Authorize ${escapeHtml(client.client_name)}</h1>
   <p>Redirecting back to: <code>${escapeHtml(redirectUri)}</code></p>
   <p>This application requests access to:</p><ul>${requestedScopes.map((scope) => `<li>${scope}</li>`).join('')}</ul>
-  <form method="post" action="/api/oauth/authorize">
+  <form method="post" action="${escapeHtml(new URL('/api/oauth/authorize', appOrigin).toString())}">
   <input type="hidden" name="consent_ticket" value="${consentTicket}">
   <button name="decision" value="deny">Deny</button>
   <button name="decision" value="allow">Allow</button></form></body></html>`;
@@ -108,7 +109,7 @@ export async function GET(req: NextRequest) {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${appOrigin}; base-uri 'none'; frame-ancestors 'none'`,
       'X-Content-Type-Options': 'nosniff',
     },
   });
